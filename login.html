@@ -1030,29 +1030,21 @@
         })();
     </script>
 
-    <!-- Conectar con Firebase (Archivo Centralizado) -->
+   <!-- Conectar con Firebase -->
 <script type="module">
     import { db, auth, firebaseDisponible } from './firebase-config.js';
     
     if (firebaseDisponible) {
-        console.log('✅ Sistema listo para sincronizar con la nube');
+        console.log('✅ Firebase conectado correctamente');
     } else {
-        console.warn('⚠️ Firebase no disponible, usando solo modo local');
+        console.warn('⚠️ Firebase no disponible');
     }
-</script>
-</body>
-
-<script type="module">
-    import './firebase-config.js';
-    import SyncFirebase from './sync-firebase.js';
     
-    // Iniciar sincronización cuando cargue la página
-    window.addEventListener('DOMContentLoaded', () => {
-        setTimeout(() => {
-            SyncFirebase.iniciar();
-        }, 1000);
-    });
+    window.db = db;
+    window.auth = auth;
+    window.firebaseDisponible = firebaseDisponible;
 </script>
+
 
     <div style="text-align: center; margin-top: 20px; padding: 10px;">
         <a href="portada.html" style="color: #002D62; font-weight: 600; text-decoration: none;">← Volver al inicio</a>

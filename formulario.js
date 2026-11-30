@@ -2424,3 +2424,46 @@ document.getElementById('btnCancelarFormulario')?.addEventListener('click', func
 });
 
 console.log('✅ FORMULARIO.js cargado - SOLO Nombre y Apellido OBLIGATORIOS');
+
+// ============================================
+// ✅ SINCRONIZACIÓN CON FIREBASE
+// ============================================
+window.guardarEstudianteEnFirebase = async function(datosEstudiante) {
+  try {
+    const db = window.db;
+    if (!db) {
+      console.warn("⚠️ Firestore no disponible. Verifica la inicialización en el HTML.");
+      return { exito: false, error: "Firebase no inicializado" };
+    }
+
+    // Importar funciones de Firestore dinámicamente
+    const { collection, addDoc, doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+
+    const datosParaGuardar = {
+      ...datosEstudiante,
+      sincronizadoEnFirebase: new Date().toISOString()
+    };
+
+    if (datosEstudiante.docId) {
+      await setDoc(doc(db, "estudiantes", datosEstudiante.docId), datosParaGuardar, { merge: true });
+      console.log("✅ Estudiante actualizado en Firebase ID:", datosEstudiante.docId);
+      return { exito: true, id: datosEstudiante.docId };
+    } else {
+      const docRef = await addDoc(collection(db, "estudiantes"), datosParaGuardar);
+      console.log("✅ Estudiante guardado en Firebase con nuevo ID:", docRef.id);
+      
+      // Guardar el ID de Firebase en el registro local para futuras actualizaciones
+      const registros = FormularioSigerd.obtenerRegistros();
+      const idx = registros.findIndex(r => r.uid === datosEstudiante.uid);
+      if (idx !== -1) {
+        registros[idx].docId = docRef.id;
+        localStorage.setItem('registrosSigerd', JSON.stringify(registros));
+      }
+      
+      return { exito: true, id: docRef.id };
+    }
+  } catch (error) {
+    console.error("❌ Error al guardar en Firebase:", error);
+    return { exito: false, error: error };
+  }
+};

@@ -214,3 +214,13 @@ const SyncFirebase = {
 // Hacer disponible globalmente
 window.SyncFirebase = SyncFirebase;
 export default SyncFirebase;
+
+// ============================================
+// DETENER SINCRONIZACIÓN (limpieza)
+// ============================================
+detener() {
+  if (this.listeners.codigos) this.listeners.codigos();
+  if (this.listeners.contrasenas) this.listeners.contrasenas();
+  if (this.listeners.asignaciones) this.listeners.asignaciones();
+  console.log('🛑 Sincronización detenida');
+}

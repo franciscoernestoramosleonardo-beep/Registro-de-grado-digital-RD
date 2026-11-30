@@ -3069,15 +3069,22 @@ console.log('✅ Sistema listo para sincronizar con la nube');
 console.warn('⚠️ Firebase no disponible, usando solo modo local');
 }
 </script>
+
 <script type="module">
-import './firebase-config.js';
 import SyncFirebase from './sync-firebase.js';
-// Iniciar sincronización cuando cargue la página
+import { inicializarSincronizacionGrados } from './firebase-grado.js';
+
 window.addEventListener('DOMContentLoaded', () => {
-setTimeout(() => {
-SyncFirebase.iniciar();
-}, 1000);
+  setTimeout(() => {
+    SyncFirebase.iniciar();
+    inicializarSincronizacionGrados();
+  }, 1000);
 });
 </script>
+
+
+<script type="module" src="firebase-grado.js"></script>
+
+
 </body>
 </html>
