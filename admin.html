@@ -1200,7 +1200,16 @@ from { opacity: 0; transform: scale(0.95); }
 to { opacity: 1; transform: scale(1); }
 }
 </style>
+
+<!-- FIREBASE - Conexión -->
+<script type="module">
+  import { db, auth } from './firebase-config.js';
+  window.db = db;
+  window.auth = auth;
+</script>
+
 </head>
+
 <body>
 <div class="admin-container">
 <div class="admin-header">
@@ -3071,6 +3080,7 @@ console.warn('⚠️ Firebase no disponible, usando solo modo local');
 </script>
 
 <script type="module">
+import { db, auth, firebaseDisponible, collection, addDoc } from './firebase-config.js';
 import SyncFirebase from './sync-firebase.js';
 import { inicializarSincronizacionGrados } from './firebase-grado.js';
 
@@ -3082,8 +3092,41 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 
+<!-- FIREBASE + CREAR USUARIO - Panel de Administración -->
+<script type="module">
+  import { db, auth } from './firebase-config.js';
+  import { collection, addDoc } from './firebase-config.js';
 
-<script type="module" src="firebase-grado.js"></script>
+  async function guardarUsuario(datos) {
+    try {
+      const ref = await addDoc(collection(db, "usuarios"), datos);
+      console.log("✅ Usuario guardado con ID:", ref.id);
+      alert("✅ Usuario creado correctamente");
+      return ref.id;
+    } catch (error) {
+      console.error("❌ Error al guardar:", error);
+      alert("❌ No se pudo guardar: " + error.message);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", function() {
+    const btnCrear = document.getElementById("btnCrearUsuario");
+    if (btnCrear) {
+      btnCrear.addEventListener("click", function(e) {
+        e.preventDefault();
+        const datos = {
+          nombre: document.getElementById("nombreUsuario").value,
+          correo: document.getElementById("correoUsuario").value,
+          rol: document.getElementById("rolUsuario").value || "profesor",
+          creadoPor: auth.currentUser ? auth.currentUser.uid : "desconocido",
+          fecha: new Date()
+        };
+        guardarUsuario(datos);
+      });
+    }
+  });
+</script>
+
 
 
 </body>
