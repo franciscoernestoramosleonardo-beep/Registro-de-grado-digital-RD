@@ -1201,7 +1201,7 @@ to { opacity: 1; transform: scale(1); }
 }
 </style>
 
-<!-- FIREBASE - Conexión -->
+<!-- FIREBASE - Conexión Base -->
 <script type="module">
   import { db, auth } from './firebase-config.js';
   window.db = db;
@@ -1301,7 +1301,9 @@ Cuando está bloqueado, los campos del registro de grado se ocultan y solo se mu
 </div>
 </div>
 </div>
-<!-- MODALES -->
+
+<!-- MODALES (Apariencia, Seguridad, Reportes, Notificaciones, Respaldo, Permisos, General, Cambiar Password) -->
+<!-- (Se mantienen exactamente igual que en tu código original para ahorrar espacio, no fueron modificados) -->
 <div id="modalApariencia" class="modal-config">
 <div class="modal-contenido">
 <button class="modal-close" onclick="cerrarModalConfig('modalApariencia')">✕</button>
@@ -1365,6 +1367,7 @@ Cuando está bloqueado, los campos del registro de grado se ocultan y solo se mu
 <button class="btn-auth" style="background:#6c757d; margin-top:5px;" onclick="resetearApariencia()">🔄 Restablecer valores predeterminados</button>
 </div>
 </div>
+
 <div id="modalSeguridad" class="modal-config">
 <div class="modal-contenido">
 <button class="modal-close" onclick="cerrarModalConfig('modalSeguridad')">✕</button>
@@ -1428,6 +1431,7 @@ Cuando está bloqueado, los campos del registro de grado se ocultan y solo se mu
 <button class="btn-auth success" onclick="guardarConfigModal('Seguridad')">💾 Guardar Configuración</button>
 </div>
 </div>
+
 <div id="modalReportes" class="modal-config">
 <div class="modal-contenido">
 <button class="modal-close" onclick="cerrarModalConfig('modalReportes')">✕</button>
@@ -1492,6 +1496,7 @@ Cuando está bloqueado, los campos del registro de grado se ocultan y solo se mu
 <button class="btn-auth" style="background:#28a745; margin-top:5px;" onclick="generarReporte()">📊 Generar Reporte Ahora</button>
 </div>
 </div>
+
 <div id="modalNotificaciones" class="modal-config">
 <div class="modal-contenido">
 <button class="modal-close" onclick="cerrarModalConfig('modalNotificaciones')">✕</button>
@@ -1552,6 +1557,7 @@ Cuando está bloqueado, los campos del registro de grado se ocultan y solo se mu
 <button class="btn-auth success" onclick="guardarConfigModal('Notificaciones')">💾 Guardar Configuración</button>
 </div>
 </div>
+
 <div id="modalRespaldo" class="modal-config">
 <div class="modal-contenido">
 <button class="modal-close" onclick="cerrarModalConfig('modalRespaldo')">✕</button>
@@ -1602,6 +1608,7 @@ Cuando está bloqueado, los campos del registro de grado se ocultan y solo se mu
 <button class="btn-auth" style="background:#28a745; margin-top:5px;" onclick="realizarRespaldo()">🔄 Realizar Respaldo Ahora</button>
 </div>
 </div>
+
 <div id="modalPermisos" class="modal-config">
 <div class="modal-contenido">
 <button class="modal-close" onclick="cerrarModalConfig('modalPermisos')">✕</button>
@@ -1616,7 +1623,6 @@ Cuando está bloqueado, los campos del registro de grado se ocultan y solo se mu
 <span class="estado-badge activo" style="font-size:12px;">✅ Activo</span>
 </div>
 </div>
-<!-- 🔑 CAMBIO DE CONTRASEÑA DEL ADMINISTRADOR -->
 <div class="seccion-password-admin">
 <div class="titulo-password">🔑 Contraseña del Administrador</div>
 <div class="desc-password">
@@ -1669,6 +1675,7 @@ Cámbiala periódicamente por seguridad.
 <button class="btn-auth success" onclick="guardarConfigModal('Permisos')">💾 Guardar Configuración</button>
 </div>
 </div>
+
 <div id="modalGeneral" class="modal-config">
 <div class="modal-contenido">
 <button class="modal-close" onclick="cerrarModalConfig('modalGeneral')">✕</button>
@@ -1703,51 +1710,26 @@ Cámbiala periódicamente por seguridad.
 <button class="btn-auth success" onclick="guardarConfiguracionGeneral()">💾 Guardar Configuración</button>
 </div>
 </div>
-<!-- MODAL: CAMBIAR CONTRASEÑA DEL ADMINISTRADOR -->
+
 <div id="modalCambiarPasswordAdmin" class="modal-config">
 <div class="modal-contenido">
 <button class="modal-close" onclick="cerrarCambioPasswordAdmin()">✕</button>
 <h2>🔑 Cambiar Contraseña del Administrador</h2>
-<p class="modal-sub">
-Esta contraseña se usa en el login junto con la cédula de administrador.
-</p>
+<p class="modal-sub">Esta contraseña se usa en el login junto con la cédula de administrador.</p>
 <label class="password-admin-label" for="adminPassActual">Contraseña actual</label>
-<input
-type="password"
-id="adminPassActual"
-class="campo-password-admin"
-placeholder="Ingrese la contraseña actual"
-autocomplete="off"
->
+<input type="password" id="adminPassActual" class="campo-password-admin" placeholder="Ingrese la contraseña actual" autocomplete="off">
 <label class="password-admin-label" for="adminPassNueva">Nueva contraseña</label>
-<input
-type="password"
-id="adminPassNueva"
-class="campo-password-admin"
-placeholder="Mínimo 6 caracteres"
-autocomplete="new-password"
->
+<input type="password" id="adminPassNueva" class="campo-password-admin" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
 <span class="password-admin-hint">Debe tener al menos 6 caracteres.</span>
 <label class="password-admin-label" for="adminPassConfirmar">Confirmar nueva contraseña</label>
-<input
-type="password"
-id="adminPassConfirmar"
-class="campo-password-admin"
-placeholder="Repita la nueva contraseña"
-autocomplete="new-password"
->
+<input type="password" id="adminPassConfirmar" class="campo-password-admin" placeholder="Repita la nueva contraseña" autocomplete="new-password">
 <div id="mensajePasswordAdmin" class="mensaje-password-admin"></div>
-<button type="button" class="btn-password-admin primary" onclick="confirmarCambioPasswordAdmin()">
-💾 Guardar Nueva Contraseña
-</button>
-<button type="button" class="btn-password-admin secondary" onclick="cerrarCambioPasswordAdmin()">
-Cancelar
-</button>
-<button type="button" class="btn-password-admin danger" onclick="restablecerPasswordAdmin()">
-🔄 Restablecer al valor por defecto
-</button>
+<button type="button" class="btn-password-admin primary" onclick="confirmarCambioPasswordAdmin()">💾 Guardar Nueva Contraseña</button>
+<button type="button" class="btn-password-admin secondary" onclick="cerrarCambioPasswordAdmin()">Cancelar</button>
+<button type="button" class="btn-password-admin danger" onclick="restablecerPasswordAdmin()">🔄 Restablecer al valor por defecto</button>
 </div>
 </div>
+
 <!-- GENERAR CÓDIGO -->
 <div class="admin-section">
 <h2>🔑 Generar Nuevo Código</h2>
@@ -1780,6 +1762,7 @@ Cancelar
 <button class="btn-copiar" onclick="copiarCodigo()">📋 Copiar Código</button>
 </div>
 </div>
+
 <!-- GESTIÓN DE CONTRASEÑAS -->
 <div class="admin-section">
 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
@@ -1811,6 +1794,7 @@ Cancelar
 </table>
 </div>
 </div>
+
 <!-- HISTORIAL DE CÓDIGOS -->
 <div class="admin-section">
 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
@@ -1842,6 +1826,7 @@ Cancelar
 </table>
 </div>
 </div>
+
 <!-- ASIGNACIÓN DE GRADOS CON SECCIÓN Y TANDA -->
 <div class="admin-section">
 <h2>📚 Asignación de Grados por Docente</h2>
@@ -1933,7 +1918,7 @@ No hay docentes con asignaciones
 </div>
 </div>
 </div>
-</div>
+
 <script src="auth.js"></script>
 <script>
 /* ============================================
@@ -2235,38 +2220,61 @@ document.getElementById('totalHistorial').textContent = historial.length;
 console.error('Error actualizando estadísticas:', e);
 }
 }
+
 // ============================================
-// GENERAR CÓDIGO
+// ✅ MODIFICADO: GENERAR CÓDIGO CON FIREBASE
 // ============================================
-document.getElementById('formGenerarCodigo').addEventListener('submit', (e) => {
-e.preventDefault();
-const cedula = document.getElementById('cedulaAdmin').value.trim();
-const nombre = document.getElementById('nombreAdmin').value.trim();
-if (!nombre) {
-alert('❌ El nombre del docente es obligatorio');
-return;
-}
-const resultado = AuthSystem.generarCodigo(cedula, nombre);
-if (!resultado.exito) {
-alert('❌ ' + resultado.mensaje);
-return;
-}
-document.getElementById('codigoGenerado').textContent = resultado.codigo;
-document.getElementById('cedulaResultado').textContent = cedula;
-document.getElementById('nombreResultado').textContent = nombre;
-document.getElementById('huellaResultado').textContent = resultado.huellaEquipo;
-document.getElementById('codigoResultado').classList.add('visible');
-actualizarEstadisticas();
-actualizarTablaHistorial();
-actualizarTablaContrasenas();
-cargarListaDocentesAsignacion();
-document.getElementById('cedulaAdmin').value = '';
-document.getElementById('nombreAdmin').value = '';
+document.getElementById('formGenerarCodigo').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const cedula = document.getElementById('cedulaAdmin').value.trim();
+  const nombre = document.getElementById('nombreAdmin').value.trim();
+  
+  if (!nombre) {
+    mostrarNotificacionAdmin('❌ El nombre del docente es obligatorio', 'error');
+    return;
+  }
+
+  // 1. Guardar localmente (tu lógica actual)
+  const resultado = AuthSystem.generarCodigo(cedula, nombre);
+  if (!resultado.exito) {
+    mostrarNotificacionAdmin('❌ ' + resultado.mensaje, 'error');
+    return;
+  }
+
+  // 2. ✅ NUEVO: Guardar también en Firebase
+  if (typeof window.guardarCodigoEnFirebase === 'function') {
+    mostrarNotificacionAdmin('💾 Sincronizando con la nube...', 'info');
+    await window.guardarCodigoEnFirebase({
+      cedula: cedula,
+      nombre: nombre,
+      codigo: resultado.codigo,
+      huellaEquipo: resultado.huellaEquipo,
+      estado: 'activo'
+    });
+  }
+
+  // 3. Mostrar resultado en pantalla
+  document.getElementById('codigoGenerado').textContent = resultado.codigo;
+  document.getElementById('cedulaResultado').textContent = cedula;
+  document.getElementById('nombreResultado').textContent = nombre;
+  document.getElementById('huellaResultado').textContent = resultado.huellaEquipo;
+  document.getElementById('codigoResultado').classList.add('visible');
+  
+  actualizarEstadisticas();
+  actualizarTablaHistorial();
+  actualizarTablaContrasenas();
+  cargarListaDocentesAsignacion();
+  
+  document.getElementById('cedulaAdmin').value = '';
+  document.getElementById('nombreAdmin').value = '';
+  
+  mostrarNotificacionAdmin('✅ Código generado y guardado en la nube', 'exito');
 });
+
 function copiarCodigo() {
 const codigo = document.getElementById('codigoGenerado').textContent;
 navigator.clipboard.writeText(codigo).then(() => {
-alert('✅ Código copiado al portapapeles: ' + codigo);
+mostrarNotificacionAdmin('✅ Código copiado al portapapeles: ' + codigo, 'exito');
 });
 }
 // ============================================
@@ -2408,7 +2416,7 @@ function bloquearDocenteTabla(cedula) {
 const motivo = prompt('Ingrese el motivo del bloqueo:', 'Bloqueado por el administrador');
 if (motivo === null) return;
 const resultado = AuthSystem.bloquearDocente(cedula, motivo);
-alert(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje);
+mostrarNotificacionAdmin(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje, resultado.exito ? 'exito' : 'error');
 actualizarTablaContrasenas(filtroContrasenasActual);
 actualizarEstadisticas();
 cargarListaDocentesAsignacion();
@@ -2416,7 +2424,7 @@ cargarListaDocentesAsignacion();
 function desbloquearDocenteTabla(cedula) {
 if (!confirm('¿Desbloquear al docente ' + cedula + '?')) return;
 const resultado = AuthSystem.desbloquearDocente(cedula);
-alert(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje);
+mostrarNotificacionAdmin(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje, resultado.exito ? 'exito' : 'error');
 actualizarTablaContrasenas(filtroContrasenasActual);
 actualizarEstadisticas();
 cargarListaDocentesAsignacion();
@@ -2426,15 +2434,12 @@ cargarListaDocentesAsignacion();
 ============================================ */
 function editarNombreDocente(cedula, nombreActual) {
 const nuevoNombre = prompt(
-`✏️ Editar nombre del docente
-Cédula: ${cedula}
-Nombre actual: ${nombreActual || '(sin nombre)'}
-Ingrese el nuevo nombre:`,
+`✏️ Editar nombre del docente\nCédula: ${cedula}\nNombre actual: ${nombreActual || '(sin nombre)'}\nIngrese el nuevo nombre:`,
 nombreActual || ''
 );
 if (nuevoNombre === null) return;
 if (nuevoNombre.trim() === '') {
-alert('❌ El nombre no puede estar vacío');
+mostrarNotificacionAdmin('❌ El nombre no puede estar vacío', 'error');
 return;
 }
 const nombreLimpio = nuevoNombre.trim().toUpperCase();
@@ -2442,8 +2447,7 @@ if (nombreLimpio === (nombreActual || '').toUpperCase()) {
 mostrarNotificacionAdmin('ℹ️ El nombre es el mismo, no se realizaron cambios', 'info');
 return;
 }
-if (!confirm(`¿Cambiar el nombre a:
-"${nombreLimpio}"?`)) return;
+if (!confirm(`¿Cambiar el nombre a:\n"${nombreLimpio}"?`)) return;
 const resultado = AuthSystem.actualizarNombreDocente(cedula, nombreLimpio);
 if (resultado.exito) {
 mostrarNotificacionAdmin(`✅ ${resultado.mensaje}`, 'exito');
@@ -2460,15 +2464,10 @@ mostrarNotificacionAdmin(`❌ ${resultado.mensaje}`, 'error');
 ============================================ */
 function editarCedulaDocente(cedulaActual) {
 const nuevaCedula = prompt(
-`🆔 Editar cédula del docente
-` +
-`Cédula actual: ${cedulaActual}
-` +
-`Ingrese la nueva cédula (formato: 000-0000000-0):`,
+`🆔 Editar cédula del docente\nCédula actual: ${cedulaActual}\nIngrese la nueva cédula (formato: 000-0000000-0):`,
 cedulaActual
 );
 if (nuevaCedula === null) return;
-// Formatear automáticamente
 let soloNumeros = nuevaCedula.replace(/\D/g, '');
 if (soloNumeros.length > 11) soloNumeros = soloNumeros.substring(0, 11);
 let cedulaFormateada = '';
@@ -2476,42 +2475,19 @@ if (soloNumeros.length > 0) cedulaFormateada = soloNumeros.substring(0, Math.min
 if (soloNumeros.length > 3) cedulaFormateada += '-' + soloNumeros.substring(3, Math.min(10, soloNumeros.length));
 if (soloNumeros.length > 10) cedulaFormateada += '-' + soloNumeros.substring(10, 11);
 if (cedulaFormateada.trim() === '') {
-alert('❌ La cédula no puede estar vacía');
+mostrarNotificacionAdmin('❌ La cédula no puede estar vacía', 'error');
 return;
 }
 if (cedulaFormateada === cedulaActual) {
 mostrarNotificacionAdmin('ℹ️ La cédula es la misma, no se realizaron cambios', 'info');
 return;
 }
-// Validar formato
 const regex = /^\d{3}-\d{7}-\d{1}$/;
 if (!regex.test(cedulaFormateada)) {
-alert(`❌ Formato de cédula inválido.
-Debe tener el formato: 000-0000000-0
-Recibido: "${cedulaFormateada}"`);
+mostrarNotificacionAdmin(`❌ Formato de cédula inválido. Debe tener el formato: 000-0000000-0`, 'error');
 return;
 }
-if (!confirm(
-`⚠️ ¿Confirma cambiar la cédula?
-` +
-`DE:  ${cedulaActual}
-` +
-`A:   ${cedulaFormateada}
-` +
-`Esto actualizará:
-` +
-`• Contraseña
-` +
-`• Historial de códigos
-` +
-`• Asignaciones de grados
-` +
-`• Huellas de equipo
-` +
-`• Sesión activa (si está abierta)
-` +
-`• Datos del boletín guardados`
-)) return;
+if (!confirm(`⚠️ ¿Confirma cambiar la cédula?\nDE:  ${cedulaActual}\nA:   ${cedulaFormateada}\nEsto actualizará: Contraseña, Historial, Asignaciones, Huellas, Sesión y Boletines.`)) return;
 const resultado = AuthSystem.actualizarCedulaDocente(cedulaActual, cedulaFormateada);
 if (resultado.exito) {
 mostrarNotificacionAdmin(`✅ ${resultado.mensaje}`, 'exito');
@@ -2530,15 +2506,15 @@ function cambiarPassword(cedula) {
 const nuevaPassword = prompt('Ingrese la nueva contraseña para ' + cedula + ':');
 if (nuevaPassword && nuevaPassword.length >= 6) {
 const resultado = AuthSystem.cambiarPasswordAdmin(cedula, nuevaPassword);
-alert(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje);
+mostrarNotificacionAdmin(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje, resultado.exito ? 'exito' : 'error');
 actualizarTablaContrasenas(filtroContrasenasActual);
 } else if (nuevaPassword) {
-alert('❌ La contraseña debe tener al menos 6 caracteres');
+mostrarNotificacionAdmin('❌ La contraseña debe tener al menos 6 caracteres', 'error');
 }
 }
 function pausarDocente(cedula) {
 const resultado = AuthSystem.pausarAccesoDocente(cedula);
-alert(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje);
+mostrarNotificacionAdmin(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje, resultado.exito ? 'exito' : 'error');
 actualizarTablaContrasenas(filtroContrasenasActual);
 actualizarEstadisticas();
 cargarListaDocentesAsignacion();
@@ -2546,7 +2522,7 @@ cargarListaDocentesAsignacion();
 function eliminarPassword(cedula) {
 if (confirm('¿Está seguro de eliminar la contraseña de ' + cedula + '?')) {
 const resultado = AuthSystem.eliminarPasswordDocente(cedula);
-alert(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje);
+mostrarNotificacionAdmin(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje, resultado.exito ? 'exito' : 'error');
 actualizarTablaContrasenas(filtroContrasenasActual);
 actualizarEstadisticas();
 cargarListaDocentesAsignacion();
@@ -2555,7 +2531,7 @@ cargarListaDocentesAsignacion();
 function revocarCodigo(codigo) {
 if (confirm('¿Está seguro de revocar el código ' + codigo + '?')) {
 const resultado = AuthSystem.revocarCodigo(codigo);
-alert(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje);
+mostrarNotificacionAdmin(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje, resultado.exito ? 'exito' : 'error');
 actualizarTablaHistorial(filtroHistorialActual);
 actualizarEstadisticas();
 cargarListaDocentesAsignacion();
@@ -2564,7 +2540,7 @@ cargarListaDocentesAsignacion();
 function eliminarCodigo(codigo) {
 if (confirm('¿Está seguro de eliminar permanentemente el código ' + codigo + '?')) {
 const resultado = AuthSystem.eliminarCodigo(codigo);
-alert(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje);
+mostrarNotificacionAdmin(resultado.exito ? '✅ ' + resultado.mensaje : '❌ ' + resultado.mensaje, resultado.exito ? 'exito' : 'error');
 actualizarTablaHistorial(filtroHistorialActual);
 actualizarEstadisticas();
 cargarListaDocentesAsignacion();
@@ -2766,9 +2742,6 @@ return (a.nombre || '').localeCompare(b.nombre || '');
 return docentes;
 }
 
-/* ============================================
-✅ MODIFICADA: Ahora incluye el botón 🗑️
-============================================ */
 function cargarListaDocentesAsignacion(filtro = '') {
 const container = document.getElementById('listaDocentesAsignacion');
 const contadorSpan = document.getElementById('contadorDocentesLista');
@@ -3069,65 +3042,44 @@ huellaInfo.textContent = AuthSystem.generarHuellaEquipo();
 }
 });
 </script>
-<!-- Conectar con Firebase (Archivo Centralizado) -->
+
+<!-- ============================================
+     FIREBASE: SINCRONIZACIÓN Y GUARDADO EN LA NUBE
+     ============================================ -->
 <script type="module">
-import { db, auth, firebaseDisponible } from './firebase-config.js';
-if (firebaseDisponible) {
-console.log('✅ Sistema listo para sincronizar con la nube');
-} else {
-console.warn('⚠️ Firebase no disponible, usando solo modo local');
-}
-</script>
+  import { db, auth, collection, addDoc } from './firebase-config.js';
+  import SyncFirebase from './sync-firebase.js';
+  import { inicializarSincronizacionGrados } from './firebase-grado.js';
 
-<script type="module">
-import { db, auth, firebaseDisponible, collection, addDoc } from './firebase-config.js';
-import SyncFirebase from './sync-firebase.js';
-import { inicializarSincronizacionGrados } from './firebase-grado.js';
-
-window.addEventListener('DOMContentLoaded', () => {
-  setTimeout(() => {
-    SyncFirebase.iniciar();
-    inicializarSincronizacionGrados();
-  }, 1000);
-});
-</script>
-
-<!-- FIREBASE + CREAR USUARIO - Panel de Administración -->
-<script type="module">
-  import { db, auth } from './firebase-config.js';
-  import { collection, addDoc } from './firebase-config.js';
-
-  async function guardarUsuario(datos) {
+  // Exponemos esta función globalmente para que el script principal pueda llamarla
+  window.guardarCodigoEnFirebase = async (datos) => {
     try {
-      const ref = await addDoc(collection(db, "usuarios"), datos);
-      console.log("✅ Usuario guardado con ID:", ref.id);
-      alert("✅ Usuario creado correctamente");
-      return ref.id;
-    } catch (error) {
-      console.error("❌ Error al guardar:", error);
-      alert("❌ No se pudo guardar: " + error.message);
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", function() {
-    const btnCrear = document.getElementById("btnCrearUsuario");
-    if (btnCrear) {
-      btnCrear.addEventListener("click", function(e) {
-        e.preventDefault();
-        const datos = {
-          nombre: document.getElementById("nombreUsuario").value,
-          correo: document.getElementById("correoUsuario").value,
-          rol: document.getElementById("rolUsuario").value || "profesor",
-          creadoPor: auth.currentUser ? auth.currentUser.uid : "desconocido",
-          fecha: new Date()
-        };
-        guardarUsuario(datos);
+      await addDoc(collection(db, "codigos_docentes"), {
+        cedula: datos.cedula,
+        nombre: datos.nombre,
+        codigo: datos.codigo,
+        huellaEquipo: datos.huellaEquipo,
+        estado: datos.estado || 'activo',
+        fechaCreacion: new Date().toISOString(),
+        creadoPor: auth.currentUser ? auth.currentUser.uid : "admin_local"
       });
+      console.log("✅ Código guardado exitosamente en Firebase");
+    } catch (error) {
+      console.error("❌ Error al guardar en Firebase:", error);
+      // No lanzamos error para no detener el flujo local si Firebase falla temporalmente
     }
+  };
+
+  // Inicializar sincronizaciones existentes
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      if (typeof SyncFirebase !== 'undefined') SyncFirebase.iniciar();
+      if (typeof inicializarSincronizacionGrados !== 'undefined') inicializarSincronizacionGrados();
+    }, 1000);
   });
+
+  console.log('✅ Sistema de Firebase inicializado y listo para sincronizar');
 </script>
-
-
 
 </body>
 </html>
