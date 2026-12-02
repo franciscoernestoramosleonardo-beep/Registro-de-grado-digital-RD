@@ -1379,6 +1379,30 @@ body {
 <script src="auth.js"></script>
 <script>
 /* ============================================
+   ✅ NUEVA FUNCIÓN: GENERAR CÓDIGO DE USUARIO
+   (Combina Cédula + 3 primeras iniciales del nombre)
+============================================= */
+function generarCodigoUsuario(cedula, nombre) {
+    // Quitar espacios en blanco al inicio y al final
+    cedula = cedula.trim();
+    nombre = nombre.trim();
+
+    // Validar que no estén vacíos
+    if (!cedula || !nombre) {
+        // Usamos el sistema de notificaciones del panel en lugar de alert() para mantener el diseño
+        mostrarNotificacionAdmin('⚠️ Por favor completa la cédula y el nombre', 'warning');
+        return null;
+    }
+
+    // Crear el código: ejemplo -> 001-2345678-9-JPM
+    const iniciales = nombre.split(' ').map(palabra => palabra[0] || '').join('').toUpperCase().slice(0, 3);
+    const codigo = `${cedula}-${iniciales}`;
+    
+    console.log('✅ Código generado:', codigo);
+    return codigo;
+}
+
+/* ============================================
    CONFIGURACIÓN Y APARIENCIA (Optimizado)
 ============================================ */
 const APARIENCIA_KEY = 'minerd_apariencia';
@@ -1537,12 +1561,12 @@ function sincronizarConRegistro() {
 }
 
 /* ============================================
-   ESTADÍSTICAS Y GENERACIÓN DE CÓDIGOS
+   ESTADÍSTICAS Y GENERACIÓN DE CÓDIGOS (Actualizado)
 ============================================ */
 function actualizarEstadisticas() {
   try {
-    const contrasenas = AuthSystem.obtenerContrasenas();
-    const historial = AuthSystem.obtenerHistorial();
+    const contrasenas = typeof AuthSystem !== 'undefined' ? AuthSystem.obtenerContrasenas() : [];
+    const historial = typeof AuthSystem !== 'undefined' ? AuthSystem.obtenerHistorial() : [];
     document.getElementById('statActivos').textContent = contrasenas.filter(c => c.estado !== 'bloqueado' && c.estado !== 'pausado').length;
     document.getElementById('statUsados').textContent = historial.filter(h => h.estado === 'usado').length;
     document.getElementById('statConPassword').textContent = contrasenas.length;
@@ -1552,30 +1576,66 @@ function actualizarEstadisticas() {
   } catch (e) { console.error('Error actualizando estadísticas:', e); }
 }
 
+// ✅ EVENTO DEL FORMULARIO ACTUALIZADO CON LA NUEVA LÓGICA
 document.getElementById('formGenerarCodigo').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const cedula = document.getElementById('cedulaAdmin').value.trim();
-  const nombre = document.getElementById('nombreAdmin').value.trim();
   
-  if (!nombre) { mostrarNotificacionAdmin('❌ El nombre del docente es obligatorio', 'error'); return; }
+  const cedulaInput = document.getElementById('cedulaAdmin');
+  const nombreInput = document.getElementById('nombreAdmin');
+  
+  const cedula = cedulaInput.value.trim();
+  const nombre = nombreInput.value.trim();
+  
+  // 1. Generamos el código con la nueva lógica
+  const codigoUsuario = generarCodigoUsuario(cedula, nombre);
+  if (!codigoUsuario) return; // Se detiene aquí si la validación falla
 
-  const resultado = AuthSystem.generarCodigo(cedula, nombre);
-  if (!resultado.exito) { mostrarNotificacionAdmin('❌ ' + resultado.mensaje, 'error'); return; }
+  // 2. Obtenemos la huella del equipo (si AuthSystem está disponible)
+  const huellaEquipo = (typeof AuthSystem !== 'undefined' && AuthSystem.generarHuellaEquipo) 
+                       ? AuthSystem.generarHuellaEquipo() 
+                       : 'Equipo-Local';
 
+  // 3. Guardamos en Firebase si la función está disponible
   if (typeof window.guardarCodigoEnFirebase === 'function') {
     mostrarNotificacionAdmin('💾 Sincronizando con la nube...', 'info');
-    await window.guardarCodigoEnFirebase({ cedula, nombre, codigo: resultado.codigo, huellaEquipo: resultado.huellaEquipo, estado: 'activo' });
+    await window.guardarCodigoEnFirebase({ 
+        cedula: cedula, 
+        nombre: nombre, 
+        codigo: codigoUsuario, 
+        huellaEquipo: huellaEquipo, 
+        estado: 'activo' 
+    });
   }
 
-  document.getElementById('codigoGenerado').textContent = resultado.codigo;
+  // 4. Guardar también en localStorage para que las tablas lo muestren al instante
+  if (typeof AuthSystem !== 'undefined' && AuthSystem.guardarContrasena) {
+      AuthSystem.guardarContrasena({
+          cedula: cedula,
+          nombre: nombre,
+          codigo: codigoUsuario,
+          estado: 'activo',
+          fechaCreacion: new Date().toISOString(),
+          fechaActualizacion: new Date().toISOString()
+      });
+  }
+
+  // 5. Mostramos el resultado en la interfaz
+  document.getElementById('codigoGenerado').textContent = codigoUsuario;
   document.getElementById('cedulaResultado').textContent = cedula;
   document.getElementById('nombreResultado').textContent = nombre;
-  document.getElementById('huellaResultado').textContent = resultado.huellaEquipo;
+  document.getElementById('huellaResultado').textContent = huellaEquipo;
   document.getElementById('codigoResultado').classList.add('visible');
   
-  actualizarEstadisticas(); actualizarTablaContrasenas(); actualizarTablaHistorial(); cargarListaDocentesAsignacion();
-  document.getElementById('cedulaAdmin').value = ''; document.getElementById('nombreAdmin').value = '';
-  mostrarNotificacionAdmin('✅ Código generado y guardado en la nube', 'exito');
+  // 6. Actualizamos tablas y estadísticas
+  actualizarEstadisticas(); 
+  if (typeof actualizarTablaContrasenas === 'function') actualizarTablaContrasenas(); 
+  if (typeof actualizarTablaHistorial === 'function') actualizarTablaHistorial(); 
+  if (typeof cargarListaDocentesAsignacion === 'function') cargarListaDocentesAsignacion();
+  
+  // 7. Limpiamos el formulario
+  cedulaInput.value = ''; 
+  nombreInput.value = '';
+  mostrarNotificacionAdmin('✅ Código generado y guardado exitosamente', 'exito');
 });
 
 function copiarCodigo() {
@@ -1614,7 +1674,7 @@ function limpiarBusqueda(tipo) {
 }
 
 function actualizarTablaContrasenas(filtro = '') {
-  const contrasenas = AuthSystem.obtenerContrasenas();
+  const contrasenas = typeof AuthSystem !== 'undefined' ? AuthSystem.obtenerContrasenas() : [];
   const datosFiltrados = filtro ? contrasenas.filter(c => (c.cedula + (c.nombre||'') + (c.codigo||'')).toLowerCase().includes(filtro.toLowerCase())) : contrasenas;
   const tbody = document.getElementById('tablaContrasenas');
   document.getElementById('contadorResultadosContrasenas').innerHTML = `Mostrando <strong>${datosFiltrados.length}</strong> de <strong>${contrasenas.length}</strong> resultados`;
@@ -1637,8 +1697,8 @@ function actualizarTablaContrasenas(filtro = '') {
       <td>${c.nombre || 'Sin nombre'}</td>
       <td><code>${c.codigo || 'N/A'}</code></td>
       <td>${estadoBadge}</td>
-      <td>${AuthSystem.formatearFecha(c.fechaCreacion)}</td>
-      <td>${AuthSystem.formatearFecha(c.fechaActualizacion)}</td>
+      <td>${typeof AuthSystem !== 'undefined' ? AuthSystem.formatearFecha(c.fechaCreacion) : c.fechaCreacion}</td>
+      <td>${typeof AuthSystem !== 'undefined' ? AuthSystem.formatearFecha(c.fechaActualizacion) : c.fechaActualizacion}</td>
       <td>
         <button class="btn-editar-nombre" onclick="editarNombreDocente('${c.cedula}', '${(c.nombre||'').replace(/'/g, "\\'")}')">✏️</button>
         <button class="btn-cambiar-cedula" onclick="editarCedulaDocente('${c.cedula}')">🆔</button>
@@ -1652,7 +1712,7 @@ function actualizarTablaContrasenas(filtro = '') {
 }
 
 function actualizarTablaHistorial(filtro = '') {
-  const codigos = AuthSystem.obtenerHistorial();
+  const codigos = typeof AuthSystem !== 'undefined' ? AuthSystem.obtenerHistorial() : [];
   const datosFiltrados = filtro ? codigos.filter(c => (c.codigo + c.cedula + (c.nombre||'')).toLowerCase().includes(filtro.toLowerCase())) : codigos;
   const tbody = document.getElementById('tablaHistorial');
   document.getElementById('contadorResultadosHistorial').innerHTML = `Mostrando <strong>${datosFiltrados.length}</strong> de <strong>${codigos.length}</strong> resultados`;
@@ -1666,8 +1726,8 @@ function actualizarTablaHistorial(filtro = '') {
     <td><code>${c.codigo}</code></td>
     <td><strong>${c.cedula}</strong></td>
     <td>${c.nombre || 'Sin nombre'}</td>
-    <td>${AuthSystem.formatearFecha(c.fechaGeneracion)}</td>
-    <td>${AuthSystem.formatearFecha(c.fechaUso)}</td>
+    <td>${typeof AuthSystem !== 'undefined' ? AuthSystem.formatearFecha(c.fechaGeneracion) : c.fechaGeneracion}</td>
+    <td>${typeof AuthSystem !== 'undefined' ? AuthSystem.formatearFecha(c.fechaUso) : c.fechaUso}</td>
     <td><span class="estado-badge ${c.estado}">${c.estado}</span></td>
     <td>
       <button class="btn-revocar" onclick="revocarCodigo('${c.codigo}')">🚫</button>
@@ -1682,14 +1742,14 @@ function actualizarTablaHistorial(filtro = '') {
 function bloquearDocenteTabla(cedula) {
   const motivo = prompt('Ingrese el motivo del bloqueo:', 'Bloqueado por el administrador');
   if (motivo === null) return;
-  const res = AuthSystem.bloquearDocente(cedula, motivo);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.bloquearDocente(cedula, motivo) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
   actualizarTablaContrasenas(filtroActual.contrasenas); actualizarEstadisticas(); cargarListaDocentesAsignacion();
 }
 
 function desbloquearDocenteTabla(cedula) {
   if (!confirm('¿Desbloquear al docente ' + cedula + '?')) return;
-  const res = AuthSystem.desbloquearDocente(cedula);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.desbloquearDocente(cedula) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
   actualizarTablaContrasenas(filtroActual.contrasenas); actualizarEstadisticas(); cargarListaDocentesAsignacion();
 }
@@ -1700,7 +1760,7 @@ function editarNombreDocente(cedula, nombreActual) {
   if (nuevoNombre === (nombreActual || '').toUpperCase()) { mostrarNotificacionAdmin('ℹ️ El nombre es el mismo', 'info'); return; }
   if (!confirm(`¿Cambiar el nombre a: "${nuevoNombre}"?`)) return;
   
-  const res = AuthSystem.actualizarNombreDocente(cedula, nuevoNombre);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.actualizarNombreDocente(cedula, nuevoNombre) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? `✅ ${res.mensaje}` : `❌ ${res.mensaje}`, res.exito ? 'exito' : 'error');
   if (res.exito) { actualizarTablaContrasenas(filtroActual.contrasenas); actualizarTablaHistorial(filtroActual.historial); cargarListaDocentesAsignacion(); actualizarEstadisticas(); }
 }
@@ -1714,7 +1774,7 @@ function editarCedulaDocente(cedulaActual) {
   if (!/^\d{3}-\d{7}-\d{1}$/.test(formateada)) { mostrarNotificacionAdmin('❌ Formato inválido. Use: 000-0000000-0', 'error'); return; }
   if (!confirm(`⚠️ ¿Confirma cambiar la cédula?\nDE: ${cedulaActual}\nA: ${formateada}\nEsto actualizará todos los registros asociados.`)) return;
   
-  const res = AuthSystem.actualizarCedulaDocente(cedulaActual, formateada);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.actualizarCedulaDocente(cedulaActual, formateada) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? `✅ ${res.mensaje}` : `❌ ${res.mensaje}`, res.exito ? 'exito' : 'error');
   if (res.exito) {
     if (cedulaAsignacionActual === cedulaActual) cedulaAsignacionActual = formateada;
@@ -1725,34 +1785,34 @@ function editarCedulaDocente(cedulaActual) {
 function cambiarPassword(cedula) {
   const nueva = prompt('Ingrese la nueva contraseña (mín. 6 caracteres):');
   if (!nueva || nueva.length < 6) { if(nueva) mostrarNotificacionAdmin('❌ La contraseña debe tener al menos 6 caracteres', 'error'); return; }
-  const res = AuthSystem.cambiarPasswordAdmin(cedula, nueva);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.cambiarPasswordAdmin(cedula, nueva) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
   actualizarTablaContrasenas(filtroActual.contrasenas);
 }
 
 function pausarDocente(cedula) {
-  const res = AuthSystem.pausarAccesoDocente(cedula);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.pausarAccesoDocente(cedula) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
   actualizarTablaContrasenas(filtroActual.contrasenas); actualizarEstadisticas(); cargarListaDocentesAsignacion();
 }
 
 function eliminarPassword(cedula) {
   if (!confirm('¿Eliminar la contraseña de ' + cedula + '?')) return;
-  const res = AuthSystem.eliminarPasswordDocente(cedula);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.eliminarPasswordDocente(cedula) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
   actualizarTablaContrasenas(filtroActual.contrasenas); actualizarEstadisticas(); cargarListaDocentesAsignacion();
 }
 
 function revocarCodigo(codigo) {
   if (!confirm('¿Revocar el código ' + codigo + '?')) return;
-  const res = AuthSystem.revocarCodigo(codigo);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.revocarCodigo(codigo) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
   actualizarTablaHistorial(filtroActual.historial); actualizarEstadisticas(); cargarListaDocentesAsignacion();
 }
 
 function eliminarCodigo(codigo) {
   if (!confirm('¿Eliminar permanentemente el código ' + codigo + '?')) return;
-  const res = AuthSystem.eliminarCodigo(codigo);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.eliminarCodigo(codigo) : {exito: false, mensaje: 'AuthSystem no disponible'};
   mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
   actualizarTablaHistorial(filtroActual.historial); actualizarEstadisticas(); cargarListaDocentesAsignacion();
 }
@@ -1763,11 +1823,12 @@ function eliminarCodigo(codigo) {
 function eliminarDocenteCompleto(cedula) {
   if (!cedula) { mostrarNotificacionAdmin('❌ Cédula no válida', 'error'); return; }
   
-  const contrasenas = AuthSystem.obtenerContrasenas();
+  const contrasenas = typeof AuthSystem !== 'undefined' ? AuthSystem.obtenerContrasenas() : [];
   const docente = contrasenas.find(c => c.cedula === cedula);
   const nombreDocente = docente ? (docente.nombre || 'Sin nombre') : 'Desconocido';
-  const cantidadCodigos = AuthSystem.obtenerCodigos().filter(c => c.cedula === cedula).length;
-  const asignaciones = (AuthSystem.obtenerAsignacionesCompletas ? AuthSystem.obtenerAsignacionesCompletas() : []).find(a => a.cedula === cedula);
+  const codigos = typeof AuthSystem !== 'undefined' ? AuthSystem.obtenerCodigos() : [];
+  const cantidadCodigos = codigos.filter(c => c.cedula === cedula).length;
+  const asignaciones = (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerAsignacionesCompletas) ? AuthSystem.obtenerAsignacionesCompletas().find(a => a.cedula === cedula) : null;
   const cantidadAsignaciones = asignaciones && asignaciones.asignaciones ? asignaciones.asignaciones.length : 0;
   
   if (!confirm(`⚠️ ELIMINACIÓN COMPLETA DEL DOCENTE\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n👤 Nombre: ${nombreDocente}\n📋 Cédula: ${cedula}\n\nSe eliminarán PERMANENTEMENTE:\n• 🔐 Contraseña\n• 🎫 ${cantidadCodigos} código(s)\n• 📚 ${cantidadAsignaciones} asignación(es)\n• 🖥️ Huellas de equipo\n• 📝 Datos de boletines\n• 🔄 Sesión activa\n\n⚠️ ESTA ACCIÓN NO SE PUEDE DESHACER\n\n¿Está COMPLETAMENTE seguro?`)) return;
@@ -1776,24 +1837,30 @@ function eliminarDocenteCompleto(cedula) {
   
   let eliminados = [];
   try {
-    if (AuthSystem.eliminarPasswordDocente(cedula).exito) eliminados.push('Contraseña');
+    if (typeof AuthSystem !== 'undefined' && AuthSystem.eliminarPasswordDocente(cedula).exito) eliminados.push('Contraseña');
     
-    AuthSystem.obtenerCodigos().filter(c => c.cedula === cedula).forEach(c => {
-      if (AuthSystem.eliminarCodigo(c.codigo).exito) eliminados.push(`Código ${c.codigo}`);
-    });
+    if (typeof AuthSystem !== 'undefined') {
+        codigos.filter(c => c.cedula === cedula).forEach(c => {
+          if (AuthSystem.eliminarCodigo(c.codigo).exito) eliminados.push(`Código ${c.codigo}`);
+        });
+    }
     
     try {
-      const todas = AuthSystem.obtenerAsignacionesCompletas();
-      const nuevas = todas.filter(a => a.cedula !== cedula);
-      if (todas.length !== nuevas.length) { AuthSystem.guardarAsignacionesCompletas(nuevas); eliminados.push('Asignaciones'); }
+      if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerAsignacionesCompletas) {
+        const todas = AuthSystem.obtenerAsignacionesCompletas();
+        const nuevas = todas.filter(a => a.cedula !== cedula);
+        if (todas.length !== nuevas.length) { AuthSystem.guardarAsignacionesCompletas(nuevas); eliminados.push('Asignaciones'); }
+      }
     } catch (e) {}
     
     try {
-      const huellas = AuthSystem.obtenerHuellas();
-      if (huellas[cedula]) { delete huellas[cedula]; AuthSystem.guardarHuellas(huellas); eliminados.push('Huellas'); }
+      if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerHuellas) {
+        const huellas = AuthSystem.obtenerHuellas();
+        if (huellas[cedula]) { delete huellas[cedula]; AuthSystem.guardarHuellas(huellas); eliminados.push('Huellas'); }
+      }
     } catch (e) {}
     
-    try { AuthSystem.eliminarGradoSeleccionado(cedula); } catch (e) {}
+    try { if (typeof AuthSystem !== 'undefined' && AuthSystem.eliminarGradoSeleccionado) AuthSystem.eliminarGradoSeleccionado(cedula); } catch (e) {}
     
     try {
       const claves = [];
@@ -1806,8 +1873,10 @@ function eliminarDocenteCompleto(cedula) {
     } catch (e) {}
     
     try {
-      const sesion = AuthSystem.obtenerSesion();
-      if (sesion && sesion.cedula === cedula) { AuthSystem.cerrarSesion(); eliminados.push('Sesión activa'); }
+      if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
+        const sesion = AuthSystem.obtenerSesion();
+        if (sesion && sesion.cedula === cedula) { AuthSystem.cerrarSesion(); eliminados.push('Sesión activa'); }
+      }
     } catch (e) {}
     
     if (cedulaAsignacionActual === cedula) {
@@ -1834,9 +1903,9 @@ let busquedaActual = '';
 const COLORES_GRADOS = { 'Primer Grado': 'primero', 'Segundo Grado': 'segundo', 'Tercer Grado': 'tercero', 'Cuarto Grado': 'cuarto', 'Quinto Grado': 'quinto', 'Sexto Grado': 'sexto' };
 
 function obtenerDocentesConAsignaciones() {
-  const asignaciones = AuthSystem.obtenerAsignacionesCompletas ? AuthSystem.obtenerAsignacionesCompletas() : [];
-  const contrasenas = AuthSystem.obtenerContrasenas();
-  const codigos = AuthSystem.obtenerCodigos();
+  const asignaciones = (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerAsignacionesCompletas) ? AuthSystem.obtenerAsignacionesCompletas() : [];
+  const contrasenas = typeof AuthSystem !== 'undefined' ? AuthSystem.obtenerContrasenas() : [];
+  const codigos = typeof AuthSystem !== 'undefined' ? AuthSystem.obtenerCodigos() : [];
   const docentesMap = {};
   
   contrasenas.forEach(c => {
@@ -1979,7 +2048,7 @@ function agregarAsignacionCompleta() {
 
 function guardarAsignacionFinal() {
   if (!cedulaAsignacionActual) { mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error'); return; }
-  const res = AuthSystem.guardarAsignacionesDocente(cedulaAsignacionActual, asignacionesActuales);
+  const res = typeof AuthSystem !== 'undefined' ? AuthSystem.guardarAsignacionesDocente(cedulaAsignacionActual, asignacionesActuales) : {exito: false, mensaje: 'AuthSystem no disponible'};
   if (res.exito) {
     mostrarMensajeAsignacion('✅ Asignaciones guardadas correctamente', 'exito');
     mostrarNotificacionAdmin('💾 Asignaciones guardadas', 'exito');
@@ -2001,7 +2070,7 @@ function mostrarMensajeAsignacion(texto, tipo) {
    CONTRASEÑA DEL ADMINISTRADOR
 ============================================ */
 function obtenerPasswordAdminHashActual() {
-  return localStorage.getItem(ADMIN_PASSWORD_KEY) || AuthSystem.hashPassword(ADMIN_PASSWORD_DEFAULT);
+  return localStorage.getItem(ADMIN_PASSWORD_KEY) || (typeof AuthSystem !== 'undefined' ? AuthSystem.hashPassword(ADMIN_PASSWORD_DEFAULT) : ADMIN_PASSWORD_DEFAULT);
 }
 
 function abrirCambioPasswordAdmin() {
@@ -2033,13 +2102,17 @@ function confirmarCambioPasswordAdmin() {
   document.querySelectorAll('.campo-password-admin').forEach(el => el.classList.remove('error'));
   
   if (!actual) { document.getElementById('adminPassActual').classList.add('error'); mostrarMensajePasswordAdmin('❌ Debe ingresar la contraseña actual', 'error'); return; }
-  if (AuthSystem.hashPassword(actual) !== obtenerPasswordAdminHashActual()) { document.getElementById('adminPassActual').classList.add('error'); mostrarMensajePasswordAdmin('❌ La contraseña actual es incorrecta', 'error'); return; }
+  
+  const hashActual = typeof AuthSystem !== 'undefined' ? AuthSystem.hashPassword(actual) : actual;
+  if (hashActual !== obtenerPasswordAdminHashActual()) { document.getElementById('adminPassActual').classList.add('error'); mostrarMensajePasswordAdmin('❌ La contraseña actual es incorrecta', 'error'); return; }
+  
   if (!nueva || nueva.length < 6) { document.getElementById('adminPassNueva').classList.add('error'); mostrarMensajePasswordAdmin('❌ Mínimo 6 caracteres', 'error'); return; }
   if (nueva !== confirmar) { document.getElementById('adminPassConfirmar').classList.add('error'); mostrarMensajePasswordAdmin('❌ Las contraseñas no coinciden', 'error'); return; }
   if (nueva === actual) { document.getElementById('adminPassNueva').classList.add('error'); mostrarMensajePasswordAdmin('❌ Debe ser diferente a la actual', 'error'); return; }
   
   try {
-    localStorage.setItem(ADMIN_PASSWORD_KEY, AuthSystem.hashPassword(nueva));
+    const hashNueva = typeof AuthSystem !== 'undefined' ? AuthSystem.hashPassword(nueva) : nueva;
+    localStorage.setItem(ADMIN_PASSWORD_KEY, hashNueva);
     mostrarMensajePasswordAdmin('✅ Contraseña actualizada correctamente', 'exito');
     mostrarNotificacionAdmin('🔑 Contraseña del administrador actualizada', 'exito');
     setTimeout(cerrarCambioPasswordAdmin, 1500);
@@ -2075,7 +2148,11 @@ document.addEventListener('DOMContentLoaded', function() {
   cargarListaDocentesAsignacion();
   
   const huellaInfo = document.getElementById('huellaInfo');
-  if (huellaInfo) huellaInfo.textContent = AuthSystem.generarHuellaEquipo();
+  if (huellaInfo) {
+      huellaInfo.textContent = (typeof AuthSystem !== 'undefined' && AuthSystem.generarHuellaEquipo) 
+          ? AuthSystem.generarHuellaEquipo() 
+          : 'Equipo-Local (AuthSystem no cargado)';
+  }
 });
 </script>
 
