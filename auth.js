@@ -4,6 +4,20 @@ Registro de Grado - Nivel Primario
 VERSIÓN FINAL - ACCESO MULTI-DISPOSITIVO
 + SINCRONIZACIÓN CON FIREBASE
 ============================================ */
+// Función auxiliar para esperar a que Firebase esté listo
+const esperarFirebase = () => {
+  return new Promise((resolve) => {
+    const revisar = () => {
+      if (typeof window.db !== 'undefined' && window.db) {
+        resolve(true);
+      } else {
+        setTimeout(revisar, 100);
+      }
+    };
+    revisar();
+  });
+};
+
 const AuthSystem = {
     STORAGE_KEY: 'minerd_codigos_docentes',
     SESSION_KEY: 'minerd_session_activa',
@@ -11,6 +25,25 @@ const AuthSystem = {
     CONTRASENAS_KEY: 'minerd_contrasenas_docentes',
     HUELLAS_EQUIPO_KEY: 'minerd_huellas_equipo',
     ASIGNACIONES_COMPLETAS_KEY: 'minerd_asignaciones_completas',
+
+        // 🟢 Referencias a colecciones de Firestore
+    get codigosRef() {
+        if (!window.db || !window.collection) return null;
+        return window.collection(window.db, 'minerd_codigos');
+    },
+    get contrasenasRef() {
+        if (!window.db || !window.collection) return null;
+        return window.collection(window.db, 'minerd_contrasenas');
+    },
+    get asignacionesRef() {
+        if (!window.db || !window.collection) return null;
+        return window.collection(window.db, 'minerd_asignaciones');
+    },
+    get configRef() {
+        if (!window.db || !window.collection) return null;
+        return window.collection(window.db, 'minerd_config');
+    },
+
 
     /* ============================================
       HUELLA DEL EQUIPO (FINGERPRINT) - UNIFICADA
@@ -102,53 +135,117 @@ const AuthSystem = {
       GESTIÓN DE CÓDIGOS EN LOCALSTORAGE
       + RESPALDO AUTOMÁTICO EN FIREBASE
       ============================================ */
-    obtenerCodigos() {
+        async obtenerCodigos() {
+        try {
+            await esperarFirebase();
+            if (window.db && this.codigosRef && window.getDocs) {
+                const snapshot = await window.getDocs(this.codigosRef);
+                const codigos = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                if (codigos.length > 0) {
+                    console.log(`✅ Leídos ${codigos.length} códigos desde Firebase`);
+                    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
+                    return codigos;
+                }
+            }
+        } catch (e) {
+            console.warn('⚠️ No se pudo leer de Firebase:', e.message);
+        }
         const datos = localStorage.getItem(this.STORAGE_KEY);
         return datos ? JSON.parse(datos) : [];
     },
-    guardarCodigos(codigos) {
+    async guardarCodigos(codigos) {
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
-        
-        // ✅ NUEVO: Respaldar en Firebase automáticamente
-        if (window.SyncFirebase && window.SyncFirebase.subirCodigo) {
-            codigos.forEach(c => {
-                window.SyncFirebase.subirCodigo(c).catch(err => {
-                    console.warn('⚠️ No se pudo respaldar código en Firebase:', err);
-                });
-            });
+        try {
+            await esperarFirebase();
+            if (window.db && this.codigosRef && window.setDoc && window.deleteDoc && window.getDocs) {
+                const snapshot = await window.getDocs(this.codigosRef);
+                for (const doc of snapshot.docs) {
+                    await window.deleteDoc(doc.ref);
+                }
+                for (const codigo of codigos) {
+                    await window.setDoc(window.doc(this.codigosRef, codigo.codigo), codigo);
+                }
+                console.log('✅ Códigos guardados en Firebase');
+            }
+        } catch (e) {
+            console.warn('⚠️ No se pudo guardar en Firebase:', e.message);
         }
     },
-    obtenerCorrelativo() {
-        return parseInt(localStorage.getItem(this.CORRELATIVO_KEY) || '0');
+
+       async obtenerCorrelativo() {
+        try {
+            await esperarFirebase();
+            if (window.db && this.configRef && window.getDoc) {
+                const ref = window.doc(this.configRef, 'correlativo');
+                const snap = await ref.get();
+                if (snap.exists()) {
+                    return snap.data().valor || 0;
+                }
+            }
+        } catch (e) {
+            console.warn('⚠️ No se pudo leer correlativo de Firebase:', e.message);
+        }
+        return parseInt(localStorage.getItem(this.CORRELATIVO_KEY)) || 0;
     },
-    incrementarCorrelativo() {
-        let correlativo = this.obtenerCorrelativo();
+    async incrementarCorrelativo() {
+        let correlativo = await this.obtenerCorrelativo();
         correlativo++;
         localStorage.setItem(this.CORRELATIVO_KEY, correlativo.toString());
+        try {
+            await esperarFirebase();
+            if (window.db && this.configRef && window.setDoc) {
+                await window.setDoc(window.doc(this.configRef, 'correlativo'), { valor: correlativo });
+            }
+        } catch (e) {
+            console.warn('⚠️ No se pudo guardar correlativo en Firebase:', e.message);
+        }
         return correlativo;
     },
+
 
     /* ============================================
       GESTIÓN DE CONTRASEÑAS DE DOCENTES
       + RESPALDO AUTOMÁTICO EN FIREBASE
       ============================================ */
-    obtenerContrasenas() {
+       async obtenerContrasenas() {
+        try {
+            await esperarFirebase();
+            if (window.db && this.contrasenasRef && window.getDocs) {
+                const snapshot = await window.getDocs(this.contrasenasRef);
+                const contrasenas = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                if (contrasenas.length > 0) {
+                    console.log(`✅ Leídas ${contrasenas.length} contraseñas desde Firebase`);
+                    localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
+                    return contrasenas;
+                }
+            }
+        } catch (e) {
+            console.warn('⚠️ No se pudo leer contraseñas de Firebase:', e.message);
+        }
         const datos = localStorage.getItem(this.CONTRASENAS_KEY);
         return datos ? JSON.parse(datos) : [];
     },
-    guardarContrasenas(contrasenas) {
+    async guardarContrasenas(contrasenas) {
         localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
-        window.dispatchEvent(new Event('passwordChanged'));
-        
-        // ✅ NUEVO: Respaldar en Firebase automáticamente
-        if (window.SyncFirebase && window.SyncFirebase.subirContrasena) {
-            contrasenas.forEach(c => {
-                window.SyncFirebase.subirContrasena(c).catch(err => {
-                    console.warn('⚠️ No se pudo respaldar contraseña en Firebase:', err);
-                });
-            });
+        try {
+            await esperarFirebase();
+            if (window.db && this.contrasenasRef && window.setDoc && window.deleteDoc && window.getDocs) {
+                const snapshot = await window.getDocs(this.contrasenasRef);
+                for (const doc of snapshot.docs) {
+                    await window.deleteDoc(doc.ref);
+                }
+                for (const c of contrasenas) {
+                    await window.setDoc(window.doc(this.contrasenasRef, c.usuario), c);
+                }
+                console.log('✅ Contraseñas guardadas en Firebase');
+            }
+        } catch (e) {
+            console.warn('⚠️ No se pudo guardar contraseñas en Firebase:', e.message);
         }
     },
+
+        window.dispatchEvent(new Event('passwordChanged'));
+        
     guardarContrasenaDocente(cedula, codigo, password, huellaEquipo, nombre) {
         const contrasenas = this.obtenerContrasenas();
         const existente = contrasenas.find(c => c.cedula === cedula);
@@ -213,11 +310,16 @@ const AuthSystem = {
         this.guardarContrasenas(contrasenas);
         
         // ✅ NUEVO: Eliminar de Firebase también
-        if (window.SyncFirebase && window.SyncFirebase.eliminarContrasena) {
-            window.SyncFirebase.eliminarContrasena(cedula).catch(err => {
-                console.warn('⚠️ No se pudo eliminar de Firebase:', err);
-            });
-        }
+               // Eliminar también de Firebase
+        (async () => {
+            try {
+                await esperarFirebase();
+                if (window.db && this.contrasenasRef && window.deleteDoc) {
+                    await window.deleteDoc(window.doc(this.contrasenasRef, cedula));
+                }
+            } catch (e) {}
+        })();
+
         
         return { exito: true, mensaje: 'Contraseña eliminada. El docente deberá crear una nueva.' };
     },
@@ -525,7 +627,7 @@ const AuthSystem = {
             }
         }
 
-        window.dispatchEvent(new Event('passwordChanged'));
+       
         window.dispatchEvent(new CustomEvent('cedulaDocenteActualizada', {
             detail: { cedulaVieja: cedulaViejaLimpia, cedulaNueva: cedulaNuevaLimpia }
         }));
@@ -1313,3 +1415,4 @@ const AuthSystem = {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = AuthSystem;
 }
+

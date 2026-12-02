@@ -670,10 +670,22 @@ body {
 
 <!-- FIREBASE - Conexión Base -->
 <script type="module">
-  import { db, auth } from './firebase-config.js';
-  window.db = db;
-  window.auth = auth;
+  import { db, auth, collection, addDoc, doc, setDoc, getDocs, deleteDoc, getDoc } from './firebase-config.js';
+  
+  if (typeof window.db === 'undefined') {
+    window.db = db;
+    window.auth = auth;
+    window.collection = collection;
+    window.addDoc = addDoc;
+    window.doc = doc;
+    window.setDoc = setDoc;
+    window.getDocs = getDocs;
+    window.deleteDoc = deleteDoc;
+    window.getDoc = getDoc;
+    console.log('✅ Firebase cargado para auth.js');
+  }
 </script>
+
 </head>
 
 <body>
