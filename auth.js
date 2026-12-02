@@ -2,8 +2,9 @@
 SISTEMA DE AUTENTICACIÓN - MINERD
 Registro de Grado - Nivel Primario
 VERSIÓN FINAL - ACCESO MULTI-DISPOSITIVO
-+ SINCRONIZACIÓN CON FIREBASE
++ SINCRONIZACIÓN CON FIREBASE (CORREGIDO)
 ============================================ */
+
 // Función auxiliar para esperar a que Firebase esté listo
 const esperarFirebase = () => {
   return new Promise((resolve) => {
@@ -26,7 +27,7 @@ const AuthSystem = {
     HUELLAS_EQUIPO_KEY: 'minerd_huellas_equipo',
     ASIGNACIONES_COMPLETAS_KEY: 'minerd_asignaciones_completas',
 
-        // 🟢 Referencias a colecciones de Firestore
+    // 🟢 Referencias a colecciones de Firestore
     get codigosRef() {
         if (!window.db || !window.collection) return null;
         return window.collection(window.db, 'minerd_codigos');
@@ -44,12 +45,8 @@ const AuthSystem = {
         return window.collection(window.db, 'minerd_config');
     },
 
-
     /* ============================================
       HUELLA DEL EQUIPO (FINGERPRINT) - UNIFICADA
-      ⚠️ IMPORTANTE: Este algoritmo debe ser IDÉNTICO
-      al que usa index.html para validar el admin.
-      Formato: RD-XXXXXXXX-<cores><width><height>
       ============================================ */
     generarHuellaEquipo() {
         const datos = [
@@ -97,9 +94,7 @@ const AuthSystem = {
 
     agregarHuellaUsuario(cedula, huella) {
         const huellas = this.obtenerHuellas();
-        if (!huellas[cedula]) {
-            huellas[cedula] = [];
-        }
+        if (!huellas[cedula]) huellas[cedula] = [];
         if (!huellas[cedula].includes(huella)) {
             huellas[cedula].push(huella);
             this.guardarHuellas(huellas);
@@ -132,10 +127,9 @@ const AuthSystem = {
     },
 
     /* ============================================
-      GESTIÓN DE CÓDIGOS EN LOCALSTORAGE
-      + RESPALDO AUTOMÁTICO EN FIREBASE
+      GESTIÓN DE CÓDIGOS EN LOCALSTORAGE + FIREBASE
       ============================================ */
-        async obtenerCodigos() {
+    async obtenerCodigos() {
         try {
             await esperarFirebase();
             if (window.db && this.codigosRef && window.getDocs) {
@@ -153,6 +147,7 @@ const AuthSystem = {
         const datos = localStorage.getItem(this.STORAGE_KEY);
         return datos ? JSON.parse(datos) : [];
     },
+
     async guardarCodigos(codigos) {
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
         try {
@@ -172,7 +167,7 @@ const AuthSystem = {
         }
     },
 
-       async obtenerCorrelativo() {
+    async obtenerCorrelativo() {
         try {
             await esperarFirebase();
             if (window.db && this.configRef && window.getDoc) {
@@ -187,6 +182,7 @@ const AuthSystem = {
         }
         return parseInt(localStorage.getItem(this.CORRELATIVO_KEY)) || 0;
     },
+
     async incrementarCorrelativo() {
         let correlativo = await this.obtenerCorrelativo();
         correlativo++;
@@ -202,12 +198,10 @@ const AuthSystem = {
         return correlativo;
     },
 
-
     /* ============================================
-      GESTIÓN DE CONTRASEÑAS DE DOCENTES
-      + RESPALDO AUTOMÁTICO EN FIREBASE
+      GESTIÓN DE CONTRASEÑAS DE DOCENTES + FIREBASE
       ============================================ */
-       async obtenerContrasenas() {
+    async obtenerContrasenas() {
         try {
             await esperarFirebase();
             if (window.db && this.contrasenasRef && window.getDocs) {
@@ -225,8 +219,12 @@ const AuthSystem = {
         const datos = localStorage.getItem(this.CONTRASENAS_KEY);
         return datos ? JSON.parse(datos) : [];
     },
+
     async guardarContrasenas(contrasenas) {
         localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
+        // ✅ CORREGIDO: Dispatch movido aquí de forma segura
+        window.dispatchEvent(new Event('passwordChanged'));
+        
         try {
             await esperarFirebase();
             if (window.db && this.contrasenasRef && window.setDoc && window.deleteDoc && window.getDocs) {
@@ -235,7 +233,7 @@ const AuthSystem = {
                     await window.deleteDoc(doc.ref);
                 }
                 for (const c of contrasenas) {
-                    await window.setDoc(window.doc(this.contrasenasRef, c.usuario), c);
+                    await window.setDoc(window.doc(this.contrasenasRef, c.cedula), c);
                 }
                 console.log('✅ Contraseñas guardadas en Firebase');
             }
@@ -244,10 +242,9 @@ const AuthSystem = {
         }
     },
 
-        window.dispatchEvent(new Event('passwordChanged'));
-        
     guardarContrasenaDocente(cedula, codigo, password, huellaEquipo, nombre) {
-        const contrasenas = this.obtenerContrasenas();
+        // Nota: Esta función es síncrona porque modifica el array local y llama a guardarContrasenas (que es async)
+        const contrasenas = JSON.parse(localStorage.getItem(this.CONTRASENAS_KEY) || '[]');
         const existente = contrasenas.find(c => c.cedula === cedula);
         if (existente) {
             existente.password = this.hashPassword(password);
@@ -268,27 +265,27 @@ const AuthSystem = {
                 estado: 'activo'
             });
         }
-        this.guardarContrasenas(contrasenas);
+        this.guardarContrasenas(contrasenas); // Llamada async (fire-and-forget está bien aquí)
         this.agregarHuellaUsuario(cedula, huellaEquipo);
         return { exito: true, mensaje: 'Contraseña guardada exitosamente' };
     },
+
     cambiarPasswordAdmin(cedula, nuevaPassword) {
-        const contrasenas = this.obtenerContrasenas();
+        const contrasenas = JSON.parse(localStorage.getItem(this.CONTRASENAS_KEY) || '[]');
         const existente = contrasenas.find(c => c.cedula === cedula);
-        if (!existente) {
-            return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
-        }
+        if (!existente) return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
+        
         existente.password = this.hashPassword(nuevaPassword);
         existente.fechaActualizacion = new Date().toISOString();
         this.guardarContrasenas(contrasenas);
         return { exito: true, mensaje: 'Contraseña actualizada por el administrador' };
     },
+
     pausarAccesoDocente(cedula) {
-        const contrasenas = this.obtenerContrasenas();
+        const contrasenas = JSON.parse(localStorage.getItem(this.CONTRASENAS_KEY) || '[]');
         const existente = contrasenas.find(c => c.cedula === cedula);
-        if (!existente) {
-            return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
-        }
+        if (!existente) return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
+        
         if (existente.estado === 'activo') {
             existente.estado = 'pausado';
             this.guardarContrasenas(contrasenas);
@@ -300,26 +297,23 @@ const AuthSystem = {
         }
         return { exito: false, mensaje: 'Estado no válido' };
     },
-    eliminarPasswordDocente(cedula) {
-        const contrasenas = this.obtenerContrasenas();
-        const indice = contrasenas.findIndex(c => c.cedula === cedula);
-        if (indice === -1) {
-            return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
-        }
-        contrasenas.splice(indice, 1);
-        this.guardarContrasenas(contrasenas);
-        
-        // ✅ NUEVO: Eliminar de Firebase también
-               // Eliminar también de Firebase
-        (async () => {
-            try {
-                await esperarFirebase();
-                if (window.db && this.contrasenasRef && window.deleteDoc) {
-                    await window.deleteDoc(window.doc(this.contrasenasRef, cedula));
-                }
-            } catch (e) {}
-        })();
 
+    async eliminarPasswordDocente(cedula) {
+        const contrasenas = JSON.parse(localStorage.getItem(this.CONTRASENAS_KEY) || '[]');
+        const indice = contrasenas.findIndex(c => c.cedula === cedula);
+        if (indice === -1) return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
+        
+        contrasenas.splice(indice, 1);
+        await this.guardarContrasenas(contrasenas);
+        
+        try {
+            await esperarFirebase();
+            if (window.db && this.contrasenasRef && window.deleteDoc) {
+                await window.deleteDoc(window.doc(this.contrasenasRef, cedula));
+            }
+        } catch (e) {
+            console.warn('⚠️ No se pudo eliminar de Firebase:', e.message);
+        }
         
         return { exito: true, mensaje: 'Contraseña eliminada. El docente deberá crear una nueva.' };
     },
@@ -327,50 +321,39 @@ const AuthSystem = {
     /* ============================================
       BLOQUEO DE USUARIO
       ============================================ */
-    bloquearDocente(cedula, motivo) {
-        const contrasenas = this.obtenerContrasenas();
+    async bloquearDocente(cedula, motivo) {
+        const contrasenas = await this.obtenerContrasenas();
         const existente = contrasenas.find(c => c.cedula === cedula);
-        if (!existente) {
-            return { exito: false, mensaje: 'Docente no encontrado' };
-        }
+        if (!existente) return { exito: false, mensaje: 'Docente no encontrado' };
+        
         existente.estado = 'bloqueado';
         existente.motivoBloqueo = motivo || 'Bloqueado por el administrador';
         existente.fechaBloqueo = new Date().toISOString();
         existente.fechaActualizacion = new Date().toISOString();
-        this.guardarContrasenas(contrasenas);
-        return {
-            exito: true,
-            mensaje: `Docente bloqueado: ${motivo || 'Sin motivo especificado'}`,
-            estado: 'bloqueado'
-        };
+        await this.guardarContrasenas(contrasenas);
+        
+        return { exito: true, mensaje: `Docente bloqueado: ${motivo || 'Sin motivo especificado'}`, estado: 'bloqueado' };
     },
-    desbloquearDocente(cedula) {
-        const contrasenas = this.obtenerContrasenas();
+
+    async desbloquearDocente(cedula) {
+        const contrasenas = await this.obtenerContrasenas();
         const existente = contrasenas.find(c => c.cedula === cedula);
-        if (!existente) {
-            return { exito: false, mensaje: 'Docente no encontrado' };
-        }
-        if (existente.estado === 'pausado') {
-            existente.estado = 'pausado';
-        } else {
-            existente.estado = 'activo';
-        }
+        if (!existente) return { exito: false, mensaje: 'Docente no encontrado' };
+        
+        existente.estado = existente.estado === 'pausado' ? 'pausado' : 'activo';
         existente.motivoBloqueo = null;
         existente.fechaBloqueo = null;
         existente.fechaActualizacion = new Date().toISOString();
-        this.guardarContrasenas(contrasenas);
-        return {
-            exito: true,
-            mensaje: 'Docente desbloqueado correctamente',
-            estado: existente.estado
-        };
+        await this.guardarContrasenas(contrasenas);
+        
+        return { exito: true, mensaje: 'Docente desbloqueado correctamente', estado: existente.estado };
     },
-    obtenerEstadoDocente(cedula) {
-        const contrasenas = this.obtenerContrasenas();
+
+    async obtenerEstadoDocente(cedula) {
+        const contrasenas = await this.obtenerContrasenas();
         const existente = contrasenas.find(c => c.cedula === cedula);
-        if (!existente) {
-            return { existe: false };
-        }
+        if (!existente) return { existe: false };
+        
         return {
             existe: true,
             estado: existente.estado || 'activo',
@@ -381,49 +364,35 @@ const AuthSystem = {
         };
     },
 
-    /* ============================================
-      OBTENER NOMBRE DEL DOCENTE POR CÉDULA
-      ============================================ */
-    obtenerNombreDocente(cedula) {
-        const contrasenas = this.obtenerContrasenas();
+    async obtenerNombreDocente(cedula) {
+        const contrasenas = await this.obtenerContrasenas();
         const enContrasenas = contrasenas.find(c => c.cedula === cedula);
-        if (enContrasenas && enContrasenas.nombre) {
-            return enContrasenas.nombre;
-        }
-        const codigos = this.obtenerCodigos();
+        if (enContrasenas && enContrasenas.nombre) return enContrasenas.nombre;
+        
+        const codigos = await this.obtenerCodigos();
         const enCodigos = codigos.find(c => c.cedula === cedula);
-        if (enCodigos && enCodigos.nombre) {
-            return enCodigos.nombre;
-        }
+        if (enCodigos && enCodigos.nombre) return enCodigos.nombre;
+        
         return null;
     },
 
-    /* ============================================
-      ✅ ACTUALIZAR NOMBRE DEL DOCENTE
-      ============================================ */
-    actualizarNombreDocente(cedula, nombre) {
-        if (!cedula) {
-            return { exito: false, mensaje: 'Cédula requerida' };
-        }
-        if (!nombre || nombre.trim() === '') {
-            return { exito: false, mensaje: 'El nombre no puede estar vacío' };
-        }
+    async actualizarNombreDocente(cedula, nombre) {
+        if (!cedula) return { exito: false, mensaje: 'Cédula requerida' };
+        if (!nombre || nombre.trim() === '') return { exito: false, mensaje: 'El nombre no puede estar vacío' };
 
         const nombreLimpio = nombre.trim().toUpperCase();
         let actualizado = false;
 
-        // 1. Actualizar en CONTRASEÑAS
-        const contrasenas = this.obtenerContrasenas();
+        const contrasenas = await this.obtenerContrasenas();
         const enContrasenas = contrasenas.find(c => c.cedula === cedula);
         if (enContrasenas) {
             enContrasenas.nombre = nombreLimpio;
             enContrasenas.fechaActualizacion = new Date().toISOString();
-            this.guardarContrasenas(contrasenas);
+            await this.guardarContrasenas(contrasenas);
             actualizado = true;
         }
 
-        // 2. Actualizar en CÓDIGOS
-        const codigos = this.obtenerCodigos();
+        const codigos = await this.obtenerCodigos();
         let codigosActualizados = 0;
         codigos.forEach(c => {
             if (c.cedula === cedula) {
@@ -432,25 +401,23 @@ const AuthSystem = {
             }
         });
         if (codigosActualizados > 0) {
-            this.guardarCodigos(codigos);
+            await this.guardarCodigos(codigos);
             actualizado = true;
         }
 
-        // 3. Actualizar en ASIGNACIONES COMPLETAS
         try {
             const asignaciones = this.obtenerAsignacionesCompletas();
             const enAsignaciones = asignaciones.find(a => a.cedula === cedula);
             if (enAsignaciones) {
                 enAsignaciones.nombre = nombreLimpio;
                 enAsignaciones.fechaActualizacion = new Date().toISOString();
-                this.guardarAsignacionesCompletas(asignaciones);
+                await this.guardarAsignacionesCompletas(asignaciones);
                 actualizado = true;
             }
         } catch (e) {
             console.warn('⚠️ No se pudo actualizar en asignaciones:', e);
         }
 
-        // 4. Actualizar en la sesión activa
         try {
             const sesion = this.obtenerSesion();
             if (sesion && sesion.cedula === cedula) {
@@ -459,67 +426,42 @@ const AuthSystem = {
             }
         } catch (e) {}
 
-        if (!actualizado) {
-            return { exito: false, mensaje: 'No se encontró al docente en el sistema' };
-        }
+        if (!actualizado) return { exito: false, mensaje: 'No se encontró al docente en el sistema' };
 
-        window.dispatchEvent(new Event('passwordChanged'));
-        window.dispatchEvent(new CustomEvent('nombreDocenteActualizado', {
-            detail: { cedula, nombre: nombreLimpio }
-        }));
-
-        return {
-            exito: true,
-            mensaje: `Nombre actualizado a "${nombreLimpio}"`,
-            nombre: nombreLimpio
-        };
+        window.dispatchEvent(new CustomEvent('nombreDocenteActualizado', { detail: { cedula, nombre: nombreLimpio } }));
+        return { exito: true, mensaje: `Nombre actualizado a "${nombreLimpio}"`, nombre: nombreLimpio };
     },
 
-    /* ============================================
-      ✅ ACTUALIZAR CÉDULA DEL DOCENTE
-      ============================================ */
-    actualizarCedulaDocente(cedulaVieja, cedulaNueva) {
-        if (!cedulaVieja || !cedulaNueva) {
-            return { exito: false, mensaje: 'Cédula actual y nueva son requeridas' };
-        }
+    async actualizarCedulaDocente(cedulaVieja, cedulaNueva) {
+        if (!cedulaVieja || !cedulaNueva) return { exito: false, mensaje: 'Cédula actual y nueva son requeridas' };
 
         const cedulaViejaLimpia = cedulaVieja.trim();
         const cedulaNuevaLimpia = cedulaNueva.trim();
 
-        if (!this.validarCedula(cedulaNuevaLimpia)) {
-            return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
-        }
+        if (!this.validarCedula(cedulaNuevaLimpia)) return { exito: false, mensaje: 'Formato de cédula inválido. Use: 000-0000000-0' };
+        if (cedulaViejaLimpia === cedulaNuevaLimpia) return { exito: false, mensaje: 'La cédula nueva es igual a la actual' };
 
-        if (cedulaViejaLimpia === cedulaNuevaLimpia) {
-            return { exito: false, mensaje: 'La cédula nueva es igual a la actual' };
-        }
-
-        const contrasenasCheck = this.obtenerContrasenas();
-        const codigosCheck = this.obtenerCodigos();
-        const existeEnContrasenas = contrasenasCheck.some(c => c.cedula === cedulaNuevaLimpia);
-        const existeEnCodigos = codigosCheck.some(c => c.cedula === cedulaNuevaLimpia);
-
-        if (existeEnContrasenas || existeEnCodigos) {
-            return {
-                exito: false,
-                mensaje: `La cédula ${cedulaNuevaLimpia} ya está registrada para otro docente. No se puede duplicar.`
-            };
+        const contrasenasCheck = await this.obtenerContrasenas();
+        const codigosCheck = await this.obtenerCodigos();
+        
+        if (contrasenasCheck.some(c => c.cedula === cedulaNuevaLimpia) || codigosCheck.some(c => c.cedula === cedulaNuevaLimpia)) {
+            return { exito: false, mensaje: `La cédula ${cedulaNuevaLimpia} ya está registrada.` };
         }
 
         let actualizado = false;
         const cambios = [];
 
-        const contrasenas = this.obtenerContrasenas();
+        const contrasenas = await this.obtenerContrasenas();
         const enContrasenas = contrasenas.find(c => c.cedula === cedulaViejaLimpia);
         if (enContrasenas) {
             enContrasenas.cedula = cedulaNuevaLimpia;
             enContrasenas.fechaActualizacion = new Date().toISOString();
-            this.guardarContrasenas(contrasenas);
+            await this.guardarContrasenas(contrasenas);
             actualizado = true;
             cambios.push('contraseñas');
         }
 
-        const codigos = this.obtenerCodigos();
+        const codigos = await this.obtenerCodigos();
         let codigosActualizados = 0;
         codigos.forEach(c => {
             if (c.cedula === cedulaViejaLimpia) {
@@ -528,7 +470,7 @@ const AuthSystem = {
             }
         });
         if (codigosActualizados > 0) {
-            this.guardarCodigos(codigos);
+            await this.guardarCodigos(codigos);
             actualizado = true;
             cambios.push(`${codigosActualizados} código(s)`);
         }
@@ -539,26 +481,10 @@ const AuthSystem = {
             if (enAsignaciones) {
                 enAsignaciones.cedula = cedulaNuevaLimpia;
                 enAsignaciones.fechaActualizacion = new Date().toISOString();
-                this.guardarAsignacionesCompletas(asignaciones);
-                actualizado = true;
+                await this.guardarAsignacionesCompletas(asignaciones);
                 cambios.push('asignaciones');
             }
-        } catch (e) {
-            console.warn('⚠️ No se pudo actualizar en asignaciones:', e);
-        }
-
-        try {
-            const asignacionesLegacy = this.obtenerAsignaciones();
-            const enLegacy = asignacionesLegacy.find(a => a.cedula === cedulaViejaLimpia);
-            if (enLegacy) {
-                enLegacy.cedula = cedulaNuevaLimpia;
-                enLegacy.fechaActualizacion = new Date().toISOString();
-                this.guardarAsignaciones(asignacionesLegacy);
-                cambios.push('grados legacy');
-            }
-        } catch (e) {
-            console.warn('⚠️ No se pudo actualizar en asignaciones legacy:', e);
-        }
+        } catch (e) { console.warn('⚠️ Error en asignaciones:', e); }
 
         try {
             const huellas = this.obtenerHuellas();
@@ -568,9 +494,7 @@ const AuthSystem = {
                 this.guardarHuellas(huellas);
                 cambios.push('huellas de equipo');
             }
-        } catch (e) {
-            console.warn('⚠️ No se pudo actualizar huellas:', e);
-        }
+        } catch (e) { console.warn('⚠️ Error en huellas:', e); }
 
         try {
             const sesion = this.obtenerSesion();
@@ -581,22 +505,12 @@ const AuthSystem = {
             }
         } catch (e) {}
 
-        try {
-            const gradoActual = localStorage.getItem(`minerd_grado_actual_${cedulaViejaLimpia}`);
-            if (gradoActual) {
-                localStorage.setItem(`minerd_grado_actual_${cedulaNuevaLimpia}`, gradoActual);
-                localStorage.removeItem(`minerd_grado_actual_${cedulaViejaLimpia}`);
-                cambios.push('grado actual');
-            }
-        } catch (e) {}
-
+        // Limpieza de claves antiguas en localStorage
         try {
             const clavesBoletin = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
-                if (key && key.startsWith(`boletin_${cedulaViejaLimpia}_`)) {
-                    clavesBoletin.push(key);
-                }
+                if (key && key.startsWith(`boletin_${cedulaViejaLimpia}_`)) clavesBoletin.push(key);
             }
             clavesBoletin.forEach(key => {
                 const valor = localStorage.getItem(key);
@@ -604,200 +518,103 @@ const AuthSystem = {
                 localStorage.setItem(nuevaKey, valor);
                 localStorage.removeItem(key);
             });
-            if (clavesBoletin.length > 0) {
-                cambios.push(`${clavesBoletin.length} boletín(es)`);
-            }
+            if (clavesBoletin.length > 0) cambios.push(`${clavesBoletin.length} boletín(es)`);
         } catch (e) {}
 
-        if (!actualizado) {
-            return { exito: false, mensaje: 'No se encontró al docente en el sistema' };
-        }
+        if (!actualizado) return { exito: false, mensaje: 'No se encontró al docente en el sistema' };
 
-        // ✅ NUEVO: Eliminar cédula vieja de Firebase
         if (window.SyncFirebase) {
-            if (window.SyncFirebase.eliminarContrasena) {
-                window.SyncFirebase.eliminarContrasena(cedulaViejaLimpia).catch(() => {});
-            }
+            if (window.SyncFirebase.eliminarContrasena) window.SyncFirebase.eliminarContrasena(cedulaViejaLimpia).catch(() => {});
             if (window.SyncFirebase.eliminarCodigo) {
-                // Buscar códigos asociados a la cédula vieja y eliminarlos
-                const codigosViejos = this.obtenerCodigos().filter(c => c.cedula === cedulaViejaLimpia);
-                codigosViejos.forEach(c => {
-                    window.SyncFirebase.eliminarCodigo(c.codigo).catch(() => {});
-                });
+                const codigosViejos = (await this.obtenerCodigos()).filter(c => c.cedula === cedulaViejaLimpia);
+                codigosViejos.forEach(c => window.SyncFirebase.eliminarCodigo(c.codigo).catch(() => {}));
             }
         }
 
-       
-        window.dispatchEvent(new CustomEvent('cedulaDocenteActualizada', {
-            detail: { cedulaVieja: cedulaViejaLimpia, cedulaNueva: cedulaNuevaLimpia }
-        }));
-
-        return {
-            exito: true,
-            mensaje: `Cédula actualizada: ${cedulaViejaLimpia} → ${cedulaNuevaLimpia}`,
-            cedulaVieja: cedulaViejaLimpia,
-            cedulaNueva: cedulaNuevaLimpia,
-            cambios: cambios
-        };
+        window.dispatchEvent(new CustomEvent('cedulaDocenteActualizada', { detail: { cedulaVieja: cedulaViejaLimpia, cedulaNueva: cedulaNuevaLimpia } }));
+        return { exito: true, mensaje: `Cédula actualizada: ${cedulaViejaLimpia} → ${cedulaNuevaLimpia}`, cambios };
     },
 
     /* ============================================
-      ✅ VALIDAR ACCESO (DOCENTE) - SIN RESTRICCIÓN DE HUELLA
-      (Permite acceso desde cualquier dispositivo)
+      VALIDACIÓN DE ACCESO (DOCENTE)
       ============================================ */
-    validarAccesoPrimerVez(cedula, codigo) {
-        const estadoDocente = this.obtenerEstadoDocente(cedula);
+    async validarAccesoPrimerVez(cedula, codigo) {
+        const estadoDocente = await this.obtenerEstadoDocente(cedula);
         if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
-            return {
-                exito: false,
-                mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${estadoDocente.motivoBloqueo || 'Sin motivo especificado'}\nContacte al administrador.`
-            };
+            return { exito: false, mensaje: `🔒 Acceso bloqueado.\nMotivo: ${estadoDocente.motivoBloqueo || 'Sin motivo'}\nContacte al administrador.` };
         }
 
-        if (!this.validarCedula(cedula)) {
-            return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
-        }
-        if (!this.validarCodigo(codigo)) {
-            return { exito: false, mensaje: 'Formato de código inválido. Debe tener el formato: RD2026000001CD' };
-        }
-        const codigos = this.obtenerCodigos();
+        if (!this.validarCedula(cedula)) return { exito: false, mensaje: 'Formato de cédula inválido. Use: 000-0000000-0' };
+        if (!this.validarCodigo(codigo)) return { exito: false, mensaje: 'Formato de código inválido. Debe ser: RD2026000001CD' };
+        
+        const codigos = await this.obtenerCodigos();
         const codigoEncontrado = codigos.find(c => c.codigo === codigo);
-        if (!codigoEncontrado) {
-            return { exito: false, mensaje: 'El código no existe en el sistema' };
-        }
-        if (codigoEncontrado.cedula !== cedula) {
-            return { exito: false, mensaje: 'La cédula no coincide con el código registrado' };
-        }
-        if (codigoEncontrado.estado === 'revocado') {
-            return { exito: false, mensaje: 'Este código ha sido revocado por el administrador' };
-        }
-        if (codigoEncontrado.estado === 'caducado') {
-            return { exito: false, mensaje: 'Este código ha sido marcado como caducado' };
-        }
+        if (!codigoEncontrado) return { exito: false, mensaje: 'El código no existe en el sistema' };
+        if (codigoEncontrado.cedula !== cedula) return { exito: false, mensaje: 'La cédula no coincide con el código registrado' };
+        if (codigoEncontrado.estado === 'revocado') return { exito: false, mensaje: 'Este código ha sido revocado' };
+        if (codigoEncontrado.estado === 'caducado') return { exito: false, mensaje: 'Este código ha caducado' };
 
-        const contrasenas = this.obtenerContrasenas();
+        const contrasenas = await this.obtenerContrasenas();
         const tienePassword = contrasenas.find(c => c.cedula === cedula);
 
         if (tienePassword) {
-            if (tienePassword.estado === 'pausado') {
-                return { exito: false, mensaje: 'Su acceso ha sido pausado por el administrador. Contacte al administrador.' };
+            if (tienePassword.estado === 'pausado' || tienePassword.estado === 'bloqueado') {
+                return { exito: false, mensaje: `🔒 Acceso ${tienePassword.estado}. Contacte al administrador.` };
             }
-            if (tienePassword.estado === 'bloqueado') {
-                return {
-                    exito: false,
-                    mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${tienePassword.motivoBloqueo || 'Sin motivo'}\nContacte al administrador.`
-                };
-            }
-
-            // ✅ SE ELIMINÓ LA VALIDACIÓN DE HUELLA DIGITAL
-            // Ahora el docente puede entrar desde cualquier dispositivo
-
-            return {
-                exito: true,
-                accion: 'login_password',
-                mensaje: 'Ya tiene contraseña creada. Ingrese su contraseña.',
-                cedula: cedula,
-                nombre: tienePassword.nombre || codigoEncontrado.nombre || ''
-            };
+            return { exito: true, accion: 'login_password', mensaje: 'Ya tiene contraseña creada. Ingrese su contraseña.', cedula, nombre: tienePassword.nombre || codigoEncontrado.nombre || '' };
         }
 
         if (codigoEncontrado.estado === 'activo') {
             codigoEncontrado.estado = 'usado';
             codigoEncontrado.fechaUso = new Date().toISOString();
-            this.guardarCodigos(codigos);
+            await this.guardarCodigos(codigos);
         }
-        return {
-            exito: true,
-            accion: 'crear_password',
-            mensaje: 'Código validado exitosamente. Cree su contraseña personal.',
-            cedula: cedula,
-            codigo: codigo,
-            nombre: codigoEncontrado.nombre || ''
-        };
+        return { exito: true, accion: 'crear_password', mensaje: 'Código validado. Cree su contraseña personal.', cedula, codigo, nombre: codigoEncontrado.nombre || '' };
     },
 
-    crearPasswordDocente(cedula, codigo, password, nombre) {
-        if (!password || password.length < 6) {
-            return { exito: false, mensaje: 'La contraseña debe tener al menos 6 caracteres' };
-        }
+    async crearPasswordDocente(cedula, codigo, password, nombre) {
+        if (!password || password.length < 6) return { exito: false, mensaje: 'La contraseña debe tener al menos 6 caracteres' };
+        
         const huellaEquipo = this.generarHuellaEquipo();
         const resultado = this.guardarContrasenaDocente(cedula, codigo, password, huellaEquipo, nombre);
+        
         if (resultado.exito) {
-            const session = {
-                cedula: cedula,
-                codigo: codigo,
-                nombre: nombre || '',
-                fechaAcceso: new Date().toISOString(),
-                huellaEquipo: huellaEquipo
-            };
+            const session = { cedula, codigo, nombre: nombre || '', fechaAcceso: new Date().toISOString(), huellaEquipo };
             localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
             this.agregarHuellaUsuario(cedula, huellaEquipo);
-            return {
-                exito: true,
-                mensaje: 'Contraseña creada exitosamente. Bienvenido al sistema.',
-                session: session
-            };
+            return { exito: true, mensaje: 'Contraseña creada exitosamente. Bienvenido.', session };
         }
         return resultado;
     },
 
-    /* ============================================
-      ✅ VALIDAR PASSWORD (DOCENTE) - SIN RESTRICCIÓN DE HUELLA
-      (Permite acceso desde cualquier dispositivo)
-      ============================================ */
-    validarPasswordDocente(cedula, password) {
-        const estadoDocente = this.obtenerEstadoDocente(cedula);
+    async validarPasswordDocente(cedula, password) {
+        const estadoDocente = await this.obtenerEstadoDocente(cedula);
         if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
-            return {
-                exito: false,
-                mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${estadoDocente.motivoBloqueo || 'Sin motivo especificado'}\nContacte al administrador.`
-            };
+            return { exito: false, mensaje: `🔒 Acceso bloqueado.\nMotivo: ${estadoDocente.motivoBloqueo || 'Sin motivo'}` };
         }
 
-        const contrasenas = this.obtenerContrasenas();
+        const contrasenas = await this.obtenerContrasenas();
         const existente = contrasenas.find(c => c.cedula === cedula);
-        if (!existente) {
-            return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
+        if (!existente) return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
+        if (existente.estado === 'pausado' || existente.estado === 'bloqueado') {
+            return { exito: false, mensaje: `🔒 Acceso ${existente.estado}. Contacte al administrador.` };
         }
-        if (existente.estado === 'pausado') {
-            return { exito: false, mensaje: 'Su acceso ha sido pausado por el administrador. Contacte al administrador.' };
-        }
-        if (existente.estado === 'bloqueado') {
-            return {
-                exito: false,
-                mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${existente.motivoBloqueo || 'Sin motivo'}\nContacte al administrador.`
-            };
-        }
-        const passwordHash = this.hashPassword(password);
-        if (existente.password !== passwordHash) {
-            return { exito: false, mensaje: 'Contraseña incorrecta' };
-        }
+        
+        if (existente.password !== this.hashPassword(password)) return { exito: false, mensaje: 'Contraseña incorrecta' };
 
-        // ✅ SE ELIMINÓ LA VALIDACIÓN DE HUELLA DIGITAL Y EL POPUP DE AUTORIZACIÓN
-        // Ahora el docente puede entrar desde cualquier dispositivo
-
-        const codigos = this.obtenerCodigos();
+        const codigos = await this.obtenerCodigos();
         const codigoDocente = codigos.find(c => c.cedula === cedula);
-        const huellaActual = this.generarHuellaEquipo();
         const session = {
-            cedula: cedula,
+            cedula,
             codigo: codigoDocente ? codigoDocente.codigo : '',
             nombre: existente.nombre || (codigoDocente ? codigoDocente.nombre : ''),
             fechaAcceso: new Date().toISOString(),
-            huellaEquipo: huellaActual
+            huellaEquipo: this.generarHuellaEquipo()
         };
         localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
-
-        return {
-            exito: true,
-            mensaje: 'Acceso exitoso. Bienvenido.',
-            session: session
-        };
+        return { exito: true, mensaje: 'Acceso exitoso. Bienvenido.', session };
     },
 
-    /* ============================================
-      HASH SIMPLE DE CONTRASEÑA
-      ============================================ */
     hashPassword(password) {
         let hash = 0;
         for (let i = 0; i < password.length; i++) {
@@ -811,44 +628,29 @@ const AuthSystem = {
     /* ============================================
       GENERAR CÓDIGO (ADMINISTRADOR)
       ============================================ */
-    generarCodigo(cedula, nombre) {
-        if (!this.validarCedula(cedula)) {
-            return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
-        }
-        if (!nombre || nombre.trim() === '') {
-            return { exito: false, mensaje: 'El nombre del docente es obligatorio' };
-        }
-        const codigos = this.obtenerCodigos();
-        const codigoExistente = codigos.find(c =>
-            c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente')
-        );
-        if (codigoExistente) {
-            return { exito: false, mensaje: `Ya existe un código activo para esta cédula: ${codigoExistente.codigo}` };
-        }
-        const correlativo = this.incrementarCorrelativo();
+    async generarCodigo(cedula, nombre) {
+        if (!this.validarCedula(cedula)) return { exito: false, mensaje: 'Formato de cédula inválido. Use: 000-0000000-0' };
+        if (!nombre || nombre.trim() === '') return { exito: false, mensaje: 'El nombre del docente es obligatorio' };
+        
+        const codigos = await this.obtenerCodigos();
+        const codigoExistente = codigos.find(c => c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente'));
+        if (codigoExistente) return { exito: false, mensaje: `Ya existe un código activo: ${codigoExistente.codigo}` };
+        
+        const correlativo = await this.incrementarCorrelativo(); // ✅ CORREGIDO: Ahora usa await
         const correlativoStr = correlativo.toString().padStart(6, '0');
         const anio = new Date().getFullYear();
         const codigo = `RD${anio}${correlativoStr}CD`;
-        const huellaEquipo = this.generarHuellaEquipo();
+        
         const nuevoCodigo = {
-            codigo: codigo,
-            cedula: cedula,
-            nombre: nombre.trim(),
+            codigo, cedula, nombre: nombre.trim(),
             fechaGeneracion: new Date().toISOString(),
-            fechaUso: null,
-            estado: 'activo',
-            huellaEquipo: huellaEquipo,
-            correlativo: correlativo
+            fechaUso: null, estado: 'activo',
+            huellaEquipo: this.generarHuellaEquipo(), correlativo
         };
+        
         codigos.push(nuevoCodigo);
-        this.guardarCodigos(codigos);
-        return {
-            exito: true,
-            mensaje: 'Código generado exitosamente',
-            codigo: codigo,
-            huellaEquipo: huellaEquipo,
-            nombre: nombre.trim()
-        };
+        await this.guardarCodigos(codigos);
+        return { exito: true, mensaje: 'Código generado exitosamente', codigo, nombre: nombre.trim() };
     },
 
     /* ============================================
@@ -866,85 +668,68 @@ const AuthSystem = {
         return this.obtenerSesion() !== null;
     },
 
-    /* ============================================
-      ✅ VALIDAR SESIÓN ACTIVA - SIN RESTRICCIÓN DE HUELLA
-      (Permite mantener sesión en cualquier dispositivo)
-      ============================================ */
-    validarSesionActiva() {
+    async validarSesionActiva() {
         const session = this.obtenerSesion();
-        if (!session) {
-            return { valido: false, motivo: 'No hay sesión activa' };
-        }
-        const codigos = this.obtenerCodigos();
+        if (!session) return { valido: false, motivo: 'No hay sesión activa' };
+        
+        const codigos = await this.obtenerCodigos();
         const codigoEncontrado = codigos.find(c => c.codigo === session.codigo);
         if (!codigoEncontrado) {
             this.cerrarSesion();
-            return { valido: false, motivo: 'Su código ha sido eliminado por el administrador.' };
+            return { valido: false, motivo: 'Su código ha sido eliminado.' };
         }
         if (codigoEncontrado.estado === 'revocado') {
             this.cerrarSesion();
             return { valido: false, motivo: 'Su código ha sido revocado.' };
         }
 
-        // ✅ SE ELIMINÓ LA VALIDACIÓN DE HUELLA DIGITAL EN LA SESIÓN
-        // Ahora la sesión se mantiene en cualquier dispositivo
-
-        const estadoDocente = this.obtenerEstadoDocente(session.cedula);
+        const estadoDocente = await this.obtenerEstadoDocente(session.cedula);
         if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
             this.cerrarSesion();
-            return { valido: false, motivo: `Su acceso ha sido bloqueado por el administrador.` };
+            return { valido: false, motivo: 'Su acceso ha sido bloqueado.' };
         }
-        return { valido: true, session: session };
+        return { valido: true, session };
     },
 
     /* ============================================
       FUNCIONES DE ADMINISTRADOR
       ============================================ */
-    obtenerHistorial() {
-        return this.obtenerCodigos();
+    async obtenerHistorial() {
+        return await this.obtenerCodigos();
     },
-    revocarCodigo(codigo) {
-        const codigos = this.obtenerCodigos();
+
+    async revocarCodigo(codigo) {
+        const codigos = await this.obtenerCodigos();
         const codigoEncontrado = codigos.find(c => c.codigo === codigo);
-        if (!codigoEncontrado) {
-            return { exito: false, mensaje: 'Código no encontrado' };
-        }
-        if (codigoEncontrado.estado === 'usado') {
-            return { exito: false, mensaje: 'No se puede revocar un código ya utilizado' };
-        }
+        if (!codigoEncontrado) return { exito: false, mensaje: 'Código no encontrado' };
+        if (codigoEncontrado.estado === 'usado') return { exito: false, mensaje: 'No se puede revocar un código ya utilizado' };
+        
         codigoEncontrado.estado = 'revocado';
-        this.guardarCodigos(codigos);
+        await this.guardarCodigos(codigos);
         
-        // ✅ NUEVO: Eliminar de Firebase
         if (window.SyncFirebase && window.SyncFirebase.eliminarCodigo) {
-            window.SyncFirebase.eliminarCodigo(codigo).catch(err => {
-                console.warn('⚠️ No se pudo eliminar de Firebase:', err);
-            });
+            window.SyncFirebase.eliminarCodigo(codigo).catch(err => console.warn('⚠️ Error en Firebase:', err));
         }
-        
         return { exito: true, mensaje: 'Código revocado exitosamente' };
     },
-    eliminarCodigo(codigo) {
-        const codigos = this.obtenerCodigos();
+
+    async eliminarCodigo(codigo) {
+        const codigos = await this.obtenerCodigos();
         const indice = codigos.findIndex(c => c.codigo === codigo);
-        if (indice === -1) {
-            return { exito: false, mensaje: 'Código no encontrado' };
-        }
+        if (indice === -1) return { exito: false, mensaje: 'Código no encontrado' };
+        
         codigos.splice(indice, 1);
-        this.guardarCodigos(codigos);
+        await this.guardarCodigos(codigos);
         
-        // ✅ NUEVO: Eliminar de Firebase
         if (window.SyncFirebase && window.SyncFirebase.eliminarCodigo) {
-            window.SyncFirebase.eliminarCodigo(codigo).catch(err => {
-                console.warn('⚠️ No se pudo eliminar de Firebase:', err);
-            });
+            window.SyncFirebase.eliminarCodigo(codigo).catch(err => console.warn('⚠️ Error en Firebase:', err));
         }
-        
         return { exito: true, mensaje: 'Registro del docente eliminado permanentemente' };
     },
-    obtenerEstadisticas() {
-        const codigos = this.obtenerCodigos();
-        const contrasenas = this.obtenerContrasenas();
+
+    async obtenerEstadisticas() {
+        const codigos = await this.obtenerCodigos();
+        const contrasenas = await this.obtenerContrasenas();
         const huellas = this.obtenerHuellas();
         return {
             total: codigos.length,
@@ -958,68 +743,43 @@ const AuthSystem = {
             equiposRegistrados: Object.keys(huellas).length
         };
     },
+
     formatearFecha(fechaISO) {
         if (!fechaISO) return 'N/A';
-        const fecha = new Date(fechaISO);
-        return fecha.toLocaleString('es-DO', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
+        return new Date(fechaISO).toLocaleString('es-DO', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
     },
 
     /* ============================================
-      ASIGNACIÓN DE GRADOS POR DOCENTE (LEGACY)
+      ASIGNACIÓN DE GRADOS (LEGACY Y COMPLETA)
       ============================================ */
     GRADOS_DISPONIBLES: ['Primer Grado', 'Segundo Grado', 'Tercer Grado', 'Cuarto Grado', 'Quinto Grado', 'Sexto Grado'],
     ASIGNACION_KEY: 'minerd_asignacion_grados',
 
     asignarGradosDocente(cedula, listaGrados) {
-        if (!cedula) {
-            return { exito: false, mensaje: 'Cédula requerida' };
-        }
-        if (listaGrados && listaGrados.length > 8) {
-            return { exito: false, mensaje: 'Máximo 8 grados por docente' };
-        }
+        if (!cedula) return { exito: false, mensaje: 'Cédula requerida' };
+        if (listaGrados && listaGrados.length > 8) return { exito: false, mensaje: 'Máximo 8 grados por docente' };
+        
         const asignaciones = this.obtenerAsignaciones();
         const existente = asignaciones.find(a => a.cedula === cedula);
         if (existente) {
             existente.grados = listaGrados || [];
             existente.fechaActualizacion = new Date().toISOString();
         } else {
-            asignaciones.push({
-                cedula: cedula,
-                grados: listaGrados || [],
-                fechaAsignacion: new Date().toISOString(),
-                fechaActualizacion: new Date().toISOString()
-            });
+            asignaciones.push({ cedula, grados: listaGrados || [], fechaAsignacion: new Date().toISOString(), fechaActualizacion: new Date().toISOString() });
         }
         this.guardarAsignaciones(asignaciones);
-        return {
-            exito: true,
-            mensaje: `Grados asignados correctamente (${(listaGrados || []).length}/8)`,
-            grados: listaGrados || []
-        };
+        return { exito: true, mensaje: `Grados asignados correctamente (${(listaGrados || []).length}/8)`, grados: listaGrados || [] };
     },
 
     obtenerAsignaciones() {
         try {
             const datos = localStorage.getItem(this.ASIGNACION_KEY);
             return datos ? JSON.parse(datos) : [];
-        } catch (e) {
-            console.error('Error obteniendo asignaciones:', e);
-            return [];
-        }
+        } catch (e) { return []; }
     },
 
     guardarAsignaciones(asignaciones) {
-        try {
-            localStorage.setItem(this.ASIGNACION_KEY, JSON.stringify(asignaciones));
-        } catch (e) {
-            console.error('Error guardando asignaciones:', e);
-        }
+        try { localStorage.setItem(this.ASIGNACION_KEY, JSON.stringify(asignaciones)); } catch (e) {}
     },
 
     obtenerGradosAsignados(cedula) {
@@ -1030,150 +790,88 @@ const AuthSystem = {
     },
 
     agregarGradoDocente(cedula, grado) {
-        if (!cedula || !grado) {
-            return { exito: false, mensaje: 'Cédula y grado requeridos' };
-        }
-        if (!this.GRADOS_DISPONIBLES.includes(grado)) {
-            return { exito: false, mensaje: 'Grado no válido' };
-        }
+        if (!cedula || !grado) return { exito: false, mensaje: 'Cédula y grado requeridos' };
+        if (!this.GRADOS_DISPONIBLES.includes(grado)) return { exito: false, mensaje: 'Grado no válido' };
+        
         const asignaciones = this.obtenerAsignaciones();
         const existente = asignaciones.find(a => a.cedula === cedula);
-        if (!existente) {
-            return this.asignarGradosDocente(cedula, [grado]);
-        }
-        if (existente.grados.includes(grado)) {
-            return { exito: false, mensaje: `El docente ya tiene asignado "${grado}"` };
-        }
-        if (existente.grados.length >= 8) {
-            return { exito: false, mensaje: 'Máximo 8 grados por docente' };
-        }
+        if (!existente) return this.asignarGradosDocente(cedula, [grado]);
+        if (existente.grados.includes(grado)) return { exito: false, mensaje: `Ya tiene asignado "${grado}"` };
+        if (existente.grados.length >= 8) return { exito: false, mensaje: 'Máximo 8 grados por docente' };
+        
         existente.grados.push(grado);
         existente.fechaActualizacion = new Date().toISOString();
         this.guardarAsignaciones(asignaciones);
-        return {
-            exito: true,
-            mensaje: `Grado "${grado}" agregado correctamente`,
-            grados: existente.grados
-        };
+        return { exito: true, mensaje: `Grado "${grado}" agregado`, grados: existente.grados };
     },
 
     quitarGradoDocente(cedula, grado) {
-        if (!cedula || !grado) {
-            return { exito: false, mensaje: 'Cédula y grado requeridos' };
-        }
+        if (!cedula || !grado) return { exito: false, mensaje: 'Cédula y grado requeridos' };
         const asignaciones = this.obtenerAsignaciones();
         const existente = asignaciones.find(a => a.cedula === cedula);
-        if (!existente) {
-            return { exito: false, mensaje: 'Docente no encontrado' };
-        }
+        if (!existente) return { exito: false, mensaje: 'Docente no encontrado' };
+        
         const index = existente.grados.indexOf(grado);
-        if (index === -1) {
-            return { exito: false, mensaje: `El docente no tiene asignado "${grado}"` };
-        }
+        if (index === -1) return { exito: false, mensaje: `No tiene asignado "${grado}"` };
+        
         existente.grados.splice(index, 1);
         existente.fechaActualizacion = new Date().toISOString();
         this.guardarAsignaciones(asignaciones);
-        return {
-            exito: true,
-            mensaje: `Grado "${grado}" eliminado correctamente`,
-            grados: existente.grados
-        };
+        return { exito: true, mensaje: `Grado "${grado}" eliminado`, grados: existente.grados };
     },
 
     guardarDatosGrado(cedula, grado, datos) {
-        if (!cedula || !grado) {
-            return { exito: false, mensaje: 'Cédula y grado requeridos' };
-        }
-
-        const key = `boletin_${cedula}_${grado}`;
-        const dataToSave = {
-            cedula: cedula,
-            grado: grado,
-            datos: datos || {},
-            fechaActualizacion: new Date().toISOString()
-        };
-
+        if (!cedula || !grado) return { exito: false, mensaje: 'Cédula y grado requeridos' };
         try {
-            localStorage.setItem(key, JSON.stringify(dataToSave));
-            console.log(`💾 Datos guardados para ${grado}:`, dataToSave);
+            localStorage.setItem(`boletin_${cedula}_${grado}`, JSON.stringify({ cedula, grado, datos: datos || {}, fechaActualizacion: new Date().toISOString() }));
             return { exito: true, mensaje: 'Datos guardados correctamente' };
         } catch (e) {
-            console.error('Error guardando datos del grado:', e);
             return { exito: false, mensaje: 'Error al guardar los datos' };
         }
     },
 
     obtenerDatosGrado(cedula, grado) {
         if (!cedula || !grado) return null;
-
-        const key = `boletin_${cedula}_${grado}`;
         try {
-            const datos = localStorage.getItem(key);
+            const datos = localStorage.getItem(`boletin_${cedula}_${grado}`);
             return datos ? JSON.parse(datos) : null;
-        } catch (e) {
-            console.error('Error obteniendo datos del grado:', e);
-            return null;
-        }
+        } catch (e) { return null; }
     },
 
     guardarGradoSeleccionado(cedula, grado) {
-        try {
-            localStorage.setItem(`minerd_grado_actual_${cedula}`, grado);
-            console.log(`📌 Grado seleccionado guardado: ${grado}`);
-        } catch (e) {
-            console.error('Error guardando grado seleccionado:', e);
-        }
+        try { localStorage.setItem(`minerd_grado_actual_${cedula}`, grado); } catch (e) {}
     },
 
     obtenerGradoSeleccionado(cedula) {
-        try {
-            return localStorage.getItem(`minerd_grado_actual_${cedula}`) || null;
-        } catch (e) {
-            console.error('Error obteniendo grado seleccionado:', e);
-            return null;
-        }
+        try { return localStorage.getItem(`minerd_grado_actual_${cedula}`) || null; } catch (e) { return null; }
     },
 
     eliminarGradoSeleccionado(cedula) {
-        try {
-            localStorage.removeItem(`minerd_grado_actual_${cedula}`);
-            console.log(`🗑️ Grado seleccionado eliminado para ${cedula}`);
-        } catch (e) {
-            console.error('Error eliminando grado seleccionado:', e);
-        }
+        try { localStorage.removeItem(`minerd_grado_actual_${cedula}`); } catch (e) {}
     },
 
     /* ============================================
       ASIGNACIONES COMPLETAS (GRADO + SECCIÓN + TANDA)
-      + RESPALDO AUTOMÁTICO EN FIREBASE
       ============================================ */
     obtenerAsignacionesCompletas() {
         try {
             const datos = localStorage.getItem(this.ASIGNACIONES_COMPLETAS_KEY);
             return datos ? JSON.parse(datos) : [];
-        } catch (e) {
-            console.error('Error obteniendo asignaciones completas:', e);
-            return [];
-        }
+        } catch (e) { return []; }
     },
 
-    guardarAsignacionesCompletas(asignaciones) {
+    async guardarAsignacionesCompletas(asignaciones) {
         try {
             localStorage.setItem(this.ASIGNACIONES_COMPLETAS_KEY, JSON.stringify(asignaciones));
             this.sincronizarAsignacionesLegacy(asignaciones);
             
-            // ✅ NUEVO: Respaldar en Firebase automáticamente
             if (window.SyncFirebase && window.SyncFirebase.subirAsignacion) {
                 asignaciones.forEach(a => {
-                    window.SyncFirebase.subirAsignacion(a).catch(err => {
-                        console.warn('⚠️ No se pudo respaldar asignación en Firebase:', err);
-                    });
+                    window.SyncFirebase.subirAsignacion(a).catch(err => console.warn('⚠️ No se pudo respaldar asignación:', err));
                 });
             }
-            
             return { exito: true, mensaje: 'Asignaciones guardadas correctamente' };
         } catch (e) {
-            console.error('Error guardando asignaciones completas:', e);
             return { exito: false, mensaje: 'Error al guardar las asignaciones' };
         }
     },
@@ -1195,13 +893,9 @@ const AuthSystem = {
         return encontrado ? encontrado.asignaciones : [];
     },
 
-    guardarAsignacionesDocente(cedula, asignaciones) {
-        if (!cedula) {
-            return { exito: false, mensaje: 'Cédula requerida' };
-        }
-        if (asignaciones && asignaciones.length > 8) {
-            return { exito: false, mensaje: 'Máximo 8 asignaciones por docente' };
-        }
+    async guardarAsignacionesDocente(cedula, asignaciones) {
+        if (!cedula) return { exito: false, mensaje: 'Cédula requerida' };
+        if (asignaciones && asignaciones.length > 8) return { exito: false, mensaje: 'Máximo 8 asignaciones por docente' };
 
         const todas = this.obtenerAsignacionesCompletas();
         const existente = todas.find(a => a.cedula === cedula);
@@ -1210,125 +904,75 @@ const AuthSystem = {
             existente.asignaciones = asignaciones || [];
             existente.fechaActualizacion = new Date().toISOString();
         } else {
-            todas.push({
-                cedula: cedula,
-                asignaciones: asignaciones || [],
-                fechaAsignacion: new Date().toISOString(),
-                fechaActualizacion: new Date().toISOString()
-            });
+            todas.push({ cedula, asignaciones: asignaciones || [], fechaAsignacion: new Date().toISOString(), fechaActualizacion: new Date().toISOString() });
         }
-
-        return this.guardarAsignacionesCompletas(todas);
+        return await this.guardarAsignacionesCompletas(todas);
     },
 
-    asignarGradoCompleto(cedula, grado, seccion, tanda) {
-        if (!cedula || !grado) {
-            return { exito: false, mensaje: 'Cédula y grado requeridos' };
-        }
-        if (!this.GRADOS_DISPONIBLES.includes(grado)) {
-            return { exito: false, mensaje: 'Grado no válido' };
-        }
-        if (!seccion) {
-            return { exito: false, mensaje: 'Sección requerida (A-F)' };
-        }
-        if (!tanda) {
-            return { exito: false, mensaje: 'Tanda requerida' };
-        }
+    async asignarGradoCompleto(cedula, grado, seccion, tanda) {
+        if (!cedula || !grado) return { exito: false, mensaje: 'Cédula y grado requeridos' };
+        if (!this.GRADOS_DISPONIBLES.includes(grado)) return { exito: false, mensaje: 'Grado no válido' };
+        if (!seccion) return { exito: false, mensaje: 'Sección requerida (A-F)' };
+        if (!tanda) return { exito: false, mensaje: 'Tanda requerida' };
 
         const todas = this.obtenerAsignacionesCompletas();
         let existente = todas.find(a => a.cedula === cedula);
 
         if (!existente) {
-            existente = {
-                cedula: cedula,
-                asignaciones: [],
-                fechaAsignacion: new Date().toISOString(),
-                fechaActualizacion: new Date().toISOString()
-            };
+            existente = { cedula, asignaciones: [], fechaAsignacion: new Date().toISOString(), fechaActualizacion: new Date().toISOString() };
             todas.push(existente);
         }
 
-        if (existente.asignaciones.length >= 8) {
-            return { exito: false, mensaje: 'Máximo 8 asignaciones por docente' };
-        }
+        if (existente.asignaciones.length >= 8) return { exito: false, mensaje: 'Máximo 8 asignaciones por docente' };
 
-        const duplicado = existente.asignaciones.some(item =>
-            item.grado === grado &&
-            item.seccion === seccion &&
-            item.tanda === tanda
-        );
-
-        if (duplicado) {
+        if (existente.asignaciones.some(item => item.grado === grado && item.seccion === seccion && item.tanda === tanda)) {
             return { exito: false, mensaje: `Ya existe "${grado} - Sección ${seccion} - ${tanda}"` };
         }
 
         existente.asignaciones.push({ grado, seccion, tanda });
         existente.fechaActualizacion = new Date().toISOString();
-
-        return this.guardarAsignacionesCompletas(todas);
+        return await this.guardarAsignacionesCompletas(todas);
     },
 
-    quitarAsignacionCompleta(cedula, index) {
-        if (!cedula) {
-            return { exito: false, mensaje: 'Cédula requerida' };
-        }
-
+    async quitarAsignacionCompleta(cedula, index) {
+        if (!cedula) return { exito: false, mensaje: 'Cédula requerida' };
         const todas = this.obtenerAsignacionesCompletas();
         const existente = todas.find(a => a.cedula === cedula);
-
-        if (!existente) {
-            return { exito: false, mensaje: 'Docente no encontrado' };
-        }
-
-        if (index < 0 || index >= existente.asignaciones.length) {
-            return { exito: false, mensaje: 'Índice de asignación no válido' };
-        }
+        if (!existente) return { exito: false, mensaje: 'Docente no encontrado' };
+        if (index < 0 || index >= existente.asignaciones.length) return { exito: false, mensaje: 'Índice no válido' };
 
         const removida = existente.asignaciones[index];
         existente.asignaciones.splice(index, 1);
         existente.fechaActualizacion = new Date().toISOString();
 
-        const resultado = this.guardarAsignacionesCompletas(todas);
-        if (resultado.exito) {
-            resultado.mensaje = `Asignación "${removida.grado} - Sec. ${removida.seccion} - ${removida.tanda}" eliminada`;
-        }
+        const resultado = await this.guardarAsignacionesCompletas(todas);
+        if (resultado.exito) resultado.mensaje = `Asignación "${removida.grado} - Sec. ${removida.seccion} - ${removida.tanda}" eliminada`;
         return resultado;
     },
 
     obtenerAsignacionesFormateadas(cedula) {
-        const asignaciones = this.obtenerAsignacionesDocente(cedula);
-        return asignaciones.map(item => {
+        return this.obtenerAsignacionesDocente(cedula).map(item => {
             let texto = item.grado;
             if (item.seccion) texto += ` - Sección ${item.seccion}`;
             if (item.tanda) texto += ` - ${item.tanda}`;
-            return {
-                ...item,
-                textoCompleto: texto
-            };
+            return { ...item, textoCompleto: texto };
         });
     },
 
     docenteTieneAsignaciones(cedula) {
-        const asignaciones = this.obtenerAsignacionesDocente(cedula);
-        return asignaciones && asignaciones.length > 0;
+        return this.obtenerAsignacionesDocente(cedula).length > 0;
     },
 
-    obtenerDocentesConAsignacionesCompletas() {
+    async obtenerDocentesConAsignacionesCompletas() {
         const asignaciones = this.obtenerAsignacionesCompletas();
-        const contrasenas = this.obtenerContrasenas();
-        const codigos = this.obternerCodigos ? this.obtenerCodigos() : [];
+        const contrasenas = await this.obtenerContrasenas(); // ✅ CORREGIDO: await
+        const codigos = await this.obtenerCodigos(); // ✅ CORREGIDO: await y typo eliminado
 
         const docentesMap = {};
 
         contrasenas.forEach(c => {
             if (!docentesMap[c.cedula]) {
-                docentesMap[c.cedula] = {
-                    cedula: c.cedula,
-                    nombre: c.nombre || 'Sin nombre',
-                    asignaciones: [],
-                    estado: c.estado || 'activo',
-                    tienePassword: true
-                };
+                docentesMap[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: c.estado || 'activo', tienePassword: true };
             } else {
                 if (c.nombre) docentesMap[c.cedula].nombre = c.nombre;
                 docentesMap[c.cedula].estado = c.estado || 'activo';
@@ -1338,13 +982,7 @@ const AuthSystem = {
 
         codigos.forEach(c => {
             if (!docentesMap[c.cedula]) {
-                docentesMap[c.cedula] = {
-                    cedula: c.cedula,
-                    nombre: c.nombre || 'Sin nombre',
-                    asignaciones: [],
-                    estado: 'pendiente',
-                    tienePassword: false
-                };
+                docentesMap[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: 'pendiente', tienePassword: false };
             } else {
                 if (c.nombre) docentesMap[c.cedula].nombre = c.nombre;
             }
@@ -1356,19 +994,9 @@ const AuthSystem = {
                 docentesMap[a.cedula].fechaAsignacion = a.fechaAsignacion || null;
                 docentesMap[a.cedula].fechaActualizacion = a.fechaActualizacion || null;
             } else {
-                docentesMap[a.cedula] = {
-                    cedula: a.cedula,
-                    nombre: 'Sin nombre',
-                    asignaciones: a.asignaciones || [],
-                    estado: 'activo',
-                    tienePassword: false,
-                    fechaAsignacion: a.fechaAsignacion || null,
-                    fechaActualizacion: a.fechaActualizacion || null
-                };
+                docentesMap[a.cedula] = { cedula: a.cedula, nombre: 'Sin nombre', asignaciones: a.asignaciones || [], estado: 'activo', tienePassword: false, fechaAsignacion: a.fechaAsignacion || null, fechaActualizacion: a.fechaActualizacion || null };
                 const codigoDocente = codigos.find(c => c.cedula === a.cedula);
-                if (codigoDocente && codigoDocente.nombre) {
-                    docentesMap[a.cedula].nombre = codigoDocente.nombre;
-                }
+                if (codigoDocente && codigoDocente.nombre) docentesMap[a.cedula].nombre = codigoDocente.nombre;
             }
         });
 
@@ -1384,9 +1012,9 @@ const AuthSystem = {
         return docentes;
     },
 
-    obtenerUsuariosEquipo() {
+    async obtenerUsuariosEquipo() {
         const huellas = this.obtenerHuellas();
-        const contrasenas = this.obtenerContrasenas();
+        const contrasenas = await this.obtenerContrasenas(); // ✅ CORREGIDO: await
         const huellaActual = this.generarHuellaEquipo();
         const usuarios = [];
 
@@ -1394,20 +1022,12 @@ const AuthSystem = {
             if (huellasLista.includes(huellaActual)) {
                 const docente = contrasenas.find(c => c.cedula === cedula);
                 if (docente) {
-                    usuarios.push({
-                        cedula: cedula,
-                        nombre: docente.nombre || 'Sin nombre',
-                        estado: docente.estado || 'activo',
-                        ultimoAcceso: docente.fechaActualizacion || new Date().toISOString()
-                    });
+                    usuarios.push({ cedula, nombre: docente.nombre || 'Sin nombre', estado: docente.estado || 'activo', ultimoAcceso: docente.fechaActualizacion || new Date().toISOString() });
                 }
             }
         }
 
-        usuarios.sort((a, b) => {
-            return new Date(b.ultimoAcceso) - new Date(a.ultimoAcceso);
-        });
-
+        usuarios.sort((a, b) => new Date(b.ultimoAcceso) - new Date(a.ultimoAcceso));
         return usuarios;
     }
 };
@@ -1415,4 +1035,3 @@ const AuthSystem = {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = AuthSystem;
 }
-
