@@ -784,7 +784,7 @@
                 
                 AuthSystem.guardarGradoSeleccionado(cedula, grado);
                 
-                let url = 'PORTADA.html?grado=' + encodeURIComponent(grado);
+                let url = 'portada.html?grado=' + encodeURIComponent(grado);
                 if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
                 if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
                 
@@ -852,7 +852,7 @@
                         
                         AuthSystem.guardarGradoSeleccionado(cedula, grado);
                         
-                        let url = 'PORTADA.html?grado=' + encodeURIComponent(grado);
+                        let url = 'portada.html?grado=' + encodeURIComponent(grado);
                         if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
                         if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
                         
@@ -1092,7 +1092,7 @@
                 document.getElementById('bienvenidaGrande').style.display = 'none';
                 mostrarSelectorGrados(cedula, nombre);
             } else {
-                window.location.href = 'PORTADA.html';
+                window.location.href = 'portada.html';
             }
         });
 
