@@ -518,6 +518,8 @@
         </div>
     </div>
 
+    <script type="module" src="firebase-config.js"></script>
+
     <script src="auth.js"></script>
     <script>
         // ============================================
@@ -1120,5 +1122,19 @@
     <div style="text-align: center; margin-top: 20px; padding: 10px;">
         <a href="portada.html" style="color: #002D62; font-weight: 600; text-decoration: none;">← Volver al inicio</a>
     </div>
+
+    <script>
+// Esperar a que Firebase y AuthSystem estén listos
+async function iniciarSistema() {
+  if (typeof AuthSystem !== 'undefined') {
+    await AuthSystem.sincronizarTodoDesdeFirebase();
+    console.log('✅ Datos sincronizados desde Firebase');
+  } else {
+    setTimeout(iniciarSistema, 100);
+  }
+}
+document.addEventListener('DOMContentLoaded', iniciarSistema);
+</script>
+
 </body>
 </html>

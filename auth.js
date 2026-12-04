@@ -10,6 +10,76 @@ const AuthSystem = {
     HUELLAS_EQUIPO_KEY: 'minerd_huellas_equipo',
     ASIGNACIONES_COMPLETAS_KEY: 'minerd_asignaciones_completas',
 
+        /* ============================================
+       FIREBASE - CONEXIÓN CON LA NUBE
+       ============================================ */
+    async guardarCodigosEnFirebase() {
+      if (!window.db) return;
+      try {
+        const codigos = this.obtenerCodigos();
+        await window.db.collection('codigos_docentes').doc('lista').set({ datos: codigos });
+      } catch (e) { console.error('Error guardando códigos:', e); }
+    },
+
+    async cargarCodigosDesdeFirebase() {
+      if (!window.db) return null;
+      try {
+        const doc = await window.db.collection('codigos_docentes').doc('lista').get();
+        if (doc.exists) return doc.data().datos;
+      } catch (e) { console.error('Error cargando códigos:', e); }
+      return null;
+    },
+
+    async guardarContrasenasEnFirebase() {
+      if (!window.db) return;
+      try {
+        const contrasenas = this.obtenerContrasenas();
+        await window.db.collection('contrasenas_docentes').doc('lista').set({ datos: contrasenas });
+      } catch (e) { console.error('Error guardando contraseñas:', e); }
+    },
+
+    async cargarContrasenasDesdeFirebase() {
+      if (!window.db) return null;
+      try {
+        const doc = await window.db.collection('contrasenas_docentes').doc('lista').get();
+        if (doc.exists) return doc.data().datos;
+      } catch (e) { console.error('Error cargando contraseñas:', e); }
+      return null;
+    },
+
+    async guardarCorrelativoEnFirebase(valor) {
+      if (!window.db) return;
+      try {
+        await window.db.collection('correlativo').doc('actual').set({ valor });
+      } catch (e) { console.error('Error guardando correlativo:', e); }
+    },
+
+    async cargarCorrelativoDesdeFirebase() {
+      if (!window.db) return null;
+      try {
+        const doc = await window.db.collection('correlativo').doc('actual').get();
+        if (doc.exists) return doc.data().valor;
+      } catch (e) { console.error('Error cargando correlativo:', e); }
+      return null;
+    },
+
+    async sincronizarTodoDesdeFirebase() {
+      const codigosFirebase = await this.cargarCodigosDesdeFirebase();
+      const contrasenasFirebase = await this.cargarContrasenasDesdeFirebase();
+      const correlativoFirebase = await this.cargarCorrelativoDesdeFirebase();
+      
+      if (codigosFirebase && codigosFirebase.length > 0) {
+        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigosFirebase));
+      }
+      if (contrasenasFirebase && contrasenasFirebase.length > 0) {
+        localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenasFirebase));
+      }
+      if (correlativoFirebase !== null && correlativoFirebase !== undefined) {
+        localStorage.setItem(this.CORRELATIVO_KEY, correlativoFirebase.toString());
+      }
+    },
+
+
     /* ============================================
       HUELLA DEL EQUIPO (FINGERPRINT)
       ============================================ */
@@ -95,17 +165,21 @@ const AuthSystem = {
         return datos ? JSON.parse(datos) : [];
     },
     guardarCodigos(codigos) {
-        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
-    },
+    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
+    this.guardarCodigosEnFirebase();
+},
+
     obtenerCorrelativo() {
         return parseInt(localStorage.getItem(this.CORRELATIVO_KEY) || '0');
     },
-    incrementarCorrelativo() {
-        let correlativo = this.obtenerCorrelativo();
-        correlativo++;
-        localStorage.setItem(this.CORRELATIVO_KEY, correlativo.toString());
-        return correlativo;
-    },
+    async incrementarCorrelativo() {
+    let correlativo = this.obtenerCorrelativo();
+    correlativo++;
+    localStorage.setItem(this.CORRELATIVO_KEY, correlativo.toString());
+    await this.guardarCorrelativoEnFirebase(correlativo);
+    return correlativo;
+},
+
 
     /* ============================================
       GESTIÓN DE CONTRASEÑAS DE DOCENTES
@@ -114,10 +188,12 @@ const AuthSystem = {
         const datos = localStorage.getItem(this.CONTRASENAS_KEY);
         return datos ? JSON.parse(datos) : [];
     },
-    guardarContrasenas(contrasenas) {
-        localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
-        window.dispatchEvent(new Event('passwordChanged'));
-    },
+   guardarContrasenas(contrasenas) {
+    localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
+    this.guardarContrasenasEnFirebase();
+    window.dispatchEvent(new Event('passwordChanged'));
+},
+
     guardarContrasenaDocente(cedula, codigo, password, huellaEquipo, nombre) {
         const contrasenas = this.obtenerContrasenas();
         const existente = contrasenas.find(c => c.cedula === cedula);

@@ -1288,7 +1288,7 @@ body {
             <h1>⚙️ Panel de Administración</h1>
             <p>Generación y gestión de códigos de acceso para docentes</p>
         </div>
-        <a href="index.html" class="btn-volver-admin">← Volver al Inicio</a>
+        <a href="Index.html" class="btn-volver-admin">← Volver al Inicio</a>
     </div>
 
     <div class="stats-grid">
@@ -2058,6 +2058,8 @@ body {
     </div>
 </div>
 
+  <script type="module" src="firebase-config.js"></script>
+  
 <script src="auth.js"></script>
 <script>
 /* ============================================
@@ -3327,5 +3329,21 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
+
+<script>
+// Esperar a que Firebase y AuthSystem estén listos
+async function iniciarSistema() {
+  if (typeof AuthSystem !== 'undefined') {
+    await AuthSystem.sincronizarTodoDesdeFirebase();
+    console.log('✅ Datos sincronizados desde Firebase');
+  } else {
+    setTimeout(iniciarSistema, 100);
+  }
+}
+document.addEventListener('DOMContentLoaded', iniciarSistema);
+</script>
+
+
+
 </body>
 </html>
