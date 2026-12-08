@@ -516,7 +516,7 @@ const AuthSystem = {
         
         // 8. ✅ CRÍTICO: Actualizar HUELLAS DE EQUIPO (renombrar la clave)
         try {
-            const huellas = this.obterHuellas();
+            const huellas = this.obtenerHuellas();
             if (huellas[cedulaViejaLimpia]) {
                 huellas[cedulaNuevaLimpia] = huellas[cedulaViejaLimpia];
                 delete huellas[cedulaViejaLimpia];
@@ -786,7 +786,7 @@ const AuthSystem = {
     /* ============================================
       GENERAR CÓDIGO (ADMINISTRADOR)
       ============================================ */
-    generarCodigo(cedula, nombre) {
+    async generarCodigo(cedula, nombre) {
         if (!this.validarCedula(cedula)) {
             return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
         }
@@ -800,7 +800,7 @@ const AuthSystem = {
         if (codigoExistente) {
             return { exito: false, mensaje: `Ya existe un código activo para esta cédula: ${codigoExistente.codigo}` };
         }
-        const correlativo = this.incrementarCorrelativo();
+        const correlativo = await this.incrementarCorrelativo();
         const correlativoStr = correlativo.toString().padStart(6, '0');
         const anio = new Date().getFullYear();
         const codigo = `RD${anio}${correlativoStr}CD`;
