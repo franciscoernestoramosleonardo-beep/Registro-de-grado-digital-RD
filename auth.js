@@ -17,7 +17,7 @@ const AuthSystem = {
       if (!window.db) return;
       try {
         const codigos = this.obtenerCodigos();
-        const { doc, setDoc } = await import('./firebase-config.js');
+        const { db, doc, setDoc } = await import('./firebase-config.js');
         await setDoc(doc(db, 'codigos_docentes', 'lista'), { datos: codigos });
         console.log('✅ Códigos guardados en Firebase');
       } catch (e) { console.error('Error guardando códigos:', e); }
@@ -26,7 +26,7 @@ const AuthSystem = {
     async cargarCodigosDesdeFirebase() {
       if (!window.db) return null;
       try {
-        const { doc, getDoc } = await import('./firebase-config.js');
+        const { db, doc, getDoc } = await import('./firebase-config.js');
         const documento = await getDoc(doc(db, 'codigos_docentes', 'lista'));
         if (documento.exists) return documento.data().datos;
       } catch (e) { console.error('Error cargando códigos:', e); }
@@ -37,7 +37,7 @@ const AuthSystem = {
       if (!window.db) return;
       try {
         const contrasenas = this.obtenerContrasenas();
-        const { doc, setDoc } = await import('./firebase-config.js');
+        const { db, doc, setDoc } = await import('./firebase-config.js');
         await setDoc(doc(db, 'contrasenas_docentes', 'lista'), { datos: contrasenas });
         console.log('✅ Contraseñas guardadas en Firebase');
       } catch (e) { console.error('Error guardando contraseñas:', e); }
@@ -46,7 +46,7 @@ const AuthSystem = {
     async cargarContrasenasDesdeFirebase() {
       if (!window.db) return null;
       try {
-        const { doc, getDoc } = await import('./firebase-config.js');
+        const { db, doc, getDoc } = await import('./firebase-config.js');
         const documento = await getDoc(doc(db, 'contrasenas_docentes', 'lista'));
         if (documento.exists) return documento.data().datos;
       } catch (e) { console.error('Error cargando contraseñas:', e); }
@@ -56,7 +56,7 @@ const AuthSystem = {
     async guardarCorrelativoEnFirebase(valor) {
       if (!window.db) return;
       try {
-        const { doc, setDoc } = await import('./firebase-config.js');
+        const { db, doc, setDoc } = await import('./firebase-config.js');
         await setDoc(doc(db, 'correlativo', 'actual'), { valor });
         console.log('✅ Correlativo guardado en Firebase:', valor);
       } catch (e) { console.error('Error guardando correlativo:', e); }
@@ -65,7 +65,7 @@ const AuthSystem = {
     async cargarCorrelativoDesdeFirebase() {
       if (!window.db) return null;
       try {
-        const { doc, getDoc } = await import('./firebase-config.js');
+        const { db, doc, getDoc } = await import('./firebase-config.js');
         const documento = await getDoc(doc(db, 'correlativo', 'actual'));
         if (documento.exists) return documento.data().valor;
       } catch (e) { console.error('Error cargando correlativo:', e); }
@@ -216,7 +216,7 @@ const AuthSystem = {
                 cedula: cedula,
                 codigo: codigo,
                 password: this.hashPassword(password),
-                huellaEquipo = huellaEquipo,
+                huellaEquipo: huellaEquipo,
                 nombre: nombre || '',
                 fechaCreacion: new Date().toISOString(),
                 fechaActualizacion: new Date().toISOString(),
@@ -516,7 +516,7 @@ const AuthSystem = {
         
         // 8. ✅ CRÍTICO: Actualizar HUELLAS DE EQUIPO (renombrar la clave)
         try {
-            const huellas = this.obtenerHuellas();
+            const huellas = this.obterHuellas();
             if (huellas[cedulaViejaLimpia]) {
                 huellas[cedulaNuevaLimpia] = huellas[cedulaViejaLimpia];
                 delete huellas[cedulaViejaLimpia];
