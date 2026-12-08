@@ -10,22 +10,25 @@ const AuthSystem = {
     HUELLAS_EQUIPO_KEY: 'minerd_huellas_equipo',
     ASIGNACIONES_COMPLETAS_KEY: 'minerd_asignaciones_completas',
 
-        /* ============================================
+    /* ============================================
        FIREBASE - CONEXIÓN CON LA NUBE
        ============================================ */
     async guardarCodigosEnFirebase() {
       if (!window.db) return;
       try {
         const codigos = this.obtenerCodigos();
-        await window.db.collection('codigos_docentes').doc('lista').set({ datos: codigos });
+        const { doc, setDoc } = await import('./firebase-config.js');
+        await setDoc(doc(db, 'codigos_docentes', 'lista'), { datos: codigos });
+        console.log('✅ Códigos guardados en Firebase');
       } catch (e) { console.error('Error guardando códigos:', e); }
     },
 
     async cargarCodigosDesdeFirebase() {
       if (!window.db) return null;
       try {
-        const doc = await window.db.collection('codigos_docentes').doc('lista').get();
-        if (doc.exists) return doc.data().datos;
+        const { doc, getDoc } = await import('./firebase-config.js');
+        const documento = await getDoc(doc(db, 'codigos_docentes', 'lista'));
+        if (documento.exists) return documento.data().datos;
       } catch (e) { console.error('Error cargando códigos:', e); }
       return null;
     },
@@ -34,15 +37,18 @@ const AuthSystem = {
       if (!window.db) return;
       try {
         const contrasenas = this.obtenerContrasenas();
-        await window.db.collection('contrasenas_docentes').doc('lista').set({ datos: contrasenas });
+        const { doc, setDoc } = await import('./firebase-config.js');
+        await setDoc(doc(db, 'contrasenas_docentes', 'lista'), { datos: contrasenas });
+        console.log('✅ Contraseñas guardadas en Firebase');
       } catch (e) { console.error('Error guardando contraseñas:', e); }
     },
 
     async cargarContrasenasDesdeFirebase() {
       if (!window.db) return null;
       try {
-        const doc = await window.db.collection('contrasenas_docentes').doc('lista').get();
-        if (doc.exists) return doc.data().datos;
+        const { doc, getDoc } = await import('./firebase-config.js');
+        const documento = await getDoc(doc(db, 'contrasenas_docentes', 'lista'));
+        if (documento.exists) return documento.data().datos;
       } catch (e) { console.error('Error cargando contraseñas:', e); }
       return null;
     },
@@ -50,15 +56,18 @@ const AuthSystem = {
     async guardarCorrelativoEnFirebase(valor) {
       if (!window.db) return;
       try {
-        await window.db.collection('correlativo').doc('actual').set({ valor });
+        const { doc, setDoc } = await import('./firebase-config.js');
+        await setDoc(doc(db, 'correlativo', 'actual'), { valor });
+        console.log('✅ Correlativo guardado en Firebase:', valor);
       } catch (e) { console.error('Error guardando correlativo:', e); }
     },
 
     async cargarCorrelativoDesdeFirebase() {
       if (!window.db) return null;
       try {
-        const doc = await window.db.collection('correlativo').doc('actual').get();
-        if (doc.exists) return doc.data().valor;
+        const { doc, getDoc } = await import('./firebase-config.js');
+        const documento = await getDoc(doc(db, 'correlativo', 'actual'));
+        if (documento.exists) return documento.data().valor;
       } catch (e) { console.error('Error cargando correlativo:', e); }
       return null;
     },
@@ -78,7 +87,6 @@ const AuthSystem = {
         localStorage.setItem(this.CORRELATIVO_KEY, correlativoFirebase.toString());
       }
     },
-
 
     /* ============================================
       HUELLA DEL EQUIPO (FINGERPRINT)
@@ -165,21 +173,20 @@ const AuthSystem = {
         return datos ? JSON.parse(datos) : [];
     },
     guardarCodigos(codigos) {
-    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
-    this.guardarCodigosEnFirebase();
-},
+        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
+        this.guardarCodigosEnFirebase();
+    },
 
     obtenerCorrelativo() {
         return parseInt(localStorage.getItem(this.CORRELATIVO_KEY) || '0');
     },
     async incrementarCorrelativo() {
-    let correlativo = this.obtenerCorrelativo();
-    correlativo++;
-    localStorage.setItem(this.CORRELATIVO_KEY, correlativo.toString());
-    await this.guardarCorrelativoEnFirebase(correlativo);
-    return correlativo;
-},
-
+        let correlativo = this.obtenerCorrelativo();
+        correlativo++;
+        localStorage.setItem(this.CORRELATIVO_KEY, correlativo.toString());
+        await this.guardarCorrelativoEnFirebase(correlativo);
+        return correlativo;
+    },
 
     /* ============================================
       GESTIÓN DE CONTRASEÑAS DE DOCENTES
@@ -188,11 +195,11 @@ const AuthSystem = {
         const datos = localStorage.getItem(this.CONTRASENAS_KEY);
         return datos ? JSON.parse(datos) : [];
     },
-   guardarContrasenas(contrasenas) {
-    localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
-    this.guardarContrasenasEnFirebase();
-    window.dispatchEvent(new Event('passwordChanged'));
-},
+    guardarContrasenas(contrasenas) {
+        localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
+        this.guardarContrasenasEnFirebase();
+        window.dispatchEvent(new Event('passwordChanged'));
+    },
 
     guardarContrasenaDocente(cedula, codigo, password, huellaEquipo, nombre) {
         const contrasenas = this.obtenerContrasenas();
@@ -209,7 +216,7 @@ const AuthSystem = {
                 cedula: cedula,
                 codigo: codigo,
                 password: this.hashPassword(password),
-                huellaEquipo: huellaEquipo,
+                huellaEquipo = huellaEquipo,
                 nombre: nombre || '',
                 fechaCreacion: new Date().toISOString(),
                 fechaActualizacion: new Date().toISOString(),
