@@ -28,7 +28,7 @@ const AuthSystem = {
       try {
         const { db, doc, getDoc } = await import('./firebase-config.js');
         const documento = await getDoc(doc(db, 'codigos_docentes', 'lista'));
-        if (documento.exists) return documento.data().datos;
+        if (documento.exists()) return documento.data().datos;
       } catch (e) { console.error('Error cargando códigos:', e); }
       return null;
     },
@@ -48,7 +48,7 @@ const AuthSystem = {
       try {
         const { db, doc, getDoc } = await import('./firebase-config.js');
         const documento = await getDoc(doc(db, 'contrasenas_docentes', 'lista'));
-        if (documento.exists) return documento.data().datos;
+        if (documento.exists()) return documento.data().datos;
       } catch (e) { console.error('Error cargando contraseñas:', e); }
       return null;
     },
@@ -67,7 +67,7 @@ const AuthSystem = {
       try {
         const { db, doc, getDoc } = await import('./firebase-config.js');
         const documento = await getDoc(doc(db, 'correlativo', 'actual'));
-        if (documento.exists) return documento.data().valor;
+        if (documento.exists()) return documento.data().valor;
       } catch (e) { console.error('Error cargando correlativo:', e); }
       return null;
     },
@@ -161,7 +161,7 @@ const AuthSystem = {
         return regex.test(cedula);
     },
     validarCodigo(codigo) {
-        const regex = /^RD\d{4}\d{6}CD$/;
+        const regex = /^RD\d{4}\d{4}CD$/;
         return regex.test(codigo);
     },
 
@@ -342,7 +342,6 @@ const AuthSystem = {
 
     /* ============================================
       ✅ ACTUALIZAR NOMBRE DEL DOCENTE
-      Actualiza en: contraseñas, códigos, asignaciones y sesión activa
       ============================================ */
     actualizarNombreDocente(cedula, nombre) {
         if (!cedula) {
@@ -355,7 +354,6 @@ const AuthSystem = {
         const nombreLimpio = nombre.trim().toUpperCase();
         let actualizado = false;
         
-        // 1. Actualizar en CONTRASEÑAS
         const contrasenas = this.obtenerContrasenas();
         const enContrasenas = contrasenas.find(c => c.cedula === cedula);
         if (enContrasenas) {
@@ -365,7 +363,6 @@ const AuthSystem = {
             actualizado = true;
         }
         
-        // 2. Actualizar en CÓDIGOS (historial)
         const codigos = this.obtenerCodigos();
         let codigosActualizados = 0;
         codigos.forEach(c => {
@@ -379,7 +376,6 @@ const AuthSystem = {
             actualizado = true;
         }
         
-        // 3. Actualizar en ASIGNACIONES COMPLETAS (si existe)
         try {
             const asignaciones = this.obtenerAsignacionesCompletas();
             const enAsignaciones = asignaciones.find(a => a.cedula === cedula);
@@ -393,7 +389,6 @@ const AuthSystem = {
             console.warn('⚠️ No se pudo actualizar en asignaciones:', e);
         }
         
-        // 4. Actualizar en la sesión activa (si es el mismo usuario)
         try {
             const sesion = this.obtenerSesion();
             if (sesion && sesion.cedula === cedula) {
@@ -406,7 +401,6 @@ const AuthSystem = {
             return { exito: false, mensaje: 'No se encontró al docente en el sistema' };
         }
         
-        // Disparar eventos para sincronizar otras pestañas
         window.dispatchEvent(new Event('passwordChanged'));
         window.dispatchEvent(new CustomEvent('nombreDocenteActualizado', {
             detail: { cedula, nombre: nombreLimpio }
@@ -420,10 +414,7 @@ const AuthSystem = {
     },
 
     /* ============================================
-      ✅ ACTUALIZAR CÉDULA DEL DOCENTE (NUEVA)
-      Actualiza en: contraseñas, códigos, asignaciones,
-      huellas de equipo y sesión activa.
-      Valida: formato, no colisión con otra cédula existente.
+      ✅ ACTUALIZAR CÉDULA DEL DOCENTE
       ============================================ */
     actualizarCedulaDocente(cedulaVieja, cedulaNueva) {
         if (!cedulaVieja || !cedulaNueva) {
@@ -433,17 +424,14 @@ const AuthSystem = {
         const cedulaViejaLimpia = cedulaVieja.trim();
         const cedulaNuevaLimpia = cedulaNueva.trim();
         
-        // 1. Validar formato de la nueva cédula
         if (!this.validarCedula(cedulaNuevaLimpia)) {
             return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
         }
         
-        // 2. Si es la misma, no hacer nada
         if (cedulaViejaLimpia === cedulaNuevaLimpia) {
             return { exito: false, mensaje: 'La cédula nueva es igual a la actual' };
         }
         
-        // 3. Verificar que la nueva cédula NO exista ya en el sistema
         const contrasenasCheck = this.obtenerContrasenas();
         const codigosCheck = this.obtenerCodigos();
         const existeEnContrasenas = contrasenasCheck.some(c => c.cedula === cedulaNuevaLimpia);
@@ -459,7 +447,6 @@ const AuthSystem = {
         let actualizado = false;
         const cambios = [];
         
-        // 4. Actualizar en CONTRASEÑAS
         const contrasenas = this.obtenerContrasenas();
         const enContrasenas = contrasenas.find(c => c.cedula === cedulaViejaLimpia);
         if (enContrasenas) {
@@ -470,7 +457,6 @@ const AuthSystem = {
             cambios.push('contraseñas');
         }
         
-        // 5. Actualizar en CÓDIGOS
         const codigos = this.obtenerCodigos();
         let codigosActualizados = 0;
         codigos.forEach(c => {
@@ -485,7 +471,6 @@ const AuthSystem = {
             cambios.push(`${codigosActualizados} código(s)`);
         }
         
-        // 6. Actualizar en ASIGNACIONES COMPLETAS
         try {
             const asignaciones = this.obtenerAsignacionesCompletas();
             const enAsignaciones = asignaciones.find(a => a.cedula === cedulaViejaLimpia);
@@ -500,7 +485,6 @@ const AuthSystem = {
             console.warn('⚠️ No se pudo actualizar en asignaciones:', e);
         }
         
-        // 7. Actualizar en ASIGNACIONES LEGACY (minerd_asignacion_grados)
         try {
             const asignacionesLegacy = this.obtenerAsignaciones();
             const enLegacy = asignacionesLegacy.find(a => a.cedula === cedulaViejaLimpia);
@@ -514,7 +498,6 @@ const AuthSystem = {
             console.warn('⚠️ No se pudo actualizar en asignaciones legacy:', e);
         }
         
-        // 8. ✅ CRÍTICO: Actualizar HUELLAS DE EQUIPO (renombrar la clave)
         try {
             const huellas = this.obtenerHuellas();
             if (huellas[cedulaViejaLimpia]) {
@@ -527,7 +510,6 @@ const AuthSystem = {
             console.warn('⚠️ No se pudo actualizar huellas:', e);
         }
         
-        // 9. Actualizar SESIÓN ACTIVA (si es el mismo usuario)
         try {
             const sesion = this.obtenerSesion();
             if (sesion && sesion.cedula === cedulaViejaLimpia) {
@@ -537,7 +519,6 @@ const AuthSystem = {
             }
         } catch (e) {}
         
-        // 10. Actualizar minerd_grado_actual_XXXX si existe
         try {
             const gradoActual = localStorage.getItem(`minerd_grado_actual_${cedulaViejaLimpia}`);
             if (gradoActual) {
@@ -547,7 +528,6 @@ const AuthSystem = {
             }
         } catch (e) {}
         
-        // 11. Actualizar datos de grado del boletín (boletin_cedula_grado)
         try {
             const clavesBoletin = [];
             for (let i = 0; i < localStorage.length; i++) {
@@ -571,7 +551,6 @@ const AuthSystem = {
             return { exito: false, mensaje: 'No se encontró al docente en el sistema' };
         }
         
-        // Disparar eventos para sincronizar otras pestañas
         window.dispatchEvent(new Event('passwordChanged'));
         window.dispatchEvent(new CustomEvent('cedulaDocenteActualizada', {
             detail: { cedulaVieja: cedulaViejaLimpia, cedulaNueva: cedulaNuevaLimpia }
@@ -602,7 +581,7 @@ const AuthSystem = {
             return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
         }
         if (!this.validarCodigo(codigo)) {
-            return { exito: false, mensaje: 'Formato de código inválido. Debe tener el formato: RD2026000001CD' };
+            return { exito: false, mensaje: 'Formato de código inválido. Debe tener el formato: RD20260001CD' };
         }
         const codigos = this.obtenerCodigos();
         const codigoEncontrado = codigos.find(c => c.codigo === codigo);
@@ -784,46 +763,82 @@ const AuthSystem = {
     },
 
     /* ============================================
-      GENERAR CÓDIGO (ADMINISTRADOR)
+      ✅ GENERAR CÓDIGO DE DOCENTE (CORREGIDO)
       ============================================ */
-    async generarCodigo(cedula, nombre) {
-        if (!this.validarCedula(cedula)) {
-            return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
+    async generarCodigoDocente(cedula, nombre) {
+        try {
+            // 1. Validaciones básicas
+            if (!this.validarCedula(cedula)) {
+                return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
+            }
+            if (!nombre || nombre.trim() === '') {
+                return { exito: false, mensaje: 'El nombre del docente es obligatorio' };
+            }
+
+            // Verificar si ya existe un código activo para esta cédula
+            const codigos = this.obtenerCodigos();
+            const codigoExistente = codigos.find(c => 
+                c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente')
+            );
+            if (codigoExistente) {
+                return { exito: false, mensaje: `Ya existe un código activo para esta cédula: ${codigoExistente.codigo}` };
+            }
+
+            // 2. y 3. Importar Firebase y usar await con getDoc
+            const { db, doc, getDoc, setDoc } = await import('./firebase-config.js');
+            const docRef = doc(db, 'correlativo', 'actual');
+            const documento = await getDoc(docRef);
+            
+            let correlativoActual = 0;
+            // 4. Verificar que el documento exista antes de leer sus datos
+            if (documento.exists()) {
+                correlativoActual = Number(documento.data().valor) || 0;
+            }
+
+            // 5. y 6. Formatear el número con padStart(4, '0') y armar el código RD2026XXXXCD
+            const nuevoCorrelativo = correlativoActual + 1;
+            const correlativoStr = nuevoCorrelativo.toString().padStart(4, '0');
+            const anio = new Date().getFullYear(); 
+            const codigoGenerado = `RD${anio}${correlativoStr}CD`;
+
+            // 7. Actualizar Firebase sumándole 1 al correlativo
+            await setDoc(docRef, { valor: nuevoCorrelativo });
+            
+            // Actualizar también en localStorage para consistencia local inmediata
+            localStorage.setItem(this.CORRELATIVO_KEY, nuevoCorrelativo.toString());
+
+            // Guardar el nuevo código en el sistema local y sincronizar
+            const huellaEquipo = this.generarHuellaEquipo();
+            const nuevoRegistro = {
+                codigo: codigoGenerado,
+                cedula: cedula,
+                nombre: nombre.trim(),
+                fechaGeneracion: new Date().toISOString(),
+                fechaUso: null,
+                estado: 'activo',
+                huellaEquipo: huellaEquipo,
+                correlativo: nuevoCorrelativo
+            };
+
+            codigos.push(nuevoRegistro);
+            this.guardarCodigos(codigos);
+
+            return {
+                exito: true,
+                mensaje: 'Código generado exitosamente',
+                codigo: codigoGenerado,
+                huellaEquipo: huellaEquipo,
+                nombre: nombre.trim()
+            };
+
+        } catch (e) {
+            // 8. Manejo de errores con try/catch
+            console.error('Error generando código de docente:', e);
+            return { 
+                exito: false, 
+                mensaje: 'Error de conexión al generar el código. Verifique su internet e intente nuevamente.' 
+            };
         }
-        if (!nombre || nombre.trim() === '') {
-            return { exito: false, mensaje: 'El nombre del docente es obligatorio' };
-        }
-        const codigos = this.obtenerCodigos();
-        const codigoExistente = codigos.find(c => 
-            c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente')
-        );
-        if (codigoExistente) {
-            return { exito: false, mensaje: `Ya existe un código activo para esta cédula: ${codigoExistente.codigo}` };
-        }
-        const correlativo = await this.incrementarCorrelativo();
-        const correlativoStr = correlativo.toString().padStart(6, '0');
-        const anio = new Date().getFullYear();
-        const codigo = `RD${anio}${correlativoStr}CD`;
-        const huellaEquipo = this.generarHuellaEquipo();
-        const nuevoCodigo = {
-            codigo: codigo,
-            cedula: cedula,
-            nombre: nombre.trim(),
-            fechaGeneracion: new Date().toISOString(),
-            fechaUso: null,
-            estado: 'activo',
-            huellaEquipo: huellaEquipo,
-            correlativo: correlativo
-        };
-        codigos.push(nuevoCodigo);
-        this.guardarCodigos(codigos);
-        return {
-            exito: true,
-            mensaje: 'Código generado exitosamente',
-            codigo: codigo,
-            huellaEquipo: huellaEquipo,
-            nombre: nombre.trim()
-        };
     },
 
     /* ============================================
