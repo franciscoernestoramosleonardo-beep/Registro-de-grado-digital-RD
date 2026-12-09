@@ -1377,7 +1377,7 @@ const AuthSystem = {
     /* ============================================
        ALIAS PARA COMPATIBILIDAD
        ============================================ */
-    generarCodigo(cedula, nombre) {
+    generarCodigo: function(cedula, nombre) {
         return this.generarCodigoDocente(cedula, nombre);
     }
 };
