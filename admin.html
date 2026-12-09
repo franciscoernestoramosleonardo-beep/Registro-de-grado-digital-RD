@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panel de Administración - MINERD</title>
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="auth.css">
+</head>
+<body>
+<div class="admin-container">
+<div class="admin-header">
+<div>
+<h1>⚙️ Panel de Administración</h1>
+<p>Generación y gestión de códigos de acceso para docentes</p>
+</div>
+<a href="index.html" class="btn-volver-admin">← Volver al Inicio</a>
+</div>
+
+<div class="stats-grid">
+<div class="stat-card activos">
+<div class="stat-number" id="statActivos">0</div>
+<div class="stat-label">Activos</div>
+</div>
+<div class="stat-card usados">
+<div class="stat-number" id="statUsados">0</div>
+<div class="stat-label">Usados</div>
+</div>
+<div class="stat-card con-password">
+<div class="stat-number" id="statConPassword">0</div>
+<div class="stat-label">Con Password</div>
+</div>
+<div class="stat-card pausados">
+<div class="stat-number" id="statPausados">0</div>
+<div class="stat-label">Pausados</div>
+</div>
+</div>
+
+<div class="admin-section config-destacada">
+<h2>⚙️ Panel de Configuración</h2>
+<div class="destacada-titulo">⚡ Gestionar Opciones</div>
+<p class="estado-actual">Configuración global del sistema. Controla el comportamiento del registro de grado y otras funcionalidades.</p>
+<div style="margin-top: 15px;">
+<div style="font-weight: 700; margin-bottom: 8px;">🔓 CONTROL DE BLOQUEO DE CAMPOS</div>
+<div class="estado-actual">Estado actual: <span id="estadoBloqueoTexto" style="font-weight: 700;">DESBLOQUEADO</span></div>
+<p style="font-size: 12px; color: #718096; margin: 8px 0;">Cuando está bloqueado, los campos del registro de grado se ocultan y solo se muestra la imagen y el botón de desbloqueo.</p>
+<button id="btnDesbloqueo" class="btn-desbloqueo" onclick="toggleDesbloqueo()">🔒 BLOQUEAR CAMPOS</button>
+</div>
+</div>
+
+<div class="admin-config">
+<div class="config-card" onclick="abrirModalConfig('modalSeguridad')">
+<span class="config-icon">🛡️</span>
+<div class="config-title">Seguridad</div>
+<div class="config-desc">Políticas de acceso y autenticación</div>
+<span class="config-badge on">Activo</span>
+</div>
+<div class="config-card" onclick="abrirModalConfig('modalApariencia')">
+<span class="config-icon">🎨</span>
+<div class="config-title">Apariencia</div>
+<div class="config-desc">Temas, colores y visualización</div>
+<span class="config-badge on">Activo</span>
+</div>
+<div class="config-card" onclick="abrirModalConfig('modalReportes')">
+<span class="config-icon">📊</span>
+<div class="config-title">Reportes</div>
+<div class="config-desc">Generación de informes y estadísticas</div>
+<span class="config-badge off">Inactivo</span>
+</div>
+<div class="config-card" onclick="abrirModalConfig('modalNotificaciones')">
+<span class="config-icon">📧</span>
+<div class="config-title">Notificaciones</div>
+<div class="config-desc">Alertas y notificaciones por correo</div>
+<span class="config-badge on">Activo</span>
+</div>
+<div class="config-card" onclick="abrirModalConfig('modalRespaldo')">
+<span class="config-icon">💾</span>
+<div class="config-title">Respaldo</div>
+<div class="config-desc">Respaldo automático de datos</div>
+<span class="config-badge locked">Pendiente</span>
+</div>
+<div class="config-card" onclick="abrirModalConfig('modalPermisos')">
+<span class="config-icon">🔑</span>
+<div class="config-title">Permisos</div>
+<div class="config-desc">Roles y permisos de usuarios</div>
+<span class="config-badge on">Activo</span>
+</div>
+</div>
+
+<!-- MODAL APARIENCIA -->
+<div class="modal-config" id="modalApariencia">
+<div class="modal-contenido">
+<button class="modal-close" onclick="cerrarModalConfig('modalApariencia')">✕</button>
+<h2>🎨 Apariencia</h2>
+<p class="modal-sub">Personaliza los colores y estilos visuales del sistema</p>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🌙 Modo Oscuro/Claro</div>
+<div class="opcion-desc">Activar/desactivar el tema oscuro</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch">
+<input type="checkbox" id="toggleTemaOscuro2" onchange="toggleTemaOscuro2()">
+<span class="toggle-slider"></span>
+</label>
+<span class="toggle-label" id="toggleTemaOscuroLabel2">Inactivo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🎨 Color de fondo</div>
+<div class="opcion-desc">Color principal de fondo de la interfaz</div>
+</div>
+<div class="opcion-control">
+<input type="color" id="aparienciaFondo" value="#f0f4f8" onchange="aplicarColorFondo(this.value)" class="input-color">
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📝 Color de texto</div>
+<div class="opcion-desc">Color principal de los textos</div>
+</div>
+<div class="opcion-control">
+<input type="color" id="aparienciaTexto" value="#1a202c" onchange="aplicarColorTexto(this.value)" class="input-color">
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🔵 Color principal</div>
+<div class="opcion-desc">Color de botones, encabezados y elementos destacados</div>
+</div>
+<div class="opcion-control">
+<input type="color" id="aparienciaPrincipal" value="#002D62" onchange="aplicarColorPrincipal(this.value)" class="input-color">
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📏 Tamaño de fuente</div>
+<div class="opcion-desc">Tamaño base de la fuente en el sistema</div>
+</div>
+<div class="opcion-control">
+<select id="aparienciaFuente" class="select-estilo" onchange="aplicarTamanoFuente(this.value)">
+<option value="12">Pequeño (12px)</option>
+<option value="14" selected>Normal (14px)</option>
+<option value="16">Grande (16px)</option>
+<option value="18">Muy grande (18px)</option>
+</select>
+</div>
+</div>
+<button class="btn-auth" onclick="guardarConfigApariencia()">💾 Guardar Configuración</button>
+<button class="btn-auth danger" onclick="resetearApariencia()">🔄 Restablecer valores predeterminados</button>
+</div>
+</div>
+
+<!-- MODAL SEGURIDAD -->
+<div class="modal-config" id="modalSeguridad">
+<div class="modal-contenido">
+<button class="modal-close" onclick="cerrarModalConfig('modalSeguridad')">✕</button>
+<h2>🛡️ Seguridad</h2>
+<p class="modal-sub">Políticas de acceso y autenticación del sistema</p>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">⏱️ Tiempo de sesión</div>
+<div class="opcion-desc">Tiempo máximo de inactividad antes de cerrar sesión</div>
+</div>
+<div class="opcion-control">
+<select class="select-estilo">
+<option>15 min</option><option>30 min</option><option>1 hora</option><option>2 horas</option><option>Ilimitado</option>
+</select>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🔐 Verificación en 2 pasos</div>
+<div class="opcion-desc">Requerir código de verificación por correo al iniciar sesión</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox"><span class="toggle-slider"></span></label>
+<span class="toggle-label">Inactivo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">❌ Intentos fallidos</div>
+<div class="opcion-desc">Número de intentos antes de bloquear la cuenta</div>
+</div>
+<div class="opcion-control">
+<select class="select-estilo">
+<option>3 intentos</option><option>5 intentos</option><option>10 intentos</option><option>Ilimitado</option>
+</select>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🔒 Bloqueo automático</div>
+<div class="opcion-desc">Bloquear usuario después de exceder intentos fallidos</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox" checked><span class="toggle-slider"></span></label>
+<span class="toggle-label">Activo</span>
+</div>
+</div>
+<button class="btn-auth" onclick="guardarConfigModal('Seguridad')">💾 Guardar Configuración</button>
+</div>
+</div>
+
+<!-- MODAL REPORTES -->
+<div class="modal-config" id="modalReportes">
+<div class="modal-contenido">
+<button class="modal-close" onclick="cerrarModalConfig('modalReportes')">✕</button>
+<h2>📊 Reportes</h2>
+<p class="modal-sub">Generación y configuración de informes y estadísticas</p>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📅 Rango de fechas</div>
+<div class="opcion-desc">Período de tiempo para los reportes</div>
+</div>
+<div class="opcion-control">
+<select class="select-estilo">
+<option>Hoy</option><option>Última semana</option><option>Último mes</option><option>Último trimestre</option><option>Personalizado</option>
+</select>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📄 Formato de exportación</div>
+<div class="opcion-desc">Formato en el que se generarán los reportes</div>
+</div>
+<div class="opcion-control">
+<select class="select-estilo">
+<option>PDF</option><option>Excel</option><option>CSV</option><option>HTML</option>
+</select>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📊 Incluir gráficos</div>
+<div class="opcion-desc">Agregar gráficos visuales en los reportes</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox" checked><span class="toggle-slider"></span></label>
+<span class="toggle-label">Activo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📧 Enviar por correo</div>
+<div class="opcion-desc">Enviar automáticamente el reporte al administrador</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox"><span class="toggle-slider"></span></label>
+<span class="toggle-label">Inactivo</span>
+</div>
+</div>
+<button class="btn-auth" onclick="guardarConfigModal('Reportes')">💾 Guardar Configuración</button>
+<button class="btn-auth success" onclick="generarReporte()">📊 Generar Reporte Ahora</button>
+</div>
+</div>
+
+<!-- MODAL NOTIFICACIONES -->
+<div class="modal-config" id="modalNotificaciones">
+<div class="modal-contenido">
+<button class="modal-close" onclick="cerrarModalConfig('modalNotificaciones')">✕</button>
+<h2>📧 Notificaciones</h2>
+<p class="modal-sub">Alertas y notificaciones por diferentes canales</p>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📧 Correo electrónico</div>
+<div class="opcion-desc">Enviar notificaciones por correo electrónico</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox" checked><span class="toggle-slider"></span></label>
+<span class="toggle-label">Activo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📱 SMS</div>
+<div class="opcion-desc">Enviar notificaciones por mensaje de texto</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox"><span class="toggle-slider"></span></label>
+<span class="toggle-label">Inactivo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🔔 Notificaciones push</div>
+<div class="opcion-desc">Notificaciones en el navegador</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox" checked><span class="toggle-slider"></span></label>
+<span class="toggle-label">Activo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🔊 Sonidos</div>
+<div class="opcion-desc">Reproducir sonidos al recibir notificaciones</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox"><span class="toggle-slider"></span></label>
+<span class="toggle-label">Inactivo</span>
+</div>
+</div>
+<button class="btn-auth" onclick="guardarConfigModal('Notificaciones')">💾 Guardar Configuración</button>
+</div>
+</div>
+
+<!-- MODAL RESPALDO -->
+<div class="modal-config" id="modalRespaldo">
+<div class="modal-contenido">
+<button class="modal-close" onclick="cerrarModalConfig('modalRespaldo')">✕</button>
+<h2>💾 Respaldo</h2>
+<p class="modal-sub">Configuración de respaldos automáticos y manuales</p>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🔄 Respaldo automático</div>
+<div class="opcion-desc">Realizar respaldos de forma automática</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox"><span class="toggle-slider"></span></label>
+<span class="toggle-label">Inactivo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">⏰ Frecuencia</div>
+<div class="opcion-desc">Cada cuánto tiempo se realiza el respaldo</div>
+</div>
+<div class="opcion-control">
+<select class="select-estilo">
+<option>Diario</option><option>Semanal</option><option>Quincenal</option><option>Mensual</option>
+</select>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📁 Ubicación</div>
+<div class="opcion-desc">Dónde se guardarán los respaldos</div>
+</div>
+<div class="opcion-control">
+<select class="select-estilo">
+<option>Local</option><option>Nube (Google Drive)</option><option>FTP / Servidor</option><option>Correo electrónico</option>
+</select>
+</div>
+</div>
+<button class="btn-auth" onclick="guardarConfigModal('Respaldo')">💾 Guardar Configuración</button>
+<button class="btn-auth success" onclick="realizarRespaldo()">🔄 Realizar Respaldo Ahora</button>
+</div>
+</div>
+
+<!-- MODAL PERMISOS -->
+<div class="modal-config" id="modalPermisos">
+<div class="modal-contenido">
+<button class="modal-close" onclick="cerrarModalConfig('modalPermisos')">✕</button>
+<h2>🔑 Permisos</h2>
+<p class="modal-sub">Gestión de roles y permisos de usuarios</p>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">👑 Administrador</div>
+<div class="opcion-desc">Acceso total a todas las funcionalidades</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox" checked disabled><span class="toggle-slider"></span></label>
+<span class="toggle-label">Activo</span>
+</div>
+</div>
+
+<div class="seccion-password-admin">
+<div class="titulo-password">🔑 Contraseña del Administrador</div>
+<div class="desc-password">Contraseña especial usada en el login para acceder a este panel. Cámbiala periódicamente por seguridad.</div>
+<button class="btn-abrir-cambio-password" onclick="abrirCambioPasswordAdmin()">🔑 Cambiar Contraseña</button>
+</div>
+
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📋 Supervisor</div>
+<div class="opcion-desc">Puede ver y gestionar docentes, sin configuraciones</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox" checked><span class="toggle-slider"></span></label>
+<span class="toggle-label">Activo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">👨‍🏫 Docente</div>
+<div class="opcion-desc">Solo puede ver sus propios datos y grados</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox" checked><span class="toggle-slider"></span></label>
+<span class="toggle-label">Activo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">👤 Invitado</div>
+<div class="opcion-desc">Acceso solo a visualización básica</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox"><span class="toggle-slider"></span></label>
+<span class="toggle-label">Inactivo</span>
+</div>
+</div>
+<button class="btn-auth" onclick="guardarConfigModal('Permisos')">💾 Guardar Configuración</button>
+</div>
+</div>
+
+<!-- MODAL GENERAL -->
+<div class="modal-config" id="modalGeneral">
+<div class="modal-contenido">
+<button class="modal-close" onclick="cerrarModalConfig('modalGeneral')">✕</button>
+<h2>⚙️ Configuración General</h2>
+<p class="modal-sub">Opciones generales del sistema</p>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">🌙 Tema Oscuro</div>
+<div class="opcion-desc">Activar el modo oscuro en todo el sistema</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox"><span class="toggle-slider"></span></label>
+<span class="toggle-label">Inactivo</span>
+</div>
+</div>
+<div class="opcion-item">
+<div class="opcion-info">
+<div class="opcion-nombre">📧 Notificaciones</div>
+<div class="opcion-desc">Activar notificaciones del sistema</div>
+</div>
+<div class="opcion-control">
+<label class="toggle-switch"><input type="checkbox" checked><span class="toggle-slider"></span></label>
+<span class="toggle-label">Activo</span>
+</div>
+</div>
+<button class="btn-auth" onclick="guardarConfiguracionGeneral()">💾 Guardar Configuración</button>
+</div>
+</div>
+
+<!-- MODAL CAMBIAR CONTRASEÑA ADMIN -->
+<div class="modal-config" id="modalCambiarPasswordAdmin">
+<div class="modal-contenido">
+<button class="modal-close" onclick="cerrarCambioPasswordAdmin()">✕</button>
+<h2>🔑 Cambiar Contraseña del Administrador</h2>
+<p class="modal-sub">Esta contraseña se usa en el login junto con la cédula de administrador.</p>
+<label class="password-admin-label">Contraseña actual</label>
+<input type="password" id="adminPassActual" class="campo-password-admin" placeholder="Ingrese su contraseña actual">
+<label class="password-admin-label">Nueva contraseña</label>
+<input type="password" id="adminPassNueva" class="campo-password-admin" placeholder="Nueva contraseña">
+<span class="password-admin-hint">Debe tener al menos 6 caracteres.</span>
+<label class="password-admin-label">Confirmar nueva contraseña</label>
+<input type="password" id="adminPassConfirmar" class="campo-password-admin" placeholder="Confirme la nueva contraseña">
+<div id="mensajePasswordAdmin" class="mensaje-password-admin"></div>
+<button class="btn-password-admin primary" onclick="confirmarCambioPasswordAdmin()">💾 Guardar Nueva Contraseña</button>
+<button class="btn-password-admin secondary" onclick="cerrarCambioPasswordAdmin()">Cancelar</button>
+<button class="btn-password-admin danger" onclick="restablecerPasswordAdmin()">🔄 Restablecer al valor por defecto</button>
+</div>
+</div>
+
+<div class="admin-section">
+<h2>🔑 Generar Nuevo Código</h2>
+<form id="formGenerarCodigo">
+<div class="form-row">
+<div>
+<label>Cédula del Docente</label>
+<input type="text" id="cedulaAdmin" placeholder="000-0000000-0" maxlength="13" required>
+</div>
+<div>
+<label>Nombre del Docente *</label>
+<input type="text" id="nombreAdmin" placeholder="Nombre completo" required>
+</div>
+</div>
+<div class="huell-info" id="huellaInfo">Cargando...</div>
+<button type="submit" class="btn-auth">Generar Código</button>
+</form>
+<div class="codigo-resultado" id="codigoResultado">
+<h3>✅ Código Generado Exitosamente</h3>
+<div class="codigo-texto" id="codigoGenerado">-</div>
+<div class="codigo-info">
+<p><strong>Cédula:</strong> <span id="cedulaResultado">-</span></p>
+<p><strong>Docente:</strong> <span id="nombreResultado">-</span></p>
+<p><strong>Vigencia:</strong> 30 días</p>
+<p><strong>Equipo:</strong> <span id="huellaResultado">-</span></p>
+</div>
+<button class="btn-copiar" onclick="copiarCodigo()">📋 Copiar Código</button>
+</div>
+</div>
+
+<div class="admin-section">
+<div class="section-header">
+<h2>🔐 Gestión de Contraseñas de Docentes</h2>
+<span id="totalContrasenas" style="color: #718096;">Total: 0</span>
+</div>
+<div class="buscador-tabla">
+<input type="text" id="buscadorContrasenas" placeholder="🔍 Buscar por cédula, nombre o código" oninput="filtrarContrasenas()">
+<button class="btn-limpiar-tabla" onclick="limpiarBusquedaContrasenas()">✕ Limpiar</button>
+<span class="contador-resultados" id="contadorResultadosContrasenas">Mostrando 0 resultados</span>
+</div>
+<div class="tabla-con-scroll">
+<table>
+<thead>
+<tr>
+<th>Cédula</th><th>Nombre</th><th>Código</th><th>Estado</th><th>Fecha Creación</th><th>Última Actualización</th><th>Acciones</th>
+</tr>
+</thead>
+<tbody id="tablaContrasenas">
+<tr><td colspan="7" style="text-align: center; color: #718096;">No hay contraseñas registradas aún</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div class="admin-section">
+<div class="section-header">
+<h2>📊 Historial de Códigos Generados</h2>
+<span id="totalHistorial" style="color: #718096;">Total: 0</span>
+</div>
+<div class="buscador-tabla">
+<input type="text" id="buscadorHistorial" placeholder="🔍 Buscar" oninput="filtrarHistorial()">
+<button class="btn-limpiar-tabla" onclick="limpiarBusquedaHistorial()">✕ Limpiar</button>
+<span class="contador-resultados" id="contadorResultadosHistorial">Mostrando 0 resultados</span>
+</div>
+<div class="tabla-con-scroll">
+<table>
+<thead>
+<tr>
+<th>Código</th><th>Cédula</th><th>Nombre</th><th>Fecha Generación</th><th>Fecha Uso</th><th>Estado</th><th>Acciones</th>
+</tr>
+</thead>
+<tbody id="tablaHistorial">
+<tr><td colspan="7" style="text-align: center; color: #718096;">📭 No hay códigos generados aún</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div class="admin-section">
+<h2>📚 Asignación de Grados por Docente</h2>
+<p>Asigne hasta 8 asignaciones por docente (ej: 1A, 1B, 2A, etc.). El docente solo verá las asignaciones que usted le autorice.</p>
+<p style="font-size: 12px; color: #718096;">Nota: Puede asignar el mismo grado hasta 6 veces con diferentes secciones.</p>
+
+<!-- ✅ NUEVO: Barra de acciones masivas -->
+<div class="barra-acciones-masivas" id="barraAccionesMasivas">
+<div class="seleccion-todos-container">
+<label class="checkbox-seleccion-todos">
+<input type="checkbox" id="checkboxSeleccionarTodos" onchange="toggleSeleccionarTodos()">
+<span>Seleccionar todos</span>
+</label>
+<span class="contador-seleccion" id="contadorSeleccion">0 seleccionados</span>
+</div>
+<button class="btn-eliminar-masivo" id="btnEliminarMasivo" onclick="eliminarDocentesSeleccionados()" disabled>
+🗑️ Eliminar seleccionados
+</button>
+</div>
+
+<div class="asignacion-layout">
+<div class="panel-izquierdo">
+<div class="section-header">
+<h3 style="margin: 0; font-size: 16px;">👨‍🏫 Docentes con asignaciones</h3>
+<span id="contadorDocentesLista" style="color: #718096; font-size: 13px;">0 docentes</span>
+</div>
+<div class="campo-busqueda-asignacion">
+<input type="text" id="busquedaDocenteAsignacion" placeholder="🔍 Buscar" oninput="filtrarListaDocentes()">
+<button class="btn-limpiar-busqueda" onclick="limpiarBusquedaDocentes()">✕</button>
+</div>
+<div class="lista-docentes-asignacion" id="listaDocentesAsignacion">
+<div class="lista-vacia">
+<span class="icono">📭</span>
+No hay docentes con asignaciones
+</div>
+</div>
+</div>
+<div class="panel-derecho">
+<div id="panelSinSeleccion">
+<div style="text-align: center; padding: 60px 20px; color: #718096;">
+<div style="font-size: 50px; margin-bottom: 15px;">👈</div>
+<h3 style="color: #002D62; margin-bottom: 10px;">Seleccione un docente</h3>
+<p>Seleccione un docente de la lista izquierda para gestionar sus asignaciones</p>
+</div>
+</div>
+<div id="panelEdicionDocente" style="display: none;">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+<div>
+<h3 id="asignacionNombre" style="margin: 0; color: #002D62;">-</h3>
+<div id="asignacionCedula" style="font-size: 13px; color: #718096;">📋 -</div>
+<div id="asignacionEstadoBadge" style="margin-top: 5px;"></div>
+</div>
+<button class="btn-eliminar-docente-individual" onclick="eliminarDocenteActual()" title="Eliminar este docente del sistema">
+🗑️ Eliminar docente
+</button>
+</div>
+<div style="margin-bottom: 15px;">
+<div style="font-weight: 700; margin-bottom: 8px;">Asignaciones actuales (<span id="asignacionContador">0/8</span>):</div>
+<div id="listaGradosAsignados">
+<span class="sin-asignaciones-texto">📭 No tiene asignaciones</span>
+</div>
+</div>
+<div style="background: #f7fafc; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
+<div style="font-weight: 700; margin-bottom: 10px;">➕ Agregar nueva asignación:</div>
+<div class="form-row" style="margin-bottom: 10px;">
+<div>
+<label style="font-size: 12px;">Grado</label>
+<select id="selectAgregarGrado" class="select-estilo">
+<option value="">Seleccione...</option>
+<option>Primer Grado</option><option>Segundo Grado</option><option>Tercer Grado</option>
+<option>Cuarto Grado</option><option>Quinto Grado</option><option>Sexto Grado</option>
+</select>
+</div>
+<div>
+<label style="font-size: 12px;">Sección</label>
+<select id="selectAgregarSeccion" class="select-estilo">
+<option value="">Seleccione...</option>
+<option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option>
+</select>
+</div>
+</div>
+<div style="margin-bottom: 10px;">
+<label style="font-size: 12px;">Tanda</label>
+<select id="selectAgregarTanda" class="select-estilo">
+<option value="">Seleccione...</option>
+<option>Matutina</option><option>Vespertina</option><option>Jornada Escolar Extendida</option>
+</select>
+</div>
+<button class="btn-auth" onclick="agregarAsignacionCompleta()" style="margin-top: 5px;">➕ Agregar</button>
+</div>
+<button class="btn-auth success" onclick="guardarAsignacionFinal()">💾 Guardar</button>
+<div id="mensajeAsignacion" style="margin-top: 10px; font-size: 13px; text-align: center;"></div>
+</div>
+</div>
+</div>
+</div>
+
+<div style="text-align: center; margin-top: 30px;">
+<a href="index.html" class="btn-volver-abajo">← Volver al Inicio</a>
+</div>
+</div>
+
+<script src="auth.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
