@@ -1372,6 +1372,13 @@ const AuthSystem = {
         });
         
         return usuarios;
+    },
+
+    /* ============================================
+       ALIAS PARA COMPATIBILIDAD
+       ============================================ */
+    generarCodigo(cedula, nombre) {
+        return this.generarCodigoDocente(cedula, nombre);
     }
 };
 
