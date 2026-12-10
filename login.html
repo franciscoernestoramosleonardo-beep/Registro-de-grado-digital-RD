@@ -523,7 +523,7 @@
 
     <script src="auth.js"></script>
     
-    <!-- ✅ CONEXIÓN FIREBASE PARA LOGIN -->
+    <!-- ✅ PRIMERO: CONEXIÓN FIREBASE -->
     <script type="module">
         import { 
             cargarDatosInicialesFirebase, 
@@ -536,10 +536,11 @@
         window.escucharCambiosFirebase = escucharCambiosFirebase;
         window.guardarContrasenaFirebase = guardarContrasenaFirebase;
         window.db = db;
-        window.doc = doc;        // ✅ AGREGA ESTO
-        window.getDoc = getDoc;  // ✅ Y ESTO TAMBIÉN
+        window.doc = doc;
+        window.getDoc = getDoc;
     </script>
 
+    <!-- ✅ SEGUNDO: TODO TU CÓDIGO DE ABAJO -->
     <script>
         // ✅ CORREGIDO: Ahora incluye los guiones para coincidir con el formato del input y Firebase
         const ADMIN_SPECIAL_CEDULA = '023-0116694-4';
@@ -1036,6 +1037,12 @@
         // ✅ MODIFICADO: LOGIN PRINCIPAL CONSULTANDO PRIMERO A FIREBASE
         document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
             e.preventDefault();
+            
+            // ✅ 1. VALIDACIÓN DE CARGA DE FIREBASE (NUEVO)
+            if (!window.db || !window.doc || !window.getDoc) {
+                mostrarError('mensajeErrorLogin', '⏳ Cargando sistema, intente nuevamente en unos segundos...');
+                return;
+            }
             
             const cedula = document.getElementById('cedula').value.trim();
             const password = document.getElementById('passwordLogin').value;
