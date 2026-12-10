@@ -37,7 +37,7 @@ const COLECCIONES_AUTH = {
     contrasenas: "contrasenas_docentes",
     huellas: "huellas_equipo",
     asignaciones: "asignaciones_completas",
-    config: "config_sistema"
+    config: "config_sistema" // ✅ Nombre unificado y centralizado
 };
 
 // 🔹 Exportaciones básicas
@@ -123,7 +123,7 @@ export async function eliminarUsuario(uid) {
 export async function guardarContrasenaFirebase(cedula, datos) {
   if (!window.db) return { exito: false, error: 'Firebase no conectado' };
   try {
-    const docRef = doc(db, 'contrasenas_docentes', cedula);
+    const docRef = doc(db, COLECCIONES_AUTH.contrasenas, cedula);
     await setDoc(docRef, {
       ...datos,
       fechaActualizacion: new Date().toISOString()
@@ -140,8 +140,7 @@ export async function guardarContrasenaFirebase(cedula, datos) {
 export async function guardarCodigoFirebase(cedula, datos) {
   if (!window.db) return { exito: false, error: 'Firebase no conectado' };
   try {
-    // Nota: Se usa la cédula como ID del documento para mantener consistencia con las otras colecciones
-    const docRef = doc(db, 'codigos_docentes', cedula);
+    const docRef = doc(db, COLECCIONES_AUTH.codigos, cedula);
     await setDoc(docRef, {
       ...datos,
       fechaGeneracion: new Date().toISOString()
@@ -158,7 +157,7 @@ export async function guardarCodigoFirebase(cedula, datos) {
 export async function guardarAsignacionesFirebase(cedula, asignaciones) {
   if (!window.db) return { exito: false, error: 'Firebase no conectado' };
   try {
-    const docRef = doc(db, 'asignaciones_completas', cedula);
+    const docRef = doc(db, COLECCIONES_AUTH.asignaciones, cedula);
     await setDoc(docRef, {
       asignaciones: asignaciones,
       fechaActualizacion: new Date().toISOString()
@@ -178,19 +177,19 @@ export async function cargarDatosInicialesFirebase() {
     console.log('🔄 Descargando datos desde Firebase...');
     
     // Cargar contraseñas
-    const contrasenasSnap = await getDocs(collection(db, 'contrasenas_docentes'));
+    const contrasenasSnap = await getDocs(collection(db, COLECCIONES_AUTH.contrasenas));
     const contrasenas = contrasenasSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_contrasenas_docentes', JSON.stringify(contrasenas));
     console.log(`📥 ${contrasenas.length} contraseñas cargadas`);
     
     // Cargar códigos
-    const codigosSnap = await getDocs(collection(db, 'codigos_docentes'));
+    const codigosSnap = await getDocs(collection(db, COLECCIONES_AUTH.codigos));
     const codigos = codigosSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_codigos_docentes', JSON.stringify(codigos));
     console.log(`📥 ${codigos.length} códigos cargados`);
     
     // Cargar asignaciones
-    const asignacionesSnap = await getDocs(collection(db, 'asignaciones_completas'));
+    const asignacionesSnap = await getDocs(collection(db, COLECCIONES_AUTH.asignaciones));
     const asignaciones = asignacionesSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_asignaciones_completas', JSON.stringify(asignaciones));
     console.log(`📥 ${asignaciones.length} asignaciones cargadas`);
@@ -215,28 +214,28 @@ export function escucharCambiosFirebase() {
   if (!window.db) return;
   
   // Escuchar cambios en contraseñas
-  onSnapshot(collection(db, 'contrasenas_docentes'), (snapshot) => {
+  onSnapshot(collection(db, COLECCIONES_AUTH.contrasenas), (snapshot) => {
     const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_contrasenas_docentes', JSON.stringify(datos));
     console.log('🔄 Contraseñas actualizadas desde Firebase');
   });
   
   // Escuchar cambios en códigos
-  onSnapshot(collection(db, 'codigos_docentes'), (snapshot) => {
+  onSnapshot(collection(db, COLECCIONES_AUTH.codigos), (snapshot) => {
     const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_codigos_docentes', JSON.stringify(datos));
     console.log('🔄 Códigos actualizados desde Firebase');
   });
   
   // Escuchar cambios en asignaciones
-  onSnapshot(collection(db, 'asignaciones_completas'), (snapshot) => {
+  onSnapshot(collection(db, COLECCIONES_AUTH.asignaciones), (snapshot) => {
     const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_asignaciones_completas', JSON.stringify(datos));
     console.log('🔄 Asignaciones actualizadas desde Firebase');
   });
   
-  // Escuchar cambios en mantenimiento/bloqueo
-  onSnapshot(doc(db, 'configuracion_sistema', 'estado'), (docSnap) => {
+  // ✅ CORREGIDO: Escuchar cambios en mantenimiento/bloqueo usando la constante
+  onSnapshot(doc(db, COLECCIONES_AUTH.config, 'estado'), (docSnap) => {
     if (docSnap.exists()) {
       localStorage.setItem('minerd_bloqueo_campos', JSON.stringify(docSnap.data()));
       console.log('🔄 Estado de sistema actualizado');
@@ -251,4 +250,8 @@ if (typeof window !== 'undefined') {
     window.guardarAsignacionesFirebase = guardarAsignacionesFirebase;
     window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
     window.escucharCambiosFirebase = escucharCambiosFirebase;
+    
+    console.log('✅ Módulo de Firebase cargado y funciones expuestas en window');
+    // ✅ Se eliminó el DOMContentLoaded de aquí para evitar doble ejecución. 
+    // El HTML principal se encarga de llamar a cargarDatosInicialesFirebase() cuando está listo.
 }
