@@ -223,11 +223,10 @@ function realizarRespaldo() { mostrarNotificacionAdmin('💾 Respaldo completado
 async function toggleDesbloqueo() {
     configActual.bloqueoCampos = !configActual.bloqueoCampos;
     guardarConfiguracionCompleta(configActual);
-    actualizarUIBloueuo();
+    actualizarUIBloqueo();
     sincronizarConRegistro();
     localStorage.setItem('minerd_bloqueo_campos', JSON.stringify({ bloqueado: configActual.bloqueoCampos, timestamp: new Date().toISOString() }));
     
-    // ✅ PASO 3.5: GUARDAR ESTADO DE MANTENIMIENTO EN FIREBASE
     if (window.db && window.doc && window.setDoc) {
         try {
             const bloqueoRef = window.doc(window.db, 'configuracion_sistema', 'estado');
@@ -243,7 +242,7 @@ async function toggleDesbloqueo() {
     mostrarNotificacionAdmin(configActual.bloqueoCampos ? '🔒 Página en MANTENIMIENTO activado' : '🔓 Página DESBLOQUEADA', configActual.bloqueoCampos ? 'warning' : 'exito');
 }
 
-function actualizarUIBloueuo() {
+function actualizarUIBloqueo() {
     const btn = document.getElementById('btnDesbloqueo');
     const estadoTexto = document.getElementById('estadoBloqueoTexto');
     if (!btn || !estadoTexto) return;
@@ -484,15 +483,12 @@ function eliminarCodigo(codigo) {
 let docentesSeleccionados = new Set();
 
 function toggleSeleccionDocente(cedula, event) {
-    // Evitar que el click en el checkbox dispare el onclick del docente-item
     if (event) event.stopPropagation();
-    
     if (docentesSeleccionados.has(cedula)) {
         docentesSeleccionados.delete(cedula);
     } else {
         docentesSeleccionados.add(cedula);
     }
-    
     actualizarUISeleccion();
     actualizarVisualSeleccion();
 }
@@ -500,13 +496,11 @@ function toggleSeleccionDocente(cedula, event) {
 function toggleSeleccionarTodos() {
     const checkbox = document.getElementById('checkboxSeleccionarTodos');
     const docentes = listaDocentesCache;
-    
     if (checkbox.checked) {
         docentes.forEach(d => docentesSeleccionados.add(d.cedula));
     } else {
         docentesSeleccionados.clear();
     }
-    
     actualizarUISeleccion();
     actualizarVisualSeleccion();
 }
@@ -515,11 +509,8 @@ function actualizarUISeleccion() {
     const contador = document.getElementById('contadorSeleccion');
     const btnEliminar = document.getElementById('btnEliminarMasivo');
     const checkboxTodos = document.getElementById('checkboxSeleccionarTodos');
-    
     if (contador) contador.textContent = `${docentesSeleccionados.size} seleccionados`;
     if (btnEliminar) btnEliminar.disabled = docentesSeleccionados.size === 0;
-    
-    // Actualizar estado del checkbox "Seleccionar todos"
     if (checkboxTodos) {
         const total = listaDocentesCache.length;
         checkboxTodos.checked = total > 0 && docentesSeleccionados.size === total;
@@ -547,7 +538,6 @@ async function eliminarDocenteActual() {
         mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error');
         return;
     }
-    
     const docente = listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual);
     const nombre = docente ? (docente.nombre || 'Sin nombre') : cedulaAsignacionActual;
     
@@ -555,24 +545,19 @@ async function eliminarDocenteActual() {
         return;
     }
     
-    // ✅ AWAIT PARA ESPERAR LA ELIMINACIÓN EN FIREBASE
+    // ✅ AGREGADO: await para esperar la eliminación en Firebase
     const res = await AuthSystem.eliminarDocenteCompleto(cedulaAsignacionActual);
     
     if (res.exito) {
         mostrarNotificacionAdmin(`✅ ${res.mensaje}`, 'exito');
         mostrarMensajeAsignacion('✅ Docente eliminado completamente', 'exito');
-        
-        // Limpiar selección y panel
         docentesSeleccionados.delete(cedulaAsignacionActual);
         cedulaAsignacionActual = '';
         asignacionesActuales = [];
-        
         const panelSin = document.getElementById('panelSinSeleccion');
         const panelEd = document.getElementById('panelEdicionDocente');
         if (panelSin) panelSin.style.display = 'block';
         if (panelEd) panelEd.style.display = 'none';
-        
-        // Actualizar toda la UI
         actualizarEstadisticas();
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
         actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
@@ -590,7 +575,6 @@ async function eliminarDocentesSeleccionados() {
         mostrarNotificacionAdmin('⚠️ No hay docentes seleccionados', 'warning');
         return;
     }
-    
     const cantidad = docentesSeleccionados.size;
     const listaNombres = Array.from(docentesSeleccionados).map(ced => {
         const d = listaDocentesCache.find(x => x.cedula === ced);
@@ -605,17 +589,14 @@ async function eliminarDocentesSeleccionados() {
     let fallidos = 0;
     const lista = Array.from(docentesSeleccionados);
     
-    // ✅ USAR FOR...OF CON AWAIT PARA PROCESAR UNO POR UNO EN FIREBASE
+    // ✅ AGREGADO: for...of con await para procesar uno por uno en Firebase
     for (const ced of lista) {
         const res = await AuthSystem.eliminarDocenteCompleto(ced);
         if (res.exito) exitosos++;
         else fallidos++;
     }
     
-    // Limpiar selección
     docentesSeleccionados.clear();
-    
-    // Si el docente actualmente seleccionado fue eliminado, limpiar panel
     if (cedulaAsignacionActual && !listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual)) {
         cedulaAsignacionActual = '';
         asignacionesActuales = [];
@@ -624,8 +605,6 @@ async function eliminarDocentesSeleccionados() {
         if (panelSin) panelSin.style.display = 'block';
         if (panelEd) panelEd.style.display = 'none';
     }
-    
-    // Actualizar toda la UI
     actualizarEstadisticas();
     actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
     actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
@@ -697,8 +676,6 @@ function cargarListaDocentesAsignacion(filtro = '') {
         const sel = (d.cedula === cedulaAsignacionActual) ? 'seleccionado' : '';
         const cero = cant === 0 ? 'cero' : '';
         const badge = d.estado === 'bloqueado' ? '<span class="badge-estado-docente bloqueado">🔒</span>' : (d.estado === 'pausado' ? '<span class="badge-estado-docente pausado">⏸️</span>' : '<span class="badge-estado-docente activo">✅</span>');
-        
-        // ✅ CORRECCIÓN: Se agregó el checkbox aquí
         const checked = docentesSeleccionados.has(d.cedula) ? 'checked' : '';
         
         return `<div class="docente-item ${sel}" data-cedula="${d.cedula}" onclick="seleccionarDocenteAsignacion('${d.cedula}')">
@@ -713,7 +690,6 @@ function cargarListaDocentesAsignacion(filtro = '') {
         </div>`;
     }).join('');
     
-    // Actualizar UI de selección (contador y botón)
     actualizarUISeleccion();
 }
 
@@ -804,12 +780,9 @@ async function guardarAsignacionFinal() {
     if (!cedulaAsignacionActual) { mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error'); return; }
     const res = AuthSystem.guardarAsignacionesDocente(cedulaAsignacionActual, asignacionesActuales);
     if (res.exito) {
-        
-        // ✅ PASO 3.4: GUARDAR ASIGNACIONES EN FIREBASE
         if (window.guardarAsignacionesFirebase) {
             await window.guardarAsignacionesFirebase(cedulaAsignacionActual, asignacionesActuales);
         }
-
         mostrarMensajeAsignacion('✅ Guardadas correctamente', 'exito');
         mostrarNotificacionAdmin('💾 Asignaciones guardadas', 'exito');
         cargarListaDocentesAsignacion(busquedaActual);
@@ -830,7 +803,7 @@ function mostrarMensajeAsignacion(texto, tipo) {
 // CONTRASEÑA ADMIN
 // ============================================
 const ADMIN_PASSWORD_KEY = 'minerd_admin_password_hash';
-const ADMIN_PASSWORD_DEFAULT = '//0207//';
+const ADMIN_PASSWORD_DEFAULT = '/*/*0207/*/*'; // ✅ CONTRASEÑA CORREGIDA
 
 function obtenerPasswordAdminHashActual() {
     const guardado = localStorage.getItem(ADMIN_PASSWORD_KEY);
@@ -896,20 +869,17 @@ function restablecerPasswordAdmin() {
 document.addEventListener('DOMContentLoaded', async function() {
     console.log("🚀 Inicializando admin.js...");
 
-    // ✅ PASO 3.2: CARGAR TODO DESDE FIREBASE AL ABRIR ADMIN
     if (window.cargarDatosInicialesFirebase) {
         await window.cargarDatosInicialesFirebase();
     }
-    // ✅ ESCUCHAR CAMBIOS EN TIEMPO REAL
     if (window.escucharCambiosFirebase) {
         window.escucharCambiosFirebase();
     }
 
-    // 1. Cargar configuraciones y UI
     cargarApariencia();
     aplicarApariencia();
     cargarConfiguracion();
-    actualizarUIBloueuo();
+    actualizarUIBloqueo();
     actualizarEstadisticas();
     actualizarTablaContrasenas();
     actualizarTablaHistorial();
@@ -918,7 +888,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     const huellaInfo = document.getElementById('huellaInfo');
     if (huellaInfo) huellaInfo.textContent = AuthSystem.generarHuellaEquipo();
 
-    // 2. Event Listener seguro para el formulario
     const formGenerar = document.getElementById('formGenerarCodigo');
     if (formGenerar) {
         formGenerar.addEventListener('submit', async (e) => {
@@ -929,7 +898,6 @@ document.addEventListener('DOMContentLoaded', async function() {
             const resultado = AuthSystem.generarCodigo(cedula, nombre);
             if (!resultado.exito) { alert('❌ ' + resultado.mensaje); return; }
             
-            // ✅ PASO 3.3: GUARDAR CÓDIGO NUEVO EN FIREBASE
             if (window.guardarCodigoFirebase) {
                 await window.guardarCodigoFirebase(cedula, {
                     nombre: nombre,
@@ -952,7 +920,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         });
     }
 
-    // 3. Event Listener seguro para formateo de cédula
     const inputCedula = document.getElementById('cedulaAdmin');
     if (inputCedula) {
         inputCedula.addEventListener('input', function(e) {
@@ -969,8 +936,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 });
 
 // ============================================
-// 📋 COPIAR CÓDIGO - ✅ MODIFICADO
-// Ahora oculta el cuadro flotante automáticamente después de copiar
+// 📋 COPIAR CÓDIGO
 // ============================================
 function copiarCodigo() {
     const codigo = document.getElementById('codigoGenerado').textContent.trim();
@@ -979,12 +945,10 @@ function copiarCodigo() {
         return;
     }
 
-    // ✅ Función auxiliar para ocultar el cuadro flotante del código generado
     const ocultarCuadroCodigo = () => {
         const cuadro = document.getElementById('codigoResultado');
         if (cuadro) {
             cuadro.classList.remove('visible');
-            // Limpiar los campos internos también
             const elCodigo = document.getElementById('codigoGenerado');
             const elCedula = document.getElementById('cedulaResultado');
             const elNombre = document.getElementById('nombreResultado');
@@ -996,17 +960,14 @@ function copiarCodigo() {
         }
     };
 
-    // MÉTODO 1: API moderna (funciona en HTTPS/localhost)
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(codigo).then(() => {
             mostrarNotificacionAdmin('✅ Código copiado al portapapeles: ' + codigo, 'exito');
-            // ✅ NUEVO: Ocultar el cuadro flotante después de 0.8 segundos
             setTimeout(ocultarCuadroCodigo, 800);
         }).catch(() => {
             copiarCodigoFallback(codigo, ocultarCuadroCodigo);
         });
     } else {
-        // MÉTODO 2: Fallback para file:// y navegadores antiguos
         copiarCodigoFallback(codigo, ocultarCuadroCodigo);
     }
 }
@@ -1024,14 +985,11 @@ function copiarCodigoFallback(codigo, callbackOcultar) {
     try {
         document.execCommand('copy');
         mostrarNotificacionAdmin('✅ Código copiado al portapapeles: ' + codigo, 'exito');
-        // ✅ NUEVO: Ocultar el cuadro flotante después de 0.8 segundos
         if (callbackOcultar) setTimeout(callbackOcultar, 800);
     } catch (err) {
-        // MÉTODO 3: Último recurso - mostrar código para copiar manualmente
         const texto = prompt('Copia el código manualmente (Ctrl+C):', codigo);
         if (texto !== null) {
             mostrarNotificacionAdmin('✅ Código copiado', 'exito');
-            // ✅ NUEVO: Ocultar el cuadro flotante también en este caso
             if (callbackOcultar) setTimeout(callbackOcultar, 800);
         }
     }
