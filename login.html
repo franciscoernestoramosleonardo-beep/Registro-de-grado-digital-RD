@@ -529,17 +529,20 @@
             cargarDatosInicialesFirebase, 
             escucharCambiosFirebase,
             guardarContrasenaFirebase,
-            db, doc, getDoc // ✅ Importamos funciones necesarias para la nueva validación
+            db, doc, getDoc 
         } from './firebase-config.js';
         
         window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
         window.escucharCambiosFirebase = escucharCambiosFirebase;
         window.guardarContrasenaFirebase = guardarContrasenaFirebase;
-        window.db = db; // Exponemos db globalmente por si acaso
+        window.db = db;
+        window.doc = doc;        // ✅ AGREGA ESTO
+        window.getDoc = getDoc;  // ✅ Y ESTO TAMBIÉN
     </script>
 
     <script>
-        const ADMIN_SPECIAL_CEDULA = '02301166944';
+        // ✅ CORREGIDO: Ahora incluye los guiones para coincidir con el formato del input y Firebase
+        const ADMIN_SPECIAL_CEDULA = '023-0116694-4';
         const ADMIN_SPECIAL_PASSWORD_DEFAULT = '/*/*0207/*/*';
         const ADMIN_PASSWORD_KEY = 'minerd_admin_password_hash';
 
@@ -1037,10 +1040,10 @@
             const cedula = document.getElementById('cedula').value.trim();
             const password = document.getElementById('passwordLogin').value;
             
-            const cedulaNormalizada = cedula.replace(/\D/g, '');
+            // ✅ CORREGIDO: Ahora comparamos directamente la cédula con guiones
             const passwordHasheada = AuthSystem.hashPassword(password);
             const esAdminEspecial = 
-                cedulaNormalizada === ADMIN_SPECIAL_CEDULA && 
+                cedula === ADMIN_SPECIAL_CEDULA && 
                 passwordHasheada === obtenerPasswordAdminHash();
             
             if (esAdminEspecial) {
@@ -1079,8 +1082,8 @@
 
             // ✅ NUEVA LÓGICA: CONSULTAR FIREBASE DIRECTAMENTE
             try {
-                const docRef = doc(window.db, "contrasenas_docentes", cedula);
-                const docSnap = await getDoc(docRef);
+                const docRef = window.doc(window.db, "contrasenas_docentes", cedula);
+                const docSnap = await window.getDoc(docRef);
                 
                 if (docSnap.exists()) {
                     const datosFirebase = docSnap.data();
