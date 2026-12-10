@@ -3,7 +3,6 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-     <!-- Ícono de la aplicación y color del tema -->
     <link rel="icon" href="registro.png" type="image/png">
     <link rel="apple-touch-icon" href="registro.png">
     <meta name="theme-color" content="#1e4a7a">
@@ -29,40 +28,6 @@
         #selectorGrados #listaGrados::-webkit-scrollbar-thumb {
             background: #002D62;
             border-radius: 3px;
-        }
-
-        /* ==========================================
-           NUEVO: ESTILOS PARA EL BOTÓN DE MOSTRAR CONTRASEÑA
-           ========================================== */
-        .password-wrapper {
-            position: relative;
-            width: 100%;
-        }
-        .password-wrapper input {
-            padding-right: 45px; /* Espacio para el ícono del ojo */
-        }
-        .toggle-password {
-            position: absolute;
-            right: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            background: transparent;
-            border: none;
-            cursor: pointer;
-            color: #64748b;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 4px;
-            transition: color 0.2s ease;
-            z-index: 2;
-        }
-        .toggle-password:hover {
-            color: #002D62;
-        }
-        .toggle-password svg {
-            width: 20px;
-            height: 20px;
         }
 
         .btn-asignacion-completa {
@@ -348,6 +313,72 @@
         .contador-asignaciones strong {
             color: #002D62;
         }
+
+        .alerta-usuario-detectado {
+            background: linear-gradient(135deg, #e6f3ff 0%, #cce5ff 100%);
+            border: 2px solid #002D62;
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            animation: slideDown 0.4s ease-out;
+        }
+        .alerta-usuario-detectado .info-usuario {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+        }
+        .alerta-usuario-detectado .icono-usuario {
+            font-size: 24px;
+        }
+        .alerta-usuario-detectado .texto-usuario {
+            font-size: 13px;
+            color: #002D62;
+            font-weight: 600;
+        }
+        .alerta-usuario-detectado .texto-usuario strong {
+            display: block;
+            font-size: 14px;
+            color: #002D62;
+        }
+        .alerta-usuario-detectado .btn-cambiar-usuario {
+            background: transparent;
+            border: 1px solid #002D62;
+            color: #002D62;
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            white-space: nowrap;
+        }
+        .alerta-usuario-detectado .btn-cambiar-usuario:hover {
+            background: #002D62;
+            color: white;
+        }
+
+        .auth-footer #usuarioInfo.nombre-encontrado {
+            background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+            color: #155724;
+            padding: 4px 12px;
+            border-radius: 6px;
+            animation: fadeInNombre 0.4s ease-out;
+        }
+        .auth-footer #usuarioInfo.nombre-no-encontrado {
+            background: #fff3cd;
+            color: #856404;
+            padding: 4px 12px;
+            border-radius: 6px;
+        }
+        @keyframes fadeInNombre {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
     </style>
 </head>
 <body>
@@ -359,7 +390,17 @@
                 <p>Sistema de Registro de Grado - MINERD</p>
             </div>
 
-            <!-- FORMULARIO PRINCIPAL: CÉDULA + CONTRASEÑA -->
+            <div id="alertaUsuarioDetectado" class="alerta-usuario-detectado" style="display: none;">
+                <div class="info-usuario">
+                    <span class="icono-usuario">👤</span>
+                    <div class="texto-usuario">
+                        <span id="textoUsuarioDetectado">Usuario detectado</span>
+                        <strong id="nombreUsuarioDetectado">-</strong>
+                    </div>
+                </div>
+                <button class="btn-cambiar-usuario" onclick="cambiarDeUsuario()">Cambiar</button>
+            </div>
+
             <form id="formLoginPrincipal" class="auth-form">
                 <div class="form-group">
                     <label for="cedula">Cédula del Docente</label>
@@ -368,20 +409,7 @@
                 </div>
                 <div class="form-group">
                     <label for="passwordLogin">Contraseña Personal</label>
-                    <div class="password-wrapper">
-                        <input type="password" id="passwordLogin" placeholder="Ingrese su contraseña" required>
-                        <button type="button" class="toggle-password" onclick="togglePasswordVisibility('passwordLogin', this)" aria-label="Mostrar u ocultar contraseña">
-                            <!-- Ícono Ojo Abierto -->
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="eye-open">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                            </svg>
-                            <!-- Ícono Ojo Cerrado (oculto por defecto) -->
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="eye-closed" style="display: none;">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                            </svg>
-                        </button>
-                    </div>
+                    <input type="password" id="passwordLogin" placeholder="Ingrese su contraseña" required>
                 </div>
                 <div id="mensajeErrorLogin" class="mensaje-error"></div>
                 <button type="submit" class="btn-auth">Ingresar al Sistema</button>
@@ -390,7 +418,6 @@
                 </div>
             </form>
 
-            <!-- FORMULARIO DE PRIMER ACCESO: CREAR CONTRASEÑA -->
             <form id="formCrearPassword" class="auth-form" style="display: none;">
                 <div class="alert-info">
                     🔐 Primer acceso detectado<br>
@@ -407,33 +434,11 @@
                 </div>
                 <div class="form-group">
                     <label for="password">Crear Contraseña</label>
-                    <div class="password-wrapper">
-                        <input type="password" id="password" placeholder="Mínimo 6 caracteres" required>
-                        <button type="button" class="toggle-password" onclick="togglePasswordVisibility('password', this)" aria-label="Mostrar u ocultar contraseña">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="eye-open">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                            </svg>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="eye-closed" style="display: none;">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                            </svg>
-                        </button>
-                    </div>
+                    <input type="password" id="password" placeholder="Mínimo 6 caracteres" required>
                 </div>
                 <div class="form-group">
                     <label for="confirmarPassword">Confirmar Contraseña</label>
-                    <div class="password-wrapper">
-                        <input type="password" id="confirmarPassword" placeholder="Repita la contraseña" required>
-                        <button type="button" class="toggle-password" onclick="togglePasswordVisibility('confirmarPassword', this)" aria-label="Mostrar u ocultar contraseña">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="eye-open">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                            </svg>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="eye-closed" style="display: none;">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                            </svg>
-                        </button>
-                    </div>
+                    <input type="password" id="confirmarPassword" placeholder="Repita la contraseña" required>
                 </div>
                 <div id="mensajeErrorPassword" class="mensaje-error"></div>
                 <button type="submit" class="btn-auth">Crear Contraseña y Acceder</button>
@@ -447,7 +452,6 @@
             </div>
         </div>
 
-        <!-- PANTALLA DE BIENVENIDA -->
         <div id="bienvenidaGrande" class="bienvenida-grande" style="display: none;">
             <div class="bienvenida-bandera-bg"></div>
             <div class="confeti-container" id="confetiContainer"></div>
@@ -477,7 +481,6 @@
             </div>
         </div>
 
-        <!-- SELECTOR DE GRADOS -->
         <div id="selectorGrados" class="bienvenida-grande" style="display: none;">
             <div class="bienvenida-bandera-bg"></div>
             <div class="confeti-container" id="confetiContainerSelector"></div>
@@ -518,55 +521,189 @@
         </div>
     </div>
 
-    <script type="module" src="firebase-config.js"></script>
-
     <script src="auth.js"></script>
-    <script>
-        // ============================================
-        // 👁️ FUNCIÓN PARA MOSTRAR/OCULTAR CONTRASEÑA
-        // ============================================
-        function togglePasswordVisibility(inputId, btn) {
-            const input = document.getElementById(inputId);
-            const eyeOpen = btn.querySelector('.eye-open');
-            const eyeClosed = btn.querySelector('.eye-closed');
-            
-            if (input.type === 'password') {
-                input.type = 'text';
-                eyeOpen.style.display = 'none';
-                eyeClosed.style.display = 'block';
-            } else {
-                input.type = 'password';
-                eyeOpen.style.display = 'block';
-                eyeClosed.style.display = 'none';
-            }
-        }
+    
+    <!-- ✅ PASO 2.1: CONEXIÓN FIREBASE PARA LOGIN -->
+    <script type="module">
+        import { 
+            cargarDatosInicialesFirebase, 
+            escucharCambiosFirebase,
+            guardarContrasenaFirebase
+        } from './firebase-config.js';
+        
+        window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+        window.escucharCambiosFirebase = escucharCambiosFirebase;
+        window.guardarContrasenaFirebase = guardarContrasenaFirebase;
+    </script>
 
-        // ============================================
-        // 🔐 CREDENCIAL ESPECIAL DE ADMINISTRADOR
-        // (contraseña hasheada, editable desde admin.html)
-        // ============================================
+    <script>
         const ADMIN_SPECIAL_CEDULA = '02301166944';
         const ADMIN_SPECIAL_PASSWORD_DEFAULT = '/*/*0207/*/*';
         const ADMIN_PASSWORD_KEY = 'minerd_admin_password_hash';
 
-        // Devuelve el hash actual: el guardado en localStorage, o el del valor por defecto
         function obtenerPasswordAdminHash() {
             const guardado = localStorage.getItem(ADMIN_PASSWORD_KEY);
             if (guardado) return guardado;
             return AuthSystem.hashPassword(ADMIN_SPECIAL_PASSWORD_DEFAULT);
         }
 
-        // ============================================
-        // VARIABLES GLOBALES
-        // ============================================
         let cedulaActual = '';
         let codigoActual = '';
         let nombreActual = '';
         let adminBloqueoActivo = false;
 
-        // ============================================
-        // FUNCIÓN PARA VERIFICAR BLOQUEO DE ADMIN
-        // ============================================
+        function actualizarNombreEnFooter(cedula) {
+            const footerInfo = document.getElementById('usuarioInfo');
+            if (!footerInfo) return;
+
+            footerInfo.classList.remove('nombre-encontrado', 'nombre-no-encontrado');
+
+            if (!cedula || cedula.length < 13) {
+                footerInfo.textContent = '-';
+                return;
+            }
+
+            if (!/^\d{3}-\d{7}-\d{1}$/.test(cedula)) {
+                footerInfo.textContent = '-';
+                return;
+            }
+
+            const nombre = AuthSystem.obtenerNombreDocente(cedula);
+
+            if (nombre && nombre.trim() !== '') {
+                footerInfo.textContent = nombre;
+                footerInfo.classList.add('nombre-encontrado');
+            } else {
+                footerInfo.textContent = cedula + ' (no registrado)';
+                footerInfo.classList.add('nombre-no-encontrado');
+            }
+        }
+
+        function detectarUltimaCedula() {
+            try {
+                const contrasenasData = localStorage.getItem('minerd_contrasenas_docentes');
+                if (contrasenasData) {
+                    const contrasenas = JSON.parse(contrasenasData);
+                    if (contrasenas && contrasenas.length > 0) {
+                        const ordenadas = [...contrasenas].sort((a, b) => {
+                            const fechaA = new Date(a.fechaActualizacion || a.fechaCreacion || 0);
+                            const fechaB = new Date(b.fechaActualizacion || b.fechaCreacion || 0);
+                            return fechaB - fechaA;
+                        });
+                        const ultima = ordenadas[0];
+                        return {
+                            cedula: ultima.cedula,
+                            nombre: ultima.nombre || '',
+                            tienePassword: true,
+                            fecha: ultima.fechaActualizacion || ultima.fechaCreacion
+                        };
+                    }
+                }
+
+                const codigosData = localStorage.getItem('minerd_codigos_docentes');
+                if (codigosData) {
+                    const codigos = JSON.parse(codigosData);
+                    if (codigos && codigos.length > 0) {
+                        const ordenados = [...codigos].sort((a, b) => {
+                            const fechaA = new Date(a.fechaGeneracion || 0);
+                            const fechaB = new Date(b.fechaGeneracion || 0);
+                            return fechaB - fechaA;
+                        });
+                        const ultimo = ordenados[0];
+                        const tienePassword = contrasenasData ? 
+                            JSON.parse(contrasenasData).some(c => c.cedula === ultimo.cedula) : false;
+                        return {
+                            cedula: ultimo.cedula,
+                            nombre: ultimo.nombre || '',
+                            tienePassword: tienePassword,
+                            fecha: ultimo.fechaGeneracion
+                        };
+                    }
+                }
+
+                return null;
+            } catch (e) {
+                console.error('Error detectando última cédula:', e);
+                return null;
+            }
+        }
+
+        function mostrarAlertaUsuarioDetectado(cedula, nombre, tienePassword) {
+            const alerta = document.getElementById('alertaUsuarioDetectado');
+            const textoUsuario = document.getElementById('textoUsuarioDetectado');
+            const nombreUsuario = document.getElementById('nombreUsuarioDetectado');
+
+            if (!alerta) return;
+
+            if (tienePassword) {
+                textoUsuario.textContent = '👋 Bienvenido de vuelta';
+            } else {
+                textoUsuario.textContent = '🆕 Nuevo usuario detectado';
+            }
+            nombreUsuario.textContent = (nombre || cedula) + ' (' + cedula + ')';
+            alerta.style.display = 'flex';
+        }
+
+        function cambiarDeUsuario() {
+            const alerta = document.getElementById('alertaUsuarioDetectado');
+            if (alerta) alerta.style.display = 'none';
+
+            document.getElementById('cedula').value = '';
+            document.getElementById('passwordLogin').value = '';
+
+            document.getElementById('formLoginPrincipal').style.display = 'block';
+            document.getElementById('formCrearPassword').style.display = 'none';
+
+            const footerInfo = document.getElementById('usuarioInfo');
+            if (footerInfo) {
+                footerInfo.textContent = '-';
+                footerInfo.classList.remove('nombre-encontrado', 'nombre-no-encontrado');
+            }
+
+            cedulaActual = '';
+            codigoActual = '';
+            nombreActual = '';
+
+            document.getElementById('cedula').focus();
+        }
+
+        function precargarUltimoUsuario() {
+            const ultimo = detectarUltimaCedula();
+            
+            if (!ultimo) {
+                console.log('📭 No hay usuarios registrados aún');
+                return;
+            }
+
+            mostrarAlertaUsuarioDetectado(ultimo.cedula, ultimo.nombre, ultimo.tienePassword);
+            document.getElementById('cedula').value = ultimo.cedula;
+            actualizarNombreEnFooter(ultimo.cedula);
+
+            if (ultimo.tienePassword) {
+                document.getElementById('formLoginPrincipal').style.display = 'block';
+                document.getElementById('formCrearPassword').style.display = 'none';
+                setTimeout(() => {
+                    document.getElementById('passwordLogin').focus();
+                }, 300);
+            } else {
+                cedulaActual = ultimo.cedula;
+                nombreActual = ultimo.nombre || '';
+                
+                document.getElementById('formLoginPrincipal').style.display = 'none';
+                document.getElementById('formCrearPassword').style.display = 'block';
+                
+                if (ultimo.nombre) {
+                    document.getElementById('nombreDocente').value = ultimo.nombre;
+                }
+                
+                document.getElementById('usuarioInfo').textContent = ultimo.nombre || ultimo.cedula;
+                
+                setTimeout(() => {
+                    document.getElementById('codigoPrimerAcceso').focus();
+                }, 300);
+            }
+        }
+
         function cargarEstadoBloqueo() {
             try {
                 const datos = localStorage.getItem('minerd_bloqueo_campos');
@@ -588,27 +725,14 @@
             const botonesGrado = document.querySelectorAll('.btn-asignacion-completa, .btn-grado');
             
             if (bloqueado) {
-                if (mensajeMantenimiento) {
-                    mensajeMantenimiento.classList.add('visible');
-                }
-                botonesGrado.forEach(btn => {
-                    btn.classList.add('bloqueado');
-                });
-                console.log('🔒 MANTENIMIENTO ACTIVO - Asignaciones bloqueadas');
+                if (mensajeMantenimiento) mensajeMantenimiento.classList.add('visible');
+                botonesGrado.forEach(btn => btn.classList.add('bloqueado'));
             } else {
-                if (mensajeMantenimiento) {
-                    mensajeMantenimiento.classList.remove('visible');
-                }
-                botonesGrado.forEach(btn => {
-                    btn.classList.remove('bloqueado');
-                });
-                console.log('🔓 MANTENIMIENTO INACTIVO - Asignaciones disponibles');
+                if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible');
+                botonesGrado.forEach(btn => btn.classList.remove('bloqueado'));
             }
         }
 
-        // ============================================
-        // FORMATEO DE CÉDULA
-        // ============================================
         const inputCedula = document.getElementById('cedula');
         inputCedula.addEventListener('input', function(e) {
             let valor = e.target.value.replace(/\D/g, '');
@@ -618,6 +742,17 @@
             if (valor.length > 3) formateado += '-' + valor.substring(3, Math.min(10, valor.length));
             if (valor.length > 10) formateado += '-' + valor.substring(10, 11);
             e.target.value = formateado;
+            actualizarNombreEnFooter(formateado);
+        });
+
+        inputCedula.addEventListener('blur', function(e) {
+            actualizarNombreEnFooter(e.target.value);
+        });
+
+        inputCedula.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === 'Tab') {
+                actualizarNombreEnFooter(e.target.value);
+            }
         });
 
         function mostrarError(elementoId, mensaje) {
@@ -627,9 +762,6 @@
             setTimeout(() => elemento.classList.remove('visible'), 5000);
         }
 
-        // ============================================
-        // GENERAR CONFETI
-        // ============================================
         function generarConfeti(containerId) {
             const container = document.getElementById(containerId);
             if (!container) return;
@@ -679,12 +811,8 @@
             }, 3000);
         }
 
-        // ============================================
-        // MOSTRAR SELECTOR DE GRADOS
-        // ============================================
         function mostrarSelectorGrados(cedula, nombre) {
             let asignaciones = [];
-            
             try {
                 const key = 'minerd_asignaciones_completas';
                 const todas = JSON.parse(localStorage.getItem(key) || '[]');
@@ -699,11 +827,7 @@
             if (asignaciones.length === 0) {
                 const gradosLegacy = AuthSystem.obtenerGradosAsignados(cedula);
                 if (gradosLegacy && gradosLegacy.length > 0) {
-                    asignaciones = gradosLegacy.map(g => ({
-                        grado: g,
-                        seccion: '',
-                        tanda: ''
-                    }));
+                    asignaciones = gradosLegacy.map(g => ({ grado: g, seccion: '', tanda: '' }));
                 }
             }
             
@@ -725,7 +849,6 @@
                         <p class="sub-texto">Contacte al administrador del sistema para gestionar sus asignaciones.</p>
                     </div>
                 `;
-                
                 verificarBloqueoYActualizar();
                 return;
             }
@@ -743,17 +866,12 @@
             
             const bloqueado = cargarEstadoBloqueo();
             adminBloqueoActivo = bloqueado;
-            
             const mensajeMantenimiento = document.getElementById('mensajeMantenimientoGrado');
             
             if (bloqueado) {
-                if (mensajeMantenimiento) {
-                    mensajeMantenimiento.classList.add('visible');
-                }
+                if (mensajeMantenimiento) mensajeMantenimiento.classList.add('visible');
             } else {
-                if (mensajeMantenimiento) {
-                    mensajeMantenimiento.classList.remove('visible');
-                }
+                if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible');
             }
             
             const coloresGrados = {
@@ -771,14 +889,7 @@
                 const seccion = unica.seccion || '';
                 const tanda = unica.tanda || '';
                 
-                console.log(`✅ Redirigiendo con: Grado=${grado}, Sección=${seccion}, Tanda=${tanda}`);
-                
-                const datosSincronizacion = {
-                    grado: grado,
-                    seccion: seccion,
-                    tanda: tanda,
-                    timestamp: new Date().toISOString()
-                };
+                const datosSincronizacion = { grado, seccion, tanda, timestamp: new Date().toISOString() };
                 localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
                 localStorage.setItem('minerd_seccion_actual', seccion);
                 localStorage.setItem('minerd_tanda_actual', tanda);
@@ -786,17 +897,15 @@
                 
                 AuthSystem.guardarGradoSeleccionado(cedula, grado);
                 
-                let url = 'portada.html?grado=' + encodeURIComponent(grado);
+                let url = 'PORTADA.html?grado=' + encodeURIComponent(grado);
                 if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
                 if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
                 
-                setTimeout(() => {
-                    window.location.href = url;
-                }, 500);
+                setTimeout(() => { window.location.href = url; }, 500);
                 return;
             }
             
-            asignaciones.forEach((item, index) => {
+            asignaciones.forEach((item) => {
                 const grado = item.grado;
                 const seccion = item.seccion || '';
                 const tanda = item.tanda || '';
@@ -808,15 +917,9 @@
                 btn.style.color = info.color;
                 
                 let detallesHTML = '';
-                if (seccion) {
-                    detallesHTML += `<span class="seccion-badge">📋 Sección ${seccion}</span>`;
-                }
-                if (tanda) {
-                    detallesHTML += `<span class="tanda-badge">🕐 ${tanda}</span>`;
-                }
-                if (!seccion && !tanda) {
-                    detallesHTML = `<span class="seccion-badge" style="background: #e8eef4; color: #666;">Sin sección/tanda</span>`;
-                }
+                if (seccion) detallesHTML += `<span class="seccion-badge">📋 Sección ${seccion}</span>`;
+                if (tanda) detallesHTML += `<span class="tanda-badge">🕐 ${tanda}</span>`;
+                if (!seccion && !tanda) detallesHTML = `<span class="seccion-badge" style="background: #e8eef4; color: #666;">Sin sección/tanda</span>`;
                 
                 if (bloqueado) {
                     btn.classList.add('bloqueado');
@@ -839,14 +942,7 @@
                         <span class="flecha">→</span>
                     `;
                     btn.onclick = function() {
-                        console.log(`✅ Seleccionado: Grado=${grado}, Sección=${seccion}, Tanda=${tanda}`);
-                        
-                        const datosSincronizacion = {
-                            grado: grado,
-                            seccion: seccion,
-                            tanda: tanda,
-                            timestamp: new Date().toISOString()
-                        };
+                        const datosSincronizacion = { grado, seccion, tanda, timestamp: new Date().toISOString() };
                         localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
                         localStorage.setItem('minerd_seccion_actual', seccion);
                         localStorage.setItem('minerd_tanda_actual', tanda);
@@ -854,7 +950,7 @@
                         
                         AuthSystem.guardarGradoSeleccionado(cedula, grado);
                         
-                        let url = 'portada.html?grado=' + encodeURIComponent(grado);
+                        let url = 'PORTADA.html?grado=' + encodeURIComponent(grado);
                         if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
                         if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
                         
@@ -867,20 +963,12 @@
             verificarBloqueoYActualizar();
         }
 
-        // ============================================
-        // MOSTRAR BIENVENIDA GRANDE
-        // ============================================
         function mostrarBienvenidaGrande(cedula, nombre) {
             const nombreMostrar = nombre || nombreActual || AuthSystem.obtenerNombreDocente(cedula) || cedula;
             document.getElementById('bienvenidaNombre').textContent = nombreMostrar;
             
             const fecha = new Date().toLocaleString('es-DO', {
-                weekday: 'long',
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
+                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
             });
             document.getElementById('bienvenidaFecha').textContent = fecha;
             
@@ -896,60 +984,69 @@
             }, 3500);
         }
 
-        // ============================================
-        // INICIALIZACIÓN
-        // ============================================
-        document.addEventListener('DOMContentLoaded', function() {
+        // ✅ PASO 2.2: DOMContentLoaded ASÍNCRONO CON CARGA DE FIREBASE
+        document.addEventListener('DOMContentLoaded', async function() {
+            // ✅ CARGAR TODO DESDE FIREBASE AL ABRIR
+            if (window.cargarDatosInicialesFirebase) {
+                await window.cargarDatosInicialesFirebase();
+            }
+            // ✅ ESCUCHAR CAMBIOS EN TIEMPO REAL
+            if (window.escucharCambiosFirebase) {
+                window.escucharCambiosFirebase();
+            }
+
             setTimeout(() => {
                 verificarBloqueoYActualizar();
             }, 500);
             
             window.addEventListener('storage', function(e) {
                 if (e.key === 'minerd_bloqueo_campos') {
-                    console.log('🔄 Cambio detectado en otra pestaña:', e.newValue);
                     verificarBloqueoYActualizar();
+                }
+                if (e.key === 'minerd_contrasenas_docentes' || e.key === 'minerd_codigos_docentes') {
+                    const cedulaActualInput = document.getElementById('cedula');
+                    if (cedulaActualInput && cedulaActualInput.value) {
+                        actualizarNombreEnFooter(cedulaActualInput.value);
+                    }
                 }
             });
             
             window.addEventListener('configuracionCambiada', function(e) {
                 if (e.detail && e.detail.bloqueoCampos !== undefined) {
-                    console.log('🔄 Configuración cambiada:', e.detail.bloqueoCampos);
                     verificarBloqueoYActualizar();
+                }
+            });
+
+            window.addEventListener('passwordChanged', function() {
+                const cedulaInput = document.getElementById('cedula');
+                if (cedulaInput && cedulaInput.value) {
+                    actualizarNombreEnFooter(cedulaInput.value);
                 }
             });
             
             setInterval(verificarBloqueoYActualizar, 3000);
+            precargarUltimoUsuario();
         });
 
-        // ============================================
-        // LOGIN PRINCIPAL: CÉDULA + CONTRASEÑA
-        // (con credencial especial de administrador)
-        // ============================================
-        document.getElementById('formLoginPrincipal').addEventListener('submit', (e) => {
+        // ✅ PASO 2.4: LOGIN PRINCIPAL CON ACTUALIZACIÓN DE FIREBASE
+        document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
             e.preventDefault();
             
             const cedula = document.getElementById('cedula').value.trim();
             const password = document.getElementById('passwordLogin').value;
             
-            // ============================================
-            // 🔐 1) VERIFICAR CREDENCIAL ESPECIAL DE ADMIN
-            // ============================================
-            const cedulaNormalizada = cedula.replace(/\D/g, ''); // solo dígitos
+            const cedulaNormalizada = cedula.replace(/\D/g, '');
             const passwordHasheada = AuthSystem.hashPassword(password);
             const esAdminEspecial = 
                 cedulaNormalizada === ADMIN_SPECIAL_CEDULA && 
                 passwordHasheada === obtenerPasswordAdminHash();
             
             if (esAdminEspecial) {
-                // Guardar bypass de admin
                 localStorage.setItem('minerd_admin_bypass', JSON.stringify({
                     activo: true,
                     timestamp: new Date().toISOString()
                 }));
                 
-                console.log('🔓 Acceso de administrador concedido');
-                
-                // Mostrar mensaje breve y redirigir
                 const card = document.querySelector('.auth-card');
                 if (card) {
                     card.innerHTML = `
@@ -964,16 +1061,10 @@
                         </div>
                     `;
                 }
-                
-                setTimeout(() => {
-                    window.location.href = 'admin.html';
-                }, 800);
+                setTimeout(() => { window.location.href = 'admin.html'; }, 800);
                 return;
             }
             
-            // ============================================
-            // 2) LOGIN NORMAL (DOCENTE)
-            // ============================================
             if (!AuthSystem.validarCedula(cedula)) {
                 mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato: 000-0000000-0');
                 return;
@@ -989,12 +1080,12 @@
             
             if (!usuarioConPassword) {
                 const codigos = AuthSystem.obtenerCodigos();
-                const codigoExistente = codigos.find(c => c.cedula === cedula && 
-                    (c.estado === 'activo' || c.estado === 'pendiente'));
+                const codigoExistente = codigos.find(c => c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente'));
                 
                 if (codigoExistente) {
                     cedulaActual = cedula;
-                    document.getElementById('usuarioInfo').textContent = cedula;
+                    const nombreEncontrado = codigoExistente.nombre || cedula;
+                    document.getElementById('usuarioInfo').textContent = nombreEncontrado;
                     document.getElementById('formLoginPrincipal').style.display = 'none';
                     document.getElementById('formCrearPassword').style.display = 'block';
                     document.getElementById('nombreDocente').value = codigoExistente.nombre || '';
@@ -1015,15 +1106,21 @@
             
             cedulaActual = cedula;
             nombreActual = resultado.session.nombre || '';
+
+            // ✅ ACTUALIZAR ÚLTIMO ACCESO EN FIREBASE
+            if (window.guardarContrasenaFirebase) {
+                await window.guardarContrasenaFirebase(cedula, {
+                    ultimoAcceso: new Date().toISOString(),
+                    nombre: nombreActual
+                });
+            }
+
             document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
-            
             mostrarBienvenidaGrande(cedulaActual, nombreActual);
         });
 
-        // ============================================
-        // PRIMER ACCESO: CREAR CONTRASEÑA
-        // ============================================
-        document.getElementById('formCrearPassword').addEventListener('submit', (e) => {
+        // ✅ PASO 2.3: PRIMER ACCESO CON GUARDADO EN FIREBASE
+        document.getElementById('formCrearPassword').addEventListener('submit', async (e) => {
             e.preventDefault();
             
             const codigo = document.getElementById('codigoPrimerAcceso').value.trim();
@@ -1066,14 +1163,20 @@
                 return;
             }
             
+            // ✅ GUARDAR CONTRASEÑA NUEVA EN FIREBASE
+            if (window.guardarContrasenaFirebase) {
+                await window.guardarContrasenaFirebase(cedulaActual, {
+                    nombre: nombre,
+                    tienePassword: true,
+                    fechaCreacion: new Date().toISOString()
+                });
+            }
+
             nombreActual = nombre;
             document.getElementById('usuarioInfo').textContent = nombre;
             mostrarBienvenidaGrande(cedulaActual, nombre);
         });
 
-        // ============================================
-        // BOTÓN VOLVER AL LOGIN
-        // ============================================
         document.getElementById('btnVolverLogin').addEventListener('click', (e) => {
             e.preventDefault();
             document.getElementById('formCrearPassword').style.display = 'none';
@@ -1082,11 +1185,13 @@
             document.getElementById('nombreDocente').value = '';
             document.getElementById('password').value = '';
             document.getElementById('confirmarPassword').value = '';
+            
+            const cedulaInput = document.getElementById('cedula');
+            if (cedulaInput && cedulaInput.value) {
+                actualizarNombreEnFooter(cedulaInput.value);
+            }
         });
 
-        // ============================================
-        // BOTÓN INGRESAR AL SISTEMA (BIENVENIDA)
-        // ============================================
         document.getElementById('btnIngresarSistema').addEventListener('click', function() {
             const cedula = cedulaActual;
             const nombre = nombreActual;
@@ -1094,13 +1199,10 @@
                 document.getElementById('bienvenidaGrande').style.display = 'none';
                 mostrarSelectorGrados(cedula, nombre);
             } else {
-                window.location.href = 'portada.html';
+                window.location.href = 'PORTADA.html';
             }
         });
 
-        // ============================================
-        // MANEJAR SELECCIÓN DE GRADO POR URL
-        // ============================================
         (function manejarSeleccionGrado() {
             const urlParams = new URLSearchParams(window.location.search);
             const action = urlParams.get('action');
@@ -1120,21 +1222,7 @@
     </script>
 
     <div style="text-align: center; margin-top: 20px; padding: 10px;">
-        <a href="portada.html" style="color: #002D62; font-weight: 600; text-decoration: none;">← Volver al inicio</a>
+        <a href="index.html" style="color: #002D62; font-weight: 600; text-decoration: none;">← Volver al inicio</a>
     </div>
-
-    <script>
-// Esperar a que Firebase y AuthSystem estén listos
-async function iniciarSistema() {
-  if (typeof AuthSystem !== 'undefined') {
-    await AuthSystem.sincronizarTodoDesdeFirebase();
-    console.log('✅ Datos sincronizados desde Firebase');
-  } else {
-    setTimeout(iniciarSistema, 100);
-  }
-}
-document.addEventListener('DOMContentLoaded', iniciarSistema);
-</script>
-
 </body>
 </html>

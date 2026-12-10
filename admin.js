@@ -220,12 +220,26 @@ function realizarRespaldo() { mostrarNotificacionAdmin('💾 Respaldo completado
 // ============================================
 // TOGGLE DESBLOQUEO
 // ============================================
-function toggleDesbloqueo() {
+async function toggleDesbloqueo() {
     configActual.bloqueoCampos = !configActual.bloqueoCampos;
     guardarConfiguracionCompleta(configActual);
     actualizarUIBloueuo();
     sincronizarConRegistro();
     localStorage.setItem('minerd_bloqueo_campos', JSON.stringify({ bloqueado: configActual.bloqueoCampos, timestamp: new Date().toISOString() }));
+    
+    // ✅ PASO 3.5: GUARDAR ESTADO DE MANTENIMIENTO EN FIREBASE
+    if (window.db && window.doc && window.setDoc) {
+        try {
+            const bloqueoRef = window.doc(window.db, 'configuracion_sistema', 'estado');
+            await window.setDoc(bloqueoRef, {
+                bloqueado: configActual.bloqueoCampos,
+                fechaCambio: new Date().toISOString()
+            });
+        } catch (error) {
+            console.error('❌ Error sincronizando bloqueo con Firebase:', error);
+        }
+    }
+
     mostrarNotificacionAdmin(configActual.bloqueoCampos ? '🔒 Página en MANTENIMIENTO activado' : '🔓 Página DESBLOQUEADA', configActual.bloqueoCampos ? 'warning' : 'exito');
 }
 
@@ -782,10 +796,16 @@ function agregarAsignacionCompleta() {
     document.getElementById('selectAgregarTanda').value = '';
 }
 
-function guardarAsignacionFinal() {
+async function guardarAsignacionFinal() {
     if (!cedulaAsignacionActual) { mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error'); return; }
     const res = AuthSystem.guardarAsignacionesDocente(cedulaAsignacionActual, asignacionesActuales);
     if (res.exito) {
+        
+        // ✅ PASO 3.4: GUARDAR ASIGNACIONES EN FIREBASE
+        if (window.guardarAsignacionesFirebase) {
+            await window.guardarAsignacionesFirebase(cedulaAsignacionActual, asignacionesActuales);
+        }
+
         mostrarMensajeAsignacion('✅ Guardadas correctamente', 'exito');
         mostrarNotificacionAdmin('💾 Asignaciones guardadas', 'exito');
         cargarListaDocentesAsignacion(busquedaActual);
@@ -869,8 +889,17 @@ function restablecerPasswordAdmin() {
 // ============================================
 // 🛡️ INICIALIZACIÓN SEGURA (DOM LOADED)
 // ============================================
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', async function() {
     console.log("🚀 Inicializando admin.js...");
+
+    // ✅ PASO 3.2: CARGAR TODO DESDE FIREBASE AL ABRIR ADMIN
+    if (window.cargarDatosInicialesFirebase) {
+        await window.cargarDatosInicialesFirebase();
+    }
+    // ✅ ESCUCHAR CAMBIOS EN TIEMPO REAL
+    if (window.escucharCambiosFirebase) {
+        window.escucharCambiosFirebase();
+    }
 
     // 1. Cargar configuraciones y UI
     cargarApariencia();
@@ -888,13 +917,23 @@ document.addEventListener('DOMContentLoaded', function() {
     // 2. Event Listener seguro para el formulario
     const formGenerar = document.getElementById('formGenerarCodigo');
     if (formGenerar) {
-        formGenerar.addEventListener('submit', (e) => {
+        formGenerar.addEventListener('submit', async (e) => {
             e.preventDefault();
             const cedula = document.getElementById('cedulaAdmin').value.trim();
             const nombre = document.getElementById('nombreAdmin').value.trim();
             if (!nombre) { alert('❌ El nombre es obligatorio'); return; }
             const resultado = AuthSystem.generarCodigo(cedula, nombre);
             if (!resultado.exito) { alert('❌ ' + resultado.mensaje); return; }
+            
+            // ✅ PASO 3.3: GUARDAR CÓDIGO NUEVO EN FIREBASE
+            if (window.guardarCodigoFirebase) {
+                await window.guardarCodigoFirebase(cedula, {
+                    nombre: nombre,
+                    codigo: resultado.codigo,
+                    estado: 'activo'
+                });
+            }
+
             document.getElementById('codigoGenerado').textContent = resultado.codigo;
             document.getElementById('cedulaResultado').textContent = cedula;
             document.getElementById('nombreResultado').textContent = nombre;
