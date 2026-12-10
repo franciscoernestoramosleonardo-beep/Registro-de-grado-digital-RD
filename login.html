@@ -1266,5 +1266,17 @@ document.addEventListener('DOMContentLoaded', async function() {
   }
 });
 </script>
+
+<script>
+document.addEventListener('DOMContentLoaded', async function() {
+  if (window.cargarDatosInicialesFirebase) {
+    await window.cargarDatosInicialesFirebase();
+  }
+  if (window.escucharCambiosFirebase) {
+    window.escucharCambiosFirebase();
+  }
+});
+</script>
+
 </body>
 </html>
