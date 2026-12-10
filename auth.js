@@ -101,6 +101,7 @@ const AuthSystem = {
 
     guardarCodigos(codigos, cedula = null) {
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
+        // ✅ SINCRONIZAR A FIREBASE
         if (window.guardarCodigoFirebase && cedula) {
             const cod = codigos.find(c => c.cedula === cedula);
             if (cod) {
@@ -134,6 +135,7 @@ const AuthSystem = {
 
     guardarContrasenas(contrasenas, cedula = null) {
         localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
+        // ✅ SINCRONIZAR A FIREBASE
         if (window.guardarContrasenaFirebase && cedula) {
             const con = contrasenas.find(c => c.cedula === cedula);
             if (con) {
@@ -212,6 +214,7 @@ const AuthSystem = {
             return { exito: false, mensaje: 'No se encontró contraseña para esta cédula' };
         }
         contrasenas.splice(indice, 1);
+        // Pasamos null para no volver a guardar en Firebase un usuario que estamos eliminando
         this.guardarContrasenas(contrasenas, null);
         return { exito: true, mensaje: 'Contraseña eliminada. El docente deberá crear una nueva.' };
     },
@@ -515,7 +518,7 @@ const AuthSystem = {
     },
 
     /* ============================================
-    ✅ NUEVA FUNCIÓN: ELIMINAR DOCENTE COMPLETO (CON FIREBASE)
+    ✅ NUEVA FUNCIÓN: ELIMINAR DOCENTE COMPLETO (CON FIREBASE CORREGIDO)
     ============================================ */
     async eliminarDocenteCompleto(cedula) {
         if (!cedula) {
@@ -531,11 +534,13 @@ const AuthSystem = {
             const indice = contrasenas.findIndex(c => c.cedula === cedulaLimpia);
             if (indice !== -1) {
                 contrasenas.splice(indice, 1);
-                this.guardarContrasenas(contrasenas, null);
+                this.guardarContrasenas(contrasenas, null); // null para no sincronizar como "guardar"
                 cambios.push('contraseña');
                 encontrado = true;
             }
-        } catch (e) { console.warn('⚠️ Error eliminando contraseña:', e); }
+        } catch (e) {
+            console.warn('⚠️ Error eliminando contraseña:', e);
+        }
 
         // 2. Eliminar de CÓDIGOS (historial completo)
         try {
@@ -547,7 +552,9 @@ const AuthSystem = {
                 cambios.push(`${codigosOriginales - codigosFiltrados.length} código(s)`);
                 encontrado = true;
             }
-        } catch (e) { console.warn('⚠️ Error eliminando códigos:', e); }
+        } catch (e) {
+            console.warn('⚠️ Error eliminando códigos:', e);
+        }
 
         // 3. Eliminar de ASIGNACIONES COMPLETAS
         try {
@@ -559,7 +566,9 @@ const AuthSystem = {
                 cambios.push('asignaciones de grados');
                 encontrado = true;
             }
-        } catch (e) { console.warn('⚠️ Error eliminando asignaciones:', e); }
+        } catch (e) {
+            console.warn('⚠️ Error eliminando asignaciones:', e);
+        }
 
         // 4. Eliminar de ASIGNACIONES LEGACY
         try {
@@ -571,7 +580,9 @@ const AuthSystem = {
                 cambios.push('asignaciones legacy');
                 encontrado = true;
             }
-        } catch (e) { console.warn('⚠️ Error eliminando asignaciones legacy:', e); }
+        } catch (e) {
+            console.warn('⚠️ Error eliminando asignaciones legacy:', e);
+        }
 
         // 5. Eliminar HUELLAS DE EQUIPO del docente
         try {
@@ -582,7 +593,9 @@ const AuthSystem = {
                 cambios.push('huellas de equipo');
                 encontrado = true;
             }
-        } catch (e) { console.warn('⚠️ Error eliminando huellas:', e); }
+        } catch (e) {
+            console.warn('⚠️ Error eliminando huellas:', e);
+        }
 
         // 6. Cerrar SESIÓN ACTIVA si es el mismo usuario
         try {
@@ -618,30 +631,21 @@ const AuthSystem = {
         } catch (e) {}
 
         // ---------------------------------------------------------
-        // ✅ ELIMINACIÓN EN FIREBASE (NUEVO)
+        // ✅ ELIMINACIÓN EN FIREBASE (CORREGIDA)
         // ---------------------------------------------------------
-        if (window.db && window.deleteDoc && window.doc) {
+        if (window.eliminarDocenteCompleto) {
             try {
                 console.log('🔥 Iniciando eliminación en Firebase para:', cedulaLimpia);
                 
-                // ⚠️ IMPORTANTE: Si tus colecciones en firebase-config.js se llaman diferente 
-                // (ej: 'usuarios' en lugar de 'docentes'), cambia el nombre aquí.
-                const userRef = window.doc(window.db, 'docentes', cedulaLimpia);
-                await window.deleteDoc(userRef);
-                cambios.push('usuario Firebase');
-                console.log('✅ Usuario eliminado de Firebase');
-                
-                const asigRef = window.doc(window.db, 'asignaciones', cedulaLimpia);
-                await window.deleteDoc(asigRef);
-                cambios.push('asignaciones Firebase');
-                console.log('✅ Asignaciones eliminadas de Firebase');
+                await window.eliminarDocenteCompleto(cedulaLimpia);
+                console.log('✅ Docente eliminado de TODAS las colecciones en Firebase');
                 
             } catch (error) {
                 console.error('❌ Error eliminando de Firebase:', error);
                 cambios.push('error en Firebase: ' + error.message);
             }
         } else {
-            console.warn('⚠️ Firebase (window.db, window.deleteDoc, window.doc) no está disponible.');
+            console.warn('⚠️ La función eliminarDocenteCompleto no está disponible en window');
         }
 
         // 9. Disparar eventos para sincronizar otras pestañas
@@ -733,7 +737,7 @@ const AuthSystem = {
         if (codigoEncontrado.estado === 'activo') {
             codigoEncontrado.estado = 'usado';
             codigoEncontrado.fechaUso = new Date().toISOString();
-            this.guardarCodigos(codigos, cedula);
+            this.guardarCodigos(codigos, cedula); // ✅ SINCRONIZA EL CAMBIO DE ESTADO A 'usado'
         }
         return {
             exito: true,
@@ -876,7 +880,7 @@ const AuthSystem = {
             correlativo: correlativo
         };
         codigos.push(nuevoCodigo);
-        this.guardarCodigos(codigos, cedula);
+        this.guardarCodigos(codigos, cedula); // ✅ SINCRONIZA AUTOMÁTICAMENTE GRACIAS AL PARÁMETRO cedula
         return {
             exito: true,
             mensaje: 'Código generado exitosamente',
@@ -948,7 +952,7 @@ const AuthSystem = {
             return { exito: false, mensaje: 'No se puede revocar un código ya utilizado' };
         }
         codigoEncontrado.estado = 'revocado';
-        this.guardarCodigos(codigos, codigoEncontrado.cedula);
+        this.guardarCodigos(codigos, codigoEncontrado.cedula); // ✅ SINCRONIZA EL CAMBIO DE ESTADO
         return { exito: true, mensaje: 'Código revocado exitosamente' };
     },
 
@@ -960,7 +964,7 @@ const AuthSystem = {
         }
         const cedulaDelCodigo = codigos[indice].cedula;
         codigos.splice(indice, 1);
-        this.guardarCodigos(codigos, cedulaDelCodigo);
+        this.guardarCodigos(codigos, cedulaDelCodigo); // ✅ SINCRONIZA LA ELIMINACIÓN (o actualización del array)
         return { exito: true, mensaje: 'Registro del docente eliminado permanentemente' };
     },
 
@@ -1179,6 +1183,7 @@ const AuthSystem = {
     guardarAsignacionesCompletas(asignaciones, cedula = null) {
         try {
             localStorage.setItem(this.ASIGNACIONES_COMPLETAS_KEY, JSON.stringify(asignaciones));
+            // ✅ SINCRONIZAR A FIREBASE
             if (window.guardarAsignacionesFirebase) {
                 if (cedula) {
                     const asigDocente = asignaciones.find(a => a.cedula === cedula);
@@ -1186,6 +1191,7 @@ const AuthSystem = {
                         window.guardarAsignacionesFirebase(cedula, asigDocente.asignaciones);
                     }
                 } else {
+                    // Fallback: si se guarda todo el array sin cédula específica, sincronizamos todos
                     asignaciones.forEach(a => {
                         window.guardarAsignacionesFirebase(a.cedula, a.asignaciones);
                     });
@@ -1236,7 +1242,7 @@ const AuthSystem = {
                 fechaActualizacion: new Date().toISOString()
             });
         }
-        return this.guardarAsignacionesCompletas(todas, cedula);
+        return this.guardarAsignacionesCompletas(todas, cedula); // ✅ SINCRONIZA AUTOMÁTICAMENTE
     },
 
     asignarGradoCompleto(cedula, grado, seccion, tanda) {
@@ -1276,7 +1282,7 @@ const AuthSystem = {
         }
         existente.asignaciones.push({ grado, seccion, tanda });
         existente.fechaActualizacion = new Date().toISOString();
-        return this.guardarAsignacionesCompletas(todas, cedula);
+        return this.guardarAsignacionesCompletas(todas, cedula); // ✅ SINCRONIZA AUTOMÁTICAMENTE
     },
 
     quitarAsignacionCompleta(cedula, index) {
@@ -1294,7 +1300,7 @@ const AuthSystem = {
         const removida = existente.asignaciones[index];
         existente.asignaciones.splice(index, 1);
         existente.fechaActualizacion = new Date().toISOString();
-        const resultado = this.guardarAsignacionesCompletas(todas, cedula);
+        const resultado = this.guardarAsignacionesCompletas(todas, cedula); // ✅ SINCRONIZA AUTOMÁTICAMENTE
         if (resultado.exito) {
             resultado.mensaje = `Asignación "${removida.grado} - Sec. ${removida.seccion} - ${removida.tanda}" eliminada`;
         }
