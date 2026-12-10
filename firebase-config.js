@@ -45,8 +45,11 @@ export {
     db, auth, firebaseDisponible, onAuthStateChanged,
     collection, doc, setDoc, getDoc, addDoc, getDocs, deleteDoc, onSnapshot, updateDoc,
     createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile,
-    COLECCIONES_AUTH
+    COLECCIONES_AUTH,
+    guardarContrasenaFirebase,        // ✅ AGREGA ESTO
+    cargarContrasenasDesdeFirebase    // ✅ Y ESTO
 };
+
 
 if (typeof window !== 'undefined') {
     window.db = db;
