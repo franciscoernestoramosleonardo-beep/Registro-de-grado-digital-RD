@@ -243,6 +243,36 @@ export function escucharCambiosFirebase() {
   });
 }
 
+// ======================================================
+// 🗑️ ELIMINAR DOCENTE COMPLETO EN TODAS LAS COLECCIONES
+// ======================================================
+export async function eliminarDocenteCompleto(cedula) {
+  if (!window.db) return { exito: false, error: 'Firebase no conectado' };
+  
+  try {
+    // Borrar de códigos_docentes
+    await deleteDoc(doc(db, COLECCIONES_AUTH.codigos, cedula));
+    console.log(`🗑️ Código eliminado: ${cedula}`);
+    
+    // Borrar de contrasenas_docentes
+    await deleteDoc(doc(db, COLECCIONES_AUTH.contrasenas, cedula));
+    console.log(`🗑️ Contraseña eliminada: ${cedula}`);
+    
+    // Borrar de asignaciones_completas
+    await deleteDoc(doc(db, COLECCIONES_AUTH.asignaciones, cedula));
+    console.log(`🗑️ Asignaciones eliminadas: ${cedula}`);
+    
+    // Borrar de huellas_equipo
+    await deleteDoc(doc(db, COLECCIONES_AUTH.huellas, cedula));
+    console.log(`🗑️ Huella eliminada: ${cedula}`);
+    
+    return { exito: true };
+  } catch (error) {
+    console.error('❌ Error eliminando docente:', error);
+    return { exito: false, error: error.message };
+  }
+}
+
 // Dejar disponibles globalmente
 if (typeof window !== 'undefined') {
     window.guardarContrasenaFirebase = guardarContrasenaFirebase;
@@ -250,8 +280,7 @@ if (typeof window !== 'undefined') {
     window.guardarAsignacionesFirebase = guardarAsignacionesFirebase;
     window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
     window.escucharCambiosFirebase = escucharCambiosFirebase;
+    window.eliminarDocenteCompleto = eliminarDocenteCompleto; // ✅ NUEVA LÍNEA
     
     console.log('✅ Módulo de Firebase cargado y funciones expuestas en window');
-    // ✅ Se eliminó el DOMContentLoaded de aquí para evitar doble ejecución. 
-    // El HTML principal se encarga de llamar a cargarDatosInicialesFirebase() cuando está listo.
 }
