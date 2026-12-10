@@ -528,12 +528,14 @@
         import { 
             cargarDatosInicialesFirebase, 
             escucharCambiosFirebase,
-            guardarContrasenaFirebase
+            guardarContrasenaFirebase,
+            db, doc, getDoc // ✅ Importamos funciones necesarias para la nueva validación
         } from './firebase-config.js';
         
         window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
         window.escucharCambiosFirebase = escucharCambiosFirebase;
         window.guardarContrasenaFirebase = guardarContrasenaFirebase;
+        window.db = db; // Exponemos db globalmente por si acaso
     </script>
 
     <script>
@@ -1028,7 +1030,7 @@
             precargarUltimoUsuario();
         });
 
-        // ✅ PASO 2.4: LOGIN PRINCIPAL CON ACTUALIZACIÓN DE FIREBASE
+        // ✅ MODIFICADO: LOGIN PRINCIPAL CONSULTANDO PRIMERO A FIREBASE
         document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
             e.preventDefault();
             
@@ -1074,49 +1076,54 @@
                 mostrarError('mensajeErrorLogin', 'Debe ingresar su contraseña');
                 return;
             }
-            
-            const contrasenas = AuthSystem.obtenerContrasenas();
-            const usuarioConPassword = contrasenas.find(c => c.cedula === cedula);
-            
-            if (!usuarioConPassword) {
-                const codigos = AuthSystem.obtenerCodigos();
-                const codigoExistente = codigos.find(c => c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente'));
+
+            // ✅ NUEVA LÓGICA: CONSULTAR FIREBASE DIRECTAMENTE
+            try {
+                const docRef = doc(window.db, "contrasenas_docentes", cedula);
+                const docSnap = await getDoc(docRef);
                 
-                if (codigoExistente) {
-                    cedulaActual = cedula;
-                    const nombreEncontrado = codigoExistente.nombre || cedula;
-                    document.getElementById('usuarioInfo').textContent = nombreEncontrado;
-                    document.getElementById('formLoginPrincipal').style.display = 'none';
-                    document.getElementById('formCrearPassword').style.display = 'block';
-                    document.getElementById('nombreDocente').value = codigoExistente.nombre || '';
-                    mostrarError('mensajeErrorPassword', '⚠️ Es su primer acceso. Complete los datos para crear su contraseña.');
-                    return;
+                if (docSnap.exists()) {
+                    const datosFirebase = docSnap.data();
+                    
+                    // Verificamos si la contraseña coincide
+                    if (datosFirebase.password === passwordHasheada) {
+                        // ✅ ACCESO CORRECTO
+                        
+                        // Guardamos en localStorage para mantener la sesión activa localmente
+                        const sessionData = {
+                            cedula: cedula,
+                            nombre: datosFirebase.nombre || '',
+                            fechaAcceso: new Date().toISOString(),
+                            huellaEquipo: AuthSystem.generarHuellaEquipo()
+                        };
+                        localStorage.setItem(AuthSystem.SESSION_KEY, JSON.stringify(sessionData));
+                        
+                        // Actualizamos variables locales
+                        cedulaActual = cedula;
+                        nombreActual = datosFirebase.nombre || '';
+                        
+                        // Actualizamos UI
+                        document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
+                        mostrarBienvenidaGrande(cedulaActual, nombreActual);
+                        
+                        // Sincronizamos último acceso en Firebase
+                        if (window.guardarContrasenaFirebase) {
+                            await window.guardarContrasenaFirebase(cedula, {
+                                ultimoAcceso: new Date().toISOString(),
+                                nombre: nombreActual
+                            });
+                        }
+                    } else {
+                        mostrarError('mensajeErrorLogin', '❌ Contraseña incorrecta.');
+                    }
+                } else {
+                    // ❌ NO ENCONTRADO EN FIREBASE
+                    mostrarError('mensajeErrorLogin', '❌ Usuario no encontrado en el sistema. Contacte al administrador.');
                 }
-                
-                mostrarError('mensajeErrorLogin', '❌ Usuario no encontrado. Contacte al administrador del sistema.');
-                return;
+            } catch (error) {
+                console.error('Error consultando Firebase:', error);
+                mostrarError('mensajeErrorLogin', '❌ Error de conexión. Intente nuevamente.');
             }
-            
-            const resultado = AuthSystem.validarPasswordDocente(cedula, password);
-            
-            if (!resultado.exito) {
-                mostrarError('mensajeErrorLogin', resultado.mensaje);
-                return;
-            }
-            
-            cedulaActual = cedula;
-            nombreActual = resultado.session.nombre || '';
-
-            // ✅ ACTUALIZAR ÚLTIMO ACCESO EN FIREBASE
-            if (window.guardarContrasenaFirebase) {
-                await window.guardarContrasenaFirebase(cedula, {
-                    ultimoAcceso: new Date().toISOString(),
-                    nombre: nombreActual
-                });
-            }
-
-            document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
-            mostrarBienvenidaGrande(cedulaActual, nombreActual);
         });
 
         // ✅ PASO 2.3: PRIMER ACCESO CON GUARDADO EN FIREBASE
