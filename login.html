@@ -314,6 +314,7 @@
             color: #002D62;
         }
 
+        /* ✅ NUEVO ESTILO: Alerta de usuario detectado automáticamente */
         .alerta-usuario-detectado {
             background: linear-gradient(135deg, #e6f3ff 0%, #cce5ff 100%);
             border: 2px solid #002D62;
@@ -362,6 +363,7 @@
             color: white;
         }
 
+        /* ✅ NUEVO ESTILO: Indicador de nombre encontrado en el footer */
         .auth-footer #usuarioInfo.nombre-encontrado {
             background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
             color: #155724;
@@ -390,6 +392,7 @@
                 <p>Sistema de Registro de Grado - MINERD</p>
             </div>
 
+            <!-- ✅ Alerta de usuario detectado automáticamente -->
             <div id="alertaUsuarioDetectado" class="alerta-usuario-detectado" style="display: none;">
                 <div class="info-usuario">
                     <span class="icono-usuario">👤</span>
@@ -401,6 +404,7 @@
                 <button class="btn-cambiar-usuario" onclick="cambiarDeUsuario()">Cambiar</button>
             </div>
 
+            <!-- FORMULARIO PRINCIPAL: CÉDULA + CONTRASEÑA -->
             <form id="formLoginPrincipal" class="auth-form">
                 <div class="form-group">
                     <label for="cedula">Cédula del Docente</label>
@@ -418,6 +422,7 @@
                 </div>
             </form>
 
+            <!-- FORMULARIO DE PRIMER ACCESO: CREAR CONTRASEÑA -->
             <form id="formCrearPassword" class="auth-form" style="display: none;">
                 <div class="alert-info">
                     🔐 Primer acceso detectado<br>
@@ -447,11 +452,13 @@
                 </div>
             </form>
 
+            <!-- ✅ MODIFICADO: Ahora el footer muestra el nombre del docente automáticamente -->
             <div class="auth-footer">
                 Docente: <strong id="usuarioInfo">-</strong>
             </div>
         </div>
 
+        <!-- PANTALLA DE BIENVENIDA -->
         <div id="bienvenidaGrande" class="bienvenida-grande" style="display: none;">
             <div class="bienvenida-bandera-bg"></div>
             <div class="confeti-container" id="confetiContainer"></div>
@@ -481,6 +488,7 @@
             </div>
         </div>
 
+        <!-- SELECTOR DE GRADOS -->
         <div id="selectorGrados" class="bienvenida-grande" style="display: none;">
             <div class="bienvenida-bandera-bg"></div>
             <div class="confeti-container" id="confetiContainerSelector"></div>
@@ -522,28 +530,11 @@
     </div>
 
     <script src="auth.js"></script>
-    
-    <!-- ✅ PRIMERO: CONEXIÓN FIREBASE -->
-    <script type="module">
-        import { 
-            cargarDatosInicialesFirebase, 
-            escucharCambiosFirebase,
-            guardarContrasenaFirebase,
-            db, doc, getDoc 
-        } from './firebase-config.js';
-        
-        window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
-        window.escucharCambiosFirebase = escucharCambiosFirebase;
-        window.guardarContrasenaFirebase = guardarContrasenaFirebase;
-        window.db = db;
-        window.doc = doc;
-        window.getDoc = getDoc;
-    </script>
-
-    <!-- ✅ SEGUNDO: TODO TU CÓDIGO DE ABAJO -->
     <script>
-        // ✅ CORREGIDO: Ahora incluye los guiones para coincidir con el formato del input y Firebase
-        const ADMIN_SPECIAL_CEDULA = '023-0116694-4';
+        // ============================================
+        // 🔐 CREDENCIAL ESPECIAL DE ADMINISTRADOR
+        // ============================================
+        const ADMIN_SPECIAL_CEDULA = '02301166944';
         const ADMIN_SPECIAL_PASSWORD_DEFAULT = '/*/*0207/*/*';
         const ADMIN_PASSWORD_KEY = 'minerd_admin_password_hash';
 
@@ -553,38 +544,57 @@
             return AuthSystem.hashPassword(ADMIN_SPECIAL_PASSWORD_DEFAULT);
         }
 
+        // ============================================
+        // VARIABLES GLOBALES
+        // ============================================
         let cedulaActual = '';
         let codigoActual = '';
         let nombreActual = '';
         let adminBloqueoActivo = false;
 
+        // ============================================
+        // ✅ NUEVA FUNCIÓN: ACTUALIZAR NOMBRE EN EL FOOTER
+        // Busca el nombre del docente según la cédula ingresada
+        // y lo muestra en la parte de abajo (footer)
+        // ============================================
         function actualizarNombreEnFooter(cedula) {
             const footerInfo = document.getElementById('usuarioInfo');
             if (!footerInfo) return;
 
+            // Limpiar clases previas
             footerInfo.classList.remove('nombre-encontrado', 'nombre-no-encontrado');
 
+            // Si la cédula está vacía o incompleta, mostrar "-"
             if (!cedula || cedula.length < 13) {
                 footerInfo.textContent = '-';
                 return;
             }
 
+            // Validar formato completo de cédula
             if (!/^\d{3}-\d{7}-\d{1}$/.test(cedula)) {
                 footerInfo.textContent = '-';
                 return;
             }
 
+            // Buscar el nombre del docente
             const nombre = AuthSystem.obtenerNombreDocente(cedula);
 
             if (nombre && nombre.trim() !== '') {
+                // ✅ Nombre encontrado - mostrarlo con estilo verde
                 footerInfo.textContent = nombre;
                 footerInfo.classList.add('nombre-encontrado');
+                console.log('✅ Nombre encontrado en footer:', nombre);
             } else {
+                // ⚠️ Nombre no encontrado - mostrar cédula con estilo amarillo
                 footerInfo.textContent = cedula + ' (no registrado)';
                 footerInfo.classList.add('nombre-no-encontrado');
+                console.log('⚠️ Nombre no encontrado para la cédula:', cedula);
             }
         }
 
+        // ============================================
+        // ✅ FUNCIÓN: DETECTAR ÚLTIMA CÉDULA CREADA
+        // ============================================
         function detectarUltimaCedula() {
             try {
                 const contrasenasData = localStorage.getItem('minerd_contrasenas_docentes');
@@ -634,6 +644,9 @@
             }
         }
 
+        // ============================================
+        // ✅ FUNCIÓN: MOSTRAR ALERTA DE USUARIO DETECTADO
+        // ============================================
         function mostrarAlertaUsuarioDetectado(cedula, nombre, tienePassword) {
             const alerta = document.getElementById('alertaUsuarioDetectado');
             const textoUsuario = document.getElementById('textoUsuarioDetectado');
@@ -650,6 +663,9 @@
             alerta.style.display = 'flex';
         }
 
+        // ============================================
+        // ✅ FUNCIÓN: CAMBIAR DE USUARIO
+        // ============================================
         function cambiarDeUsuario() {
             const alerta = document.getElementById('alertaUsuarioDetectado');
             if (alerta) alerta.style.display = 'none';
@@ -660,6 +676,7 @@
             document.getElementById('formLoginPrincipal').style.display = 'block';
             document.getElementById('formCrearPassword').style.display = 'none';
 
+            // ✅ NUEVO: Resetear el footer también
             const footerInfo = document.getElementById('usuarioInfo');
             if (footerInfo) {
                 footerInfo.textContent = '-';
@@ -671,8 +688,13 @@
             nombreActual = '';
 
             document.getElementById('cedula').focus();
+
+            console.log('🔄 Usuario cambiado - campos limpiados');
         }
 
+        // ============================================
+        // ✅ FUNCIÓN: PRECARGAR ÚLTIMO USUARIO AL INICIAR
+        // ============================================
         function precargarUltimoUsuario() {
             const ultimo = detectarUltimaCedula();
             
@@ -681,17 +703,25 @@
                 return;
             }
 
+            console.log('✅ Última cédula detectada:', ultimo);
+
             mostrarAlertaUsuarioDetectado(ultimo.cedula, ultimo.nombre, ultimo.tienePassword);
+
             document.getElementById('cedula').value = ultimo.cedula;
+
+            // ✅ NUEVO: Actualizar el footer con el nombre detectado
             actualizarNombreEnFooter(ultimo.cedula);
 
             if (ultimo.tienePassword) {
+                console.log('🔓 Usuario con contraseña - mostrando login normal');
                 document.getElementById('formLoginPrincipal').style.display = 'block';
                 document.getElementById('formCrearPassword').style.display = 'none';
+                
                 setTimeout(() => {
                     document.getElementById('passwordLogin').focus();
                 }, 300);
             } else {
+                console.log('🆕 Usuario nuevo - mostrando formulario de primer acceso');
                 cedulaActual = ultimo.cedula;
                 nombreActual = ultimo.nombre || '';
                 
@@ -710,6 +740,9 @@
             }
         }
 
+        // ============================================
+        // FUNCIÓN PARA VERIFICAR BLOQUEO DE ADMIN
+        // ============================================
         function cargarEstadoBloqueo() {
             try {
                 const datos = localStorage.getItem('minerd_bloqueo_campos');
@@ -731,14 +764,28 @@
             const botonesGrado = document.querySelectorAll('.btn-asignacion-completa, .btn-grado');
             
             if (bloqueado) {
-                if (mensajeMantenimiento) mensajeMantenimiento.classList.add('visible');
-                botonesGrado.forEach(btn => btn.classList.add('bloqueado'));
+                if (mensajeMantenimiento) {
+                    mensajeMantenimiento.classList.add('visible');
+                }
+                botonesGrado.forEach(btn => {
+                    btn.classList.add('bloqueado');
+                });
+                console.log('🔒 MANTENIMIENTO ACTIVO - Asignaciones bloqueadas');
             } else {
-                if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible');
-                botonesGrado.forEach(btn => btn.classList.remove('bloqueado'));
+                if (mensajeMantenimiento) {
+                    mensajeMantenimiento.classList.remove('visible');
+                }
+                botonesGrado.forEach(btn => {
+                    btn.classList.remove('bloqueado');
+                });
+                console.log('🔓 MANTENIMIENTO INACTIVO - Asignaciones disponibles');
             }
         }
 
+        // ============================================
+        // FORMATEO DE CÉDULA
+        // ✅ MODIFICADO: Ahora también actualiza el nombre en el footer
+        // ============================================
         const inputCedula = document.getElementById('cedula');
         inputCedula.addEventListener('input', function(e) {
             let valor = e.target.value.replace(/\D/g, '');
@@ -748,13 +795,17 @@
             if (valor.length > 3) formateado += '-' + valor.substring(3, Math.min(10, valor.length));
             if (valor.length > 10) formateado += '-' + valor.substring(10, 11);
             e.target.value = formateado;
+
+            // ✅ NUEVO: Actualizar el nombre en el footer mientras se escribe
             actualizarNombreEnFooter(formateado);
         });
 
+        // ✅ NUEVO: También actualizar al perder el foco (por si pega el valor)
         inputCedula.addEventListener('blur', function(e) {
             actualizarNombreEnFooter(e.target.value);
         });
 
+        // ✅ NUEVO: Actualizar al presionar Enter
         inputCedula.addEventListener('keydown', function(e) {
             if (e.key === 'Enter' || e.key === 'Tab') {
                 actualizarNombreEnFooter(e.target.value);
@@ -768,6 +819,9 @@
             setTimeout(() => elemento.classList.remove('visible'), 5000);
         }
 
+        // ============================================
+        // GENERAR CONFETI
+        // ============================================
         function generarConfeti(containerId) {
             const container = document.getElementById(containerId);
             if (!container) return;
@@ -817,8 +871,12 @@
             }, 3000);
         }
 
+        // ============================================
+        // MOSTRAR SELECTOR DE GRADOS
+        // ============================================
         function mostrarSelectorGrados(cedula, nombre) {
             let asignaciones = [];
+            
             try {
                 const key = 'minerd_asignaciones_completas';
                 const todas = JSON.parse(localStorage.getItem(key) || '[]');
@@ -833,7 +891,11 @@
             if (asignaciones.length === 0) {
                 const gradosLegacy = AuthSystem.obtenerGradosAsignados(cedula);
                 if (gradosLegacy && gradosLegacy.length > 0) {
-                    asignaciones = gradosLegacy.map(g => ({ grado: g, seccion: '', tanda: '' }));
+                    asignaciones = gradosLegacy.map(g => ({
+                        grado: g,
+                        seccion: '',
+                        tanda: ''
+                    }));
                 }
             }
             
@@ -855,6 +917,7 @@
                         <p class="sub-texto">Contacte al administrador del sistema para gestionar sus asignaciones.</p>
                     </div>
                 `;
+                
                 verificarBloqueoYActualizar();
                 return;
             }
@@ -872,12 +935,17 @@
             
             const bloqueado = cargarEstadoBloqueo();
             adminBloqueoActivo = bloqueado;
+            
             const mensajeMantenimiento = document.getElementById('mensajeMantenimientoGrado');
             
             if (bloqueado) {
-                if (mensajeMantenimiento) mensajeMantenimiento.classList.add('visible');
+                if (mensajeMantenimiento) {
+                    mensajeMantenimiento.classList.add('visible');
+                }
             } else {
-                if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible');
+                if (mensajeMantenimiento) {
+                    mensajeMantenimiento.classList.remove('visible');
+                }
             }
             
             const coloresGrados = {
@@ -895,7 +963,14 @@
                 const seccion = unica.seccion || '';
                 const tanda = unica.tanda || '';
                 
-                const datosSincronizacion = { grado, seccion, tanda, timestamp: new Date().toISOString() };
+                console.log(`✅ Redirigiendo con: Grado=${grado}, Sección=${seccion}, Tanda=${tanda}`);
+                
+                const datosSincronizacion = {
+                    grado: grado,
+                    seccion: seccion,
+                    tanda: tanda,
+                    timestamp: new Date().toISOString()
+                };
                 localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
                 localStorage.setItem('minerd_seccion_actual', seccion);
                 localStorage.setItem('minerd_tanda_actual', tanda);
@@ -907,11 +982,13 @@
                 if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
                 if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
                 
-                setTimeout(() => { window.location.href = url; }, 500);
+                setTimeout(() => {
+                    window.location.href = url;
+                }, 500);
                 return;
             }
             
-            asignaciones.forEach((item) => {
+            asignaciones.forEach((item, index) => {
                 const grado = item.grado;
                 const seccion = item.seccion || '';
                 const tanda = item.tanda || '';
@@ -923,9 +1000,15 @@
                 btn.style.color = info.color;
                 
                 let detallesHTML = '';
-                if (seccion) detallesHTML += `<span class="seccion-badge">📋 Sección ${seccion}</span>`;
-                if (tanda) detallesHTML += `<span class="tanda-badge">🕐 ${tanda}</span>`;
-                if (!seccion && !tanda) detallesHTML = `<span class="seccion-badge" style="background: #e8eef4; color: #666;">Sin sección/tanda</span>`;
+                if (seccion) {
+                    detallesHTML += `<span class="seccion-badge">📋 Sección ${seccion}</span>`;
+                }
+                if (tanda) {
+                    detallesHTML += `<span class="tanda-badge">🕐 ${tanda}</span>`;
+                }
+                if (!seccion && !tanda) {
+                    detallesHTML = `<span class="seccion-badge" style="background: #e8eef4; color: #666;">Sin sección/tanda</span>`;
+                }
                 
                 if (bloqueado) {
                     btn.classList.add('bloqueado');
@@ -948,7 +1031,14 @@
                         <span class="flecha">→</span>
                     `;
                     btn.onclick = function() {
-                        const datosSincronizacion = { grado, seccion, tanda, timestamp: new Date().toISOString() };
+                        console.log(`✅ Seleccionado: Grado=${grado}, Sección=${seccion}, Tanda=${tanda}`);
+                        
+                        const datosSincronizacion = {
+                            grado: grado,
+                            seccion: seccion,
+                            tanda: tanda,
+                            timestamp: new Date().toISOString()
+                        };
                         localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
                         localStorage.setItem('minerd_seccion_actual', seccion);
                         localStorage.setItem('minerd_tanda_actual', tanda);
@@ -969,12 +1059,20 @@
             verificarBloqueoYActualizar();
         }
 
+        // ============================================
+        // MOSTRAR BIENVENIDA GRANDE
+        // ============================================
         function mostrarBienvenidaGrande(cedula, nombre) {
             const nombreMostrar = nombre || nombreActual || AuthSystem.obtenerNombreDocente(cedula) || cedula;
             document.getElementById('bienvenidaNombre').textContent = nombreMostrar;
             
             const fecha = new Date().toLocaleString('es-DO', {
-                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
             });
             document.getElementById('bienvenidaFecha').textContent = fecha;
             
@@ -990,25 +1088,20 @@
             }, 3500);
         }
 
-        // ✅ PASO 2.2: DOMContentLoaded ASÍNCRONO CON CARGA DE FIREBASE
-        document.addEventListener('DOMContentLoaded', async function() {
-            // ✅ CARGAR TODO DESDE FIREBASE AL ABRIR
-            if (window.cargarDatosInicialesFirebase) {
-                await window.cargarDatosInicialesFirebase();
-            }
-            // ✅ ESCUCHAR CAMBIOS EN TIEMPO REAL
-            if (window.escucharCambiosFirebase) {
-                window.escucharCambiosFirebase();
-            }
-
+        // ============================================
+        // INICIALIZACIÓN
+        // ============================================
+        document.addEventListener('DOMContentLoaded', function() {
             setTimeout(() => {
                 verificarBloqueoYActualizar();
             }, 500);
             
             window.addEventListener('storage', function(e) {
                 if (e.key === 'minerd_bloqueo_campos') {
+                    console.log('🔄 Cambio detectado en otra pestaña:', e.newValue);
                     verificarBloqueoYActualizar();
                 }
+                // ✅ NUEVO: Si cambian las contraseñas o códigos, actualizar el footer
                 if (e.key === 'minerd_contrasenas_docentes' || e.key === 'minerd_codigos_docentes') {
                     const cedulaActualInput = document.getElementById('cedula');
                     if (cedulaActualInput && cedulaActualInput.value) {
@@ -1019,10 +1112,12 @@
             
             window.addEventListener('configuracionCambiada', function(e) {
                 if (e.detail && e.detail.bloqueoCampos !== undefined) {
+                    console.log('🔄 Configuración cambiada:', e.detail.bloqueoCampos);
                     verificarBloqueoYActualizar();
                 }
             });
 
+            // ✅ NUEVO: Escuchar cambios en contraseñas para actualizar el footer en tiempo real
             window.addEventListener('passwordChanged', function() {
                 const cedulaInput = document.getElementById('cedula');
                 if (cedulaInput && cedulaInput.value) {
@@ -1031,26 +1126,24 @@
             });
             
             setInterval(verificarBloqueoYActualizar, 3000);
+
+            // ✅ Precargar el último usuario al iniciar
             precargarUltimoUsuario();
         });
 
-        // ✅ MODIFICADO: LOGIN PRINCIPAL CONSULTANDO PRIMERO A FIREBASE
-        document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
+        // ============================================
+        // LOGIN PRINCIPAL: CÉDULA + CONTRASEÑA
+        // ============================================
+        document.getElementById('formLoginPrincipal').addEventListener('submit', (e) => {
             e.preventDefault();
-            
-            // ✅ 1. VALIDACIÓN DE CARGA DE FIREBASE (NUEVO)
-            if (!window.db || !window.doc || !window.getDoc) {
-                mostrarError('mensajeErrorLogin', '⏳ Cargando sistema, intente nuevamente en unos segundos...');
-                return;
-            }
             
             const cedula = document.getElementById('cedula').value.trim();
             const password = document.getElementById('passwordLogin').value;
             
-            // ✅ CORREGIDO: Ahora comparamos directamente la cédula con guiones
+            const cedulaNormalizada = cedula.replace(/\D/g, '');
             const passwordHasheada = AuthSystem.hashPassword(password);
             const esAdminEspecial = 
-                cedula === ADMIN_SPECIAL_CEDULA && 
+                cedulaNormalizada === ADMIN_SPECIAL_CEDULA && 
                 passwordHasheada === obtenerPasswordAdminHash();
             
             if (esAdminEspecial) {
@@ -1058,6 +1151,8 @@
                     activo: true,
                     timestamp: new Date().toISOString()
                 }));
+                
+                console.log('🔓 Acceso de administrador concedido');
                 
                 const card = document.querySelector('.auth-card');
                 if (card) {
@@ -1073,7 +1168,10 @@
                         </div>
                     `;
                 }
-                setTimeout(() => { window.location.href = 'admin.html'; }, 800);
+                
+                setTimeout(() => {
+                    window.location.href = 'admin.html';
+                }, 800);
                 return;
             }
             
@@ -1086,58 +1184,49 @@
                 mostrarError('mensajeErrorLogin', 'Debe ingresar su contraseña');
                 return;
             }
-
-            // ✅ NUEVA LÓGICA: CONSULTAR FIREBASE DIRECTAMENTE
-            try {
-                const docRef = window.doc(window.db, "contrasenas_docentes", cedula);
-                const docSnap = await window.getDoc(docRef);
+            
+            const contrasenas = AuthSystem.obtenerContrasenas();
+            const usuarioConPassword = contrasenas.find(c => c.cedula === cedula);
+            
+            if (!usuarioConPassword) {
+                const codigos = AuthSystem.obtenerCodigos();
+                const codigoExistente = codigos.find(c => c.cedula === cedula && 
+                    (c.estado === 'activo' || c.estado === 'pendiente'));
                 
-                if (docSnap.exists()) {
-                    const datosFirebase = docSnap.data();
-                    
-                    // Verificamos si la contraseña coincide
-                    if (datosFirebase.password === passwordHasheada) {
-                        // ✅ ACCESO CORRECTO
-                        
-                        // Guardamos en localStorage para mantener la sesión activa localmente
-                        const sessionData = {
-                            cedula: cedula,
-                            nombre: datosFirebase.nombre || '',
-                            fechaAcceso: new Date().toISOString(),
-                            huellaEquipo: AuthSystem.generarHuellaEquipo()
-                        };
-                        localStorage.setItem(AuthSystem.SESSION_KEY, JSON.stringify(sessionData));
-                        
-                        // Actualizamos variables locales
-                        cedulaActual = cedula;
-                        nombreActual = datosFirebase.nombre || '';
-                        
-                        // Actualizamos UI
-                        document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
-                        mostrarBienvenidaGrande(cedulaActual, nombreActual);
-                        
-                        // Sincronizamos último acceso en Firebase
-                        if (window.guardarContrasenaFirebase) {
-                            await window.guardarContrasenaFirebase(cedula, {
-                                ultimoAcceso: new Date().toISOString(),
-                                nombre: nombreActual
-                            });
-                        }
-                    } else {
-                        mostrarError('mensajeErrorLogin', '❌ Contraseña incorrecta.');
-                    }
-                } else {
-                    // ❌ NO ENCONTRADO EN FIREBASE
-                    mostrarError('mensajeErrorLogin', '❌ Usuario no encontrado en el sistema. Contacte al administrador.');
+                if (codigoExistente) {
+                    cedulaActual = cedula;
+                    // ✅ NUEVO: Actualizar el footer con el nombre encontrado
+                    const nombreEncontrado = codigoExistente.nombre || cedula;
+                    document.getElementById('usuarioInfo').textContent = nombreEncontrado;
+                    document.getElementById('formLoginPrincipal').style.display = 'none';
+                    document.getElementById('formCrearPassword').style.display = 'block';
+                    document.getElementById('nombreDocente').value = codigoExistente.nombre || '';
+                    mostrarError('mensajeErrorPassword', '⚠️ Es su primer acceso. Complete los datos para crear su contraseña.');
+                    return;
                 }
-            } catch (error) {
-                console.error('Error consultando Firebase:', error);
-                mostrarError('mensajeErrorLogin', '❌ Error de conexión. Intente nuevamente.');
+                
+                mostrarError('mensajeErrorLogin', '❌ Usuario no encontrado. Contacte al administrador del sistema.');
+                return;
             }
+            
+            const resultado = AuthSystem.validarPasswordDocente(cedula, password);
+            
+            if (!resultado.exito) {
+                mostrarError('mensajeErrorLogin', resultado.mensaje);
+                return;
+            }
+            
+            cedulaActual = cedula;
+            nombreActual = resultado.session.nombre || '';
+            document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
+            
+            mostrarBienvenidaGrande(cedulaActual, nombreActual);
         });
 
-        // ✅ PASO 2.3: PRIMER ACCESO CON GUARDADO EN FIREBASE
-        document.getElementById('formCrearPassword').addEventListener('submit', async (e) => {
+        // ============================================
+        // PRIMER ACCESO: CREAR CONTRASEÑA
+        // ============================================
+        document.getElementById('formCrearPassword').addEventListener('submit', (e) => {
             e.preventDefault();
             
             const codigo = document.getElementById('codigoPrimerAcceso').value.trim();
@@ -1180,20 +1269,14 @@
                 return;
             }
             
-            // ✅ GUARDAR CONTRASEÑA NUEVA EN FIREBASE
-            if (window.guardarContrasenaFirebase) {
-                await window.guardarContrasenaFirebase(cedulaActual, {
-                    nombre: nombre,
-                    tienePassword: true,
-                    fechaCreacion: new Date().toISOString()
-                });
-            }
-
             nombreActual = nombre;
             document.getElementById('usuarioInfo').textContent = nombre;
             mostrarBienvenidaGrande(cedulaActual, nombre);
         });
 
+        // ============================================
+        // BOTÓN VOLVER AL LOGIN
+        // ============================================
         document.getElementById('btnVolverLogin').addEventListener('click', (e) => {
             e.preventDefault();
             document.getElementById('formCrearPassword').style.display = 'none';
@@ -1203,12 +1286,16 @@
             document.getElementById('password').value = '';
             document.getElementById('confirmarPassword').value = '';
             
+            // ✅ NUEVO: Al volver al login, actualizar el footer con la cédula actual
             const cedulaInput = document.getElementById('cedula');
             if (cedulaInput && cedulaInput.value) {
                 actualizarNombreEnFooter(cedulaInput.value);
             }
         });
 
+        // ============================================
+        // BOTÓN INGRESAR AL SISTEMA (BIENVENIDA)
+        // ============================================
         document.getElementById('btnIngresarSistema').addEventListener('click', function() {
             const cedula = cedulaActual;
             const nombre = nombreActual;
@@ -1220,6 +1307,9 @@
             }
         });
 
+        // ============================================
+        // MANEJAR SELECCIÓN DE GRADO POR URL
+        // ============================================
         (function manejarSeleccionGrado() {
             const urlParams = new URLSearchParams(window.location.search);
             const action = urlParams.get('action');
