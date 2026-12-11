@@ -1258,25 +1258,5 @@
     <div style="text-align: center; margin-top: 20px; padding: 10px;">
         <a href="index.html" style="color: #002D62; font-weight: 600; text-decoration: none;">← Volver al inicio</a>
     </div>
-
-<script>
-document.addEventListener('DOMContentLoaded', async function() {
-  if (window.cargarContrasenasDesdeFirebase) {
-    await window.cargarContrasenasDesdeFirebase();
-  }
-});
-</script>
-
-<script>
-document.addEventListener('DOMContentLoaded', async function() {
-  if (window.cargarDatosInicialesFirebase) {
-    await window.cargarDatosInicialesFirebase();
-  }
-  if (window.escucharCambiosFirebase) {
-    window.escucharCambiosFirebase();
-  }
-});
-</script>
-
 </body>
 </html>
