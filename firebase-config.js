@@ -37,7 +37,7 @@ const COLECCIONES_AUTH = {
     contrasenas: "contrasenas_docentes",
     huellas: "huellas_equipo",
     asignaciones: "asignaciones_completas",
-    config: "config_sistema"
+    config: "config_sistema" // ✅ Nombre unificado y centralizado
 };
 
 // 🔹 Exportaciones básicas
@@ -45,8 +45,11 @@ export {
     db, auth, firebaseDisponible, onAuthStateChanged,
     collection, doc, setDoc, getDoc, addDoc, getDocs, deleteDoc, onSnapshot, updateDoc,
     createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile,
-    COLECCIONES_AUTH
+    COLECCIONES_AUTH,
+    guardarContrasenaFirebase,        // ✅ AGREGA ESTO
+    cargarContrasenasDesdeFirebase    // ✅ Y ESTO
 };
+
 
 if (typeof window !== 'undefined') {
     window.db = db;
@@ -119,22 +122,26 @@ export async function eliminarUsuario(uid) {
 // ✅ FUNCIONES DE SINCRONIZACIÓN PARA LOGIN Y ADMIN
 // ======================================================
 
-export async function guardarContrasenaFirebase(cedula, datos) {
-  if (!window.db) return { exito: false, error: 'Firebase no conectado' };
+// 1️⃣ Agrega esta función para GUARDAR la contraseña en Firebase:
+async function guardarContrasenaFirebase(cedula, datos) {
   try {
-    const docRef = doc(db, COLECCIONES_AUTH.contrasenas, cedula);
+    const docRef = doc(db, 'contrasenas_docentes', cedula);
     await setDoc(docRef, {
-      ...datos,
-      fechaActualizacion: new Date().toISOString()
-    }, { merge: true });
-    console.log('✅ Contraseña/datos guardados en Firebase:', cedula);
+      nombre: datos.nombre || '',
+      password: datos.password,
+      tienePassword: datos.tienePassword || true,
+      estado: datos.estado || 'activo',
+      fechaActualizacion: datos.fechaActualizacion || new Date().toISOString()
+    });
+    console.log(`✅ Contraseña guardada en Firebase para: ${cedula}`);
     return { exito: true };
   } catch (error) {
-    console.error('❌ Error guardando contraseña:', error);
-    return { exito: false, error: error.message };
+    console.error('❌ Error guardando contraseña en Firebase:', error);
+    throw error;
   }
 }
 
+// Guardar código de docente en Firebase
 export async function guardarCodigoFirebase(cedula, datos) {
   if (!window.db) return { exito: false, error: 'Firebase no conectado' };
   try {
@@ -151,6 +158,7 @@ export async function guardarCodigoFirebase(cedula, datos) {
   }
 }
 
+// Guardar asignaciones en Firebase
 export async function guardarAsignacionesFirebase(cedula, asignaciones) {
   if (!window.db) return { exito: false, error: 'Firebase no conectado' };
   try {
@@ -167,23 +175,51 @@ export async function guardarAsignacionesFirebase(cedula, asignaciones) {
   }
 }
 
+// 2️⃣ Agrega esta función para CARGAR las contraseñas desde Firebase al localStorage:
+async function cargarContrasenasDesdeFirebase() {
+  try {
+    const snapshot = await getDocs(collection(db, 'contrasenas_docentes'));
+    const contrasenas = [];
+    snapshot.forEach((doc) => {
+      contrasenas.push({
+        cedula: doc.id,
+        ...doc.data()
+      });
+    });
+    localStorage.setItem('minerd_contrasenas_docentes', JSON.stringify(contrasenas));
+    console.log(`✅ Cargadas ${contrasenas.length} contraseñas desde Firebase`);
+    return contrasenas;
+  } catch (error) {
+    console.error('❌ Error cargando contraseñas:', error);
+    return [];
+  }
+}
+
+// Cargar todos los datos desde Firebase al iniciar
 export async function cargarDatosInicialesFirebase() {
   if (!window.db) return;
   try {
     console.log('🔄 Descargando datos desde Firebase...');
     
+    // Cargar contraseñas
     const contrasenasSnap = await getDocs(collection(db, COLECCIONES_AUTH.contrasenas));
     const contrasenas = contrasenasSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_contrasenas_docentes', JSON.stringify(contrasenas));
+    console.log(`📥 ${contrasenas.length} contraseñas cargadas`);
     
+    // Cargar códigos
     const codigosSnap = await getDocs(collection(db, COLECCIONES_AUTH.codigos));
     const codigos = codigosSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_codigos_docentes', JSON.stringify(codigos));
+    console.log(`📥 ${codigos.length} códigos cargados`);
     
+    // Cargar asignaciones
     const asignacionesSnap = await getDocs(collection(db, COLECCIONES_AUTH.asignaciones));
     const asignaciones = asignacionesSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_asignaciones_completas', JSON.stringify(asignaciones));
+    console.log(`📥 ${asignaciones.length} asignaciones cargadas`);
     
+    // Cargar estado de bloqueo/mantenimiento
     const bloqueoRef = doc(db, COLECCIONES_AUTH.config, 'estado');
     const bloqueoSnap = await getDoc(bloqueoRef);
     if (bloqueoSnap.exists()) {
@@ -198,77 +234,48 @@ export async function cargarDatosInicialesFirebase() {
   }
 }
 
+// Sincronizar cambios en tiempo real desde Firebase
 export function escucharCambiosFirebase() {
   if (!window.db) return;
   
+  // Escuchar cambios en contraseñas
   onSnapshot(collection(db, COLECCIONES_AUTH.contrasenas), (snapshot) => {
     const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_contrasenas_docentes', JSON.stringify(datos));
+    console.log('🔄 Contraseñas actualizadas desde Firebase');
   });
   
+  // Escuchar cambios en códigos
   onSnapshot(collection(db, COLECCIONES_AUTH.codigos), (snapshot) => {
     const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_codigos_docentes', JSON.stringify(datos));
+    console.log('🔄 Códigos actualizados desde Firebase');
   });
   
+  // Escuchar cambios en asignaciones
   onSnapshot(collection(db, COLECCIONES_AUTH.asignaciones), (snapshot) => {
     const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
     localStorage.setItem('minerd_asignaciones_completas', JSON.stringify(datos));
+    console.log('🔄 Asignaciones actualizadas desde Firebase');
   });
   
+  // ✅ CORREGIDO: Escuchar cambios en mantenimiento/bloqueo usando la constante
   onSnapshot(doc(db, COLECCIONES_AUTH.config, 'estado'), (docSnap) => {
     if (docSnap.exists()) {
       localStorage.setItem('minerd_bloqueo_campos', JSON.stringify(docSnap.data()));
+      console.log('🔄 Estado de sistema actualizado');
     }
   });
 }
 
-// ======================================================
-// 🗑️ ELIMINAR DOCENTE COMPLETO EN TODAS LAS COLECCIONES
-// ======================================================
-export async function eliminarDocenteCompleto(cedula) {
-  if (!window.db) return { exito: false, error: 'Firebase no conectado' };
-  
-  try {
-    console.log('🔥 Iniciando eliminación en Firebase para:', cedula);
-
-    // Nota: Usamos deleteDoc directo por ID porque los documentos se guardan 
-    // usando la 'cedula' como ID del documento. Es más rápido y seguro que usar query/where.
-
-    // 1. Borrar de asignaciones_completas
-    await deleteDoc(doc(db, COLECCIONES_AUTH.asignaciones, cedula));
-    console.log(`🗑️ Asignaciones eliminadas: ${cedula}`);
-    
-    // 2. Borrar de contrasenas_docentes
-    await deleteDoc(doc(db, COLECCIONES_AUTH.contrasenas, cedula));
-    console.log(`🗑️ Contraseña eliminada: ${cedula}`);
-    
-    // 3. Borrar de codigos_docentes
-    await deleteDoc(doc(db, COLECCIONES_AUTH.codigos, cedula));
-    console.log(`🗑️ Código eliminado: ${cedula}`);
-    
-    // 4. Borrar de huellas_equipo
-    await deleteDoc(doc(db, COLECCIONES_AUTH.huellas, cedula));
-    console.log(`🗑️ Huella eliminada: ${cedula}`);
-    
-    console.log(`✅ ${cedula} eliminado completamente de Firebase`);
-    return { exito: true };
-  } catch (error) {
-    console.error('❌ Error eliminando docente en Firebase:', error);
-    return { exito: false, error: error.message };
-  }
-}
-
-// ======================================================
-// EXPORTAR AL OBJETO WINDOW PARA USO GLOBAL
-// ======================================================
+// Dejar disponibles globalmente
 if (typeof window !== 'undefined') {
     window.guardarContrasenaFirebase = guardarContrasenaFirebase;
+    window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase; // ✅ NUEVA LÍNEA
     window.guardarCodigoFirebase = guardarCodigoFirebase;
     window.guardarAsignacionesFirebase = guardarAsignacionesFirebase;
     window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
     window.escucharCambiosFirebase = escucharCambiosFirebase;
-    window.eliminarDocenteCompleto = eliminarDocenteCompleto; // ✅ FUNCIÓN CLAVE AGREGADA
     
     console.log('✅ Módulo de Firebase cargado y funciones expuestas en window');
 }
