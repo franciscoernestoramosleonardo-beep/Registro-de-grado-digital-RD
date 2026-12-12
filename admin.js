@@ -289,7 +289,7 @@ const esPausado = estado === 'pausado';
 let estadoBadge = esBloqueado ? '<span class="estado-badge bloqueado">🔒 Bloqueado</span>' : (esPausado ? '<span class="estado-badge pausado">⏸️ Pausado</span>' : '<span class="estado-badge activo">✅ Activo</span>');
 const botonBloqueo = esBloqueado ? `<button class="btn-bloqueo-tabla desbloquear" onclick="desbloquearDocenteTabla('${c.cedula}')">🔓 Desbloquear</button>` : `<button class="btn-bloqueo-tabla" onclick="bloquearDocenteTabla('${c.cedula}')">🔒 Bloquear</button>`;
 const nombreEscapado = (c.nombre || '').replace(/'/g, "\\'");
-// ✅ Mostrar código de acceso (6 dígitos) en lugar de código RD
+// ✅ MODIFICADO: Mostrar código de acceso (6 dígitos) en lugar del código RD
 const codigoMostrar = c.codigoAcceso || c.codigo || 'N/A';
 return `<tr>
 <td><strong>${c.cedula}</strong></td>

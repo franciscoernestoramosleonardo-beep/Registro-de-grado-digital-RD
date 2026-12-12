@@ -116,7 +116,7 @@ fechaActualizacion: datos.fechaActualizacion || new Date().toISOString(),
 fechaCreacion: datos.fechaCreacion || new Date().toISOString()
 };
 console.log("📦 antes de agregar codigoAcceso:", datosParaGuardar);
-// ✅ Agregar el codigoAcceso si existe (SIN HASHEAR)
+// ✅ Agregar el codigoAcceso si existe (SIN HASHEAR, 6 dígitos)
 if (datos.codigoAcceso) {
 datosParaGuardar.codigoAcceso = datos.codigoAcceso;
 console.log("✅ Código de Acceso GUARDADO:", datos.codigoAcceso);

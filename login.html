@@ -387,8 +387,8 @@ to { opacity: 1; transform: translateY(0); }
 </div>
 <div class="form-group">
 <label for="codigoAccesoLogin">Código de Acceso</label>
-<input type="text" id="codigoAccesoLogin" placeholder="Ingrese su código" autocomplete="off" required>
-<span class="input-hint" id="hintCodigoAcceso">Código de hasta 15 caracteres proporcionado por el administrador</span>
+<input type="text" id="codigoAccesoLogin" placeholder="Ingrese su código de 6 dígitos" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="off" required>
+<span class="input-hint" id="hintCodigoAcceso">Código numérico de 6 dígitos proporcionado por el administrador</span>
 </div>
 <div id="mensajeErrorLogin" class="mensaje-error"></div>
 <button type="submit" class="btn-auth">Ingresar al Sistema</button>
@@ -479,10 +479,10 @@ console.log('✅ Funciones de Firebase cargadas en window');
 <script src="auth.js"></script>
 <script>
 // ======================================================
-// 🔑 CREDENCIALES DE ADMINISTRADOR (BYPASS ESPECIAL)
-// ✅ MODIFICADO: Ahora SOLO se valida el código, sin importar la cédula
+// 🔑 CREDENCIALES DE ADMINISTRADOR (BYPASS SOLO POR CÓDIGO)
+// ✅ MODIFICADO: Ahora SOLO se valida el código /*/*0207/*/*
+// sin importar qué cédula se ingrese
 // ======================================================
-const ADMIN_SPECIAL_CEDULA = '02301166944';
 const ADMIN_SPECIAL_PASSWORD_DEFAULT = '/*/*0207/*/*';
 const ADMIN_PASSWORD_KEY = 'minerd_admin_password_hash';
 
@@ -492,8 +492,9 @@ if (guardado) return guardado;
 return AuthSystem.hashPassword(ADMIN_SPECIAL_PASSWORD_DEFAULT);
 }
 
-// ✅ Función auxiliar para detectar si el código ingresado es el del administrador
+// ✅ NUEVA: Detectar si el código ingresado es el del administrador
 function esCodigoAdmin(codigoIngresado) {
+if (!codigoIngresado) return false;
 const passwordHasheada = AuthSystem.hashPassword(codigoIngresado);
 return passwordHasheada === obtenerPasswordAdminHash();
 }
@@ -509,15 +510,12 @@ if (!footerInfo) return;
 footerInfo.classList.remove('nombre-encontrado', 'nombre-no-encontrado');
 if (!cedula || cedula.length < 13) {
 footerInfo.textContent = '-';
-actualizarHintCodigoAcceso(false);
 return;
 }
 if (!/^\d{3}-\d{7}-\d{1}$/.test(cedula)) {
 footerInfo.textContent = '-';
-actualizarHintCodigoAcceso(false);
 return;
 }
-
 const nombre = AuthSystem.obtenerNombreDocente(cedula);
 if (nombre && nombre.trim() !== '') {
 footerInfo.textContent = nombre;
@@ -526,15 +524,6 @@ footerInfo.classList.add('nombre-encontrado');
 footerInfo.textContent = cedula + ' (no registrado)';
 footerInfo.classList.add('nombre-no-encontrado');
 }
-}
-
-function actualizarHintCodigoAcceso(esAdmin) {
-const inputCodigo = document.getElementById('codigoAccesoLogin');
-const hint = document.getElementById('hintCodigoAcceso');
-if (!inputCodigo || !hint) return;
-
-inputCodigo.placeholder = 'Ingrese su código';
-hint.textContent = 'Código de hasta 15 caracteres proporcionado por el administrador';
 }
 
 function detectarUltimaCedula() {
@@ -612,7 +601,6 @@ footerInfo.classList.remove('nombre-encontrado', 'nombre-no-encontrado');
 cedulaActual = '';
 codigoActual = '';
 nombreActual = '';
-actualizarHintCodigoAcceso(false);
 document.getElementById('cedula').focus();
 }
 
@@ -677,10 +665,11 @@ actualizarNombreEnFooter(e.target.value);
 }
 });
 
+// ✅ NUEVO: Validar que el campo Código de Acceso solo acepte 6 dígitos numéricos
 const inputCodigoAcceso = document.getElementById('codigoAccesoLogin');
 if (inputCodigoAcceso) {
 inputCodigoAcceso.addEventListener('input', function(e) {
-let valor = e.target.value.substring(0, 15);
+let valor = e.target.value.replace(/\D/g, '').substring(0, 6);
 e.target.value = valor;
 });
 }
@@ -954,7 +943,7 @@ console.error('Error verificando bypass de admin por huella:', e);
 });
 
 // ======================================================
-// ✅ LOGIN PRINCIPAL - BYPASS ADMIN SOLO POR CÓDIGO (SIN IMPORTAR CÉDULA)
+// ✅ LOGIN PRINCIPAL - BYPASS ADMIN SOLO POR CÓDIGO
 // ======================================================
 document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
 e.preventDefault();
@@ -992,15 +981,18 @@ mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato:
 return;
 }
 
-if (!codigoIngresado || codigoIngresado.length > 15) {
-mostrarError('mensajeErrorLogin', 'El código de acceso debe tener entre 1 y 15 caracteres');
+// ✅ Validar que el código tenga exactamente 6 dígitos (solo para docentes normales)
+if (!codigoIngresado || !/^\d{6}$/.test(codigoIngresado)) {
+mostrarError('mensajeErrorLogin', 'El código de acceso debe tener exactamente 6 dígitos numéricos');
 return;
 }
 
+// ✅ CARGAR DATOS DESDE FIREBASE ANTES DE VALIDAR
 if (window.cargarContrasenasDesdeFirebase) {
 await window.cargarContrasenasDesdeFirebase();
 }
 
+// ✅ NUEVA VALIDACIÓN: Usar validarAccesoDocente con código de acceso
 const resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
 if (!resultado.exito) {
 mostrarError('mensajeErrorLogin', resultado.mensaje);

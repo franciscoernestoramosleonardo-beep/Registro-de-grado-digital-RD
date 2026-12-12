@@ -83,7 +83,7 @@ validarCedula(cedula) {
 const regex = /^\d{3}-\d{7}-\d{1}$/;
 return regex.test(cedula);
 },
-validarCodigo(codigo) {
+validarCodigoAcceso(codigo) {
 const regex = /^\d{6}$/;
 return regex.test(codigo);
 },
@@ -97,6 +97,19 @@ correlativo++;
 if (correlativo > 999999) correlativo = 1;
 localStorage.setItem(this.CODIGO_ACCESO_KEY, correlativo.toString());
 return correlativo.toString().padStart(6, '0');
+},
+
+/* ============================================
+HASH SIMPLE DE CONTRASEÑA (SOLO PARA ADMIN)
+============================================ */
+hashPassword(password) {
+let hash = 0;
+for (let i = 0; i < password.length; i++) {
+const char = password.charCodeAt(i);
+hash = ((hash << 5) - hash) + char;
+hash = hash & hash;
+}
+return 'hash_' + Math.abs(hash).toString(36);
 },
 
 /* ============================================
@@ -115,7 +128,7 @@ window.guardarCodigoFirebase(cedula, {
 nombre: cod.nombre,
 codigo: cod.codigo,
 estado: cod.estado
-});
+}).catch(err => console.error('❌ Error sync Firebase:', err));
 }
 }
 },
@@ -130,7 +143,7 @@ return correlativo;
 },
 
 /* ============================================
-GESTIÓN DE CÓDIGOS DE ACCESO DE DOCENTES
+✅ GESTIÓN DE CÓDIGOS DE ACCESO DE DOCENTES
 ============================================ */
 obtenerContrasenas() {
 const datos = localStorage.getItem(this.CONTRASENAS_KEY);
@@ -156,15 +169,16 @@ fechaActualizacion: con.fechaActualizacion
 window.dispatchEvent(new Event('passwordChanged'));
 },
 
-// ✅ Guardar Código de Acceso del docente
+// ✅ Guardar Código de Acceso del docente (6 dígitos)
 async guardarCodigoAccesoDocente(cedula, codigoAcceso, huellaEquipo, nombre) {
-if (!this.validarCodigo(codigoAcceso)) {
+if (!this.validarCodigoAcceso(codigoAcceso)) {
 return { exito: false, mensaje: 'El código de acceso debe tener exactamente 6 dígitos' };
 }
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
 if (existente) {
 existente.codigoAcceso = codigoAcceso;
+existente.codigo = codigoAcceso;
 existente.huellaEquipo = huellaEquipo;
 existente.fechaActualizacion = new Date().toISOString();
 existente.estado = 'activo';
@@ -193,7 +207,7 @@ return { exito: true, mensaje: 'Código de acceso guardado exitosamente' };
 
 // ✅ CAMBIAR CÓDIGO DE ACCESO DESDE EL ADMIN (sin Firebase obligatorio)
 cambiarCodigoAccesoAdmin(cedula, nuevoCodigoAcceso) {
-if (!this.validarCodigo(nuevoCodigoAcceso)) {
+if (!this.validarCodigoAcceso(nuevoCodigoAcceso)) {
 return { exito: false, mensaje: 'El código de acceso debe tener exactamente 6 dígitos' };
 }
 const contrasenas = this.obtenerContrasenas();
@@ -651,7 +665,7 @@ mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${esta
 if (!this.validarCedula(cedula)) {
 return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
 }
-if (!this.validarCodigo(codigoIngresado)) {
+if (!this.validarCodigoAcceso(codigoIngresado)) {
 return { exito: false, mensaje: 'El código de acceso debe tener exactamente 6 dígitos numéricos' };
 }
 const contrasenas = this.obtenerContrasenas();
