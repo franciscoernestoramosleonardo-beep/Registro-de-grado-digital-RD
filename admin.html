@@ -456,12 +456,12 @@
 <input type="text" id="nombreAdmin" placeholder="Nombre completo" required>
 </div>
 </div>
-<!-- ✅ NUEVO: Campo de Código de Acceso de 6 dígitos -->
+<!-- ✅ MODIFICADO: Código de Acceso hasta 15 caracteres, cualquier tipo -->
 <div class="form-row">
 <div>
-<label>Código de Acceso (6 dígitos) *</label>
-<input type="text" id="codigoAccesoAdmin" placeholder="Ej: 123456" maxlength="6" pattern="[0-9]{6}" required>
-<span style="font-size: 11px; color: #718096; margin-top: 4px; display: block;">El docente usará este código de 6 dígitos para iniciar sesión</span>
+<label>Código de Acceso (máx. 15 caracteres) *</label>
+<input type="text" id="codigoAccesoAdmin" placeholder="Ej: ABC123/*/*" maxlength="15" required>
+<span style="font-size: 11px; color: #718096; margin-top: 4px; display: block;">El docente usará este código para iniciar sesión. Acepta letras, números y símbolos.</span>
 </div>
 <div></div>
 </div>
@@ -531,7 +531,6 @@
 <h2>📚 Asignación de Grados por Docente</h2>
 <p>Asigne hasta 8 asignaciones por docente (ej: 1A, 1B, 2A, etc.). El docente solo verá las asignaciones que usted le autorice.</p>
 <p style="font-size: 12px; color: #718096;">Nota: Puede asignar el mismo grado hasta 6 veces con diferentes secciones.</p>
-<!-- ✅ NUEVO: Barra de acciones masivas -->
 <div class="barra-acciones-masivas" id="barraAccionesMasivas">
 <div class="seleccion-todos-container">
 <label class="checkbox-seleccion-todos">
@@ -626,7 +625,6 @@ No hay docentes con asignaciones
 </div>
 <script src="auth.js"></script>
 <script src="admin.js"></script>
-<!-- ✅ PASO 3.1: CONEXIÓN FIREBASE PARA ADMINISTRADOR (CORREGIDO) -->
 <script type="module">
 import {
 cargarDatosInicialesFirebase,
