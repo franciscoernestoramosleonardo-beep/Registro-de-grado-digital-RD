@@ -1,7 +1,7 @@
 /* ============================================
 ADMIN.JS - CON ASIGNACIÓN DE SECCIÓN Y TANDA
 ✅ INCLUYE: Eliminación individual y múltiple de docentes (CON FIREBASE)
-✅ CÓDIGO DE ACCESO AUTOMÁTICO DE 6 DÍGITOS
+✅ Código de Acceso: hasta 15 caracteres (cualquier tipo)
 ============================================ */
 // ============================================
 // CONFIGURACIÓN DE APARIENCIA
@@ -272,14 +272,14 @@ const contrasenas = AuthSystem.obtenerContrasenas();
 let datosFiltrados = contrasenas;
 if (filtro && filtro.trim() !== '') {
 const termino = filtro.trim().toLowerCase();
-datosFiltrados = contrasenas.filter(c => (c.cedula || '').toLowerCase().includes(termino) || (c.nombre || '').toLowerCase().includes(termino) || (c.codigoAcceso || c.codigo || '').toLowerCase().includes(termino));
+datosFiltrados = contrasenas.filter(c => (c.cedula || '').toLowerCase().includes(termino) || (c.nombre || '').toLowerCase().includes(termino) || (c.codigo || '').toLowerCase().includes(termino));
 }
 const tbody = document.getElementById('tablaContrasenas');
 const contador = document.getElementById('contadorResultadosContrasenas');
 if (contador) contador.innerHTML = `Mostrando <strong>${datosFiltrados.length}</strong> de <strong>${contrasenas.length}</strong> resultados`;
 if (!tbody) return;
 if (datosFiltrados.length === 0) {
-tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #718096;">${filtro ? '🔍 Sin resultados' : '📭 No hay códigos de acceso registrados'}</td></tr>`;
+tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #718096;">${filtro ? '🔍 Sin resultados' : '📭 No hay contraseñas registradas'}</td></tr>`;
 return;
 }
 tbody.innerHTML = datosFiltrados.map(c => {
@@ -289,19 +289,17 @@ const esPausado = estado === 'pausado';
 let estadoBadge = esBloqueado ? '<span class="estado-badge bloqueado">🔒 Bloqueado</span>' : (esPausado ? '<span class="estado-badge pausado">⏸️ Pausado</span>' : '<span class="estado-badge activo">✅ Activo</span>');
 const botonBloqueo = esBloqueado ? `<button class="btn-bloqueo-tabla desbloquear" onclick="desbloquearDocenteTabla('${c.cedula}')">🔓 Desbloquear</button>` : `<button class="btn-bloqueo-tabla" onclick="bloquearDocenteTabla('${c.cedula}')">🔒 Bloquear</button>`;
 const nombreEscapado = (c.nombre || '').replace(/'/g, "\\'");
-// ✅ MODIFICADO: Mostrar código de acceso (6 dígitos) en lugar del código RD
-const codigoMostrar = c.codigoAcceso || c.codigo || 'N/A';
 return `<tr>
 <td><strong>${c.cedula}</strong></td>
 <td>${c.nombre || 'Sin nombre'}</td>
-<td><code style="font-size: 14px; font-weight: 700; color: #002D62; letter-spacing: 2px;">${codigoMostrar}</code></td>
+<td><code>${c.codigo || 'N/A'}</code></td>
 <td>${estadoBadge}</td>
 <td>${AuthSystem.formatearFecha(c.fechaCreacion)}</td>
 <td>${AuthSystem.formatearFecha(c.fechaActualizacion)}</td>
 <td>
 <button class="btn-editar-nombre" onclick="editarNombreDocente('${c.cedula}', '${nombreEscapado}')">✏️</button>
 <button class="btn-cambiar-cedula" onclick="editarCedulaDocente('${c.cedula}')">🆔</button>
-<button class="btn-cambiar" onclick="cambiarCodigoAcceso('${c.cedula}')">🔑</button>
+<button class="btn-cambiar" onclick="cambiarPassword('${c.cedula}')">🔑</button>
 <button class="btn-pausar" onclick="pausarDocente('${c.cedula}')">${esPausado ? '▶️' : '⏸️'}</button>
 ${botonBloqueo}
 <button class="btn-eliminar-password" onclick="eliminarPassword('${c.cedula}')">🗑️</button>
@@ -385,7 +383,7 @@ if (soloNumeros.length > 3) formateada += '-' + soloNumeros.substring(3, 10);
 if (soloNumeros.length > 10) formateada += '-' + soloNumeros.substring(10, 11);
 if (formateada === cedulaActual) { mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); return; }
 if (!/^\d{3}-\d{7}-\d{1}$/.test(formateada)) { alert('❌ Formato inválido. Use: 000-0000000-0'); return; }
-if (!confirm(`⚠️ ¿Cambiar cédula?\nDE: ${cedulaActual}\nA: ${formateada}\n\nEsto actualizará códigos de acceso, historial, asignaciones y huellas.`)) return;
+if (!confirm(`⚠️ ¿Cambiar cédula?\nDE: ${cedulaActual}\nA: ${formateada}\n\nEsto actualizará contraseñas, historial, asignaciones y huellas.`)) return;
 const res = AuthSystem.actualizarCedulaDocente(cedulaActual, formateada);
 mostrarNotificacionAdmin(res.exito ? `✅ ${res.mensaje}` : `❌ ${res.mensaje}`, res.exito ? 'exito' : 'error');
 if (res.exito) {
@@ -396,42 +394,30 @@ cargarListaDocentesAsignacion(busquedaActual);
 actualizarEstadisticas();
 }
 }
-// ✅ MODIFICADO: Ahora cambia el CÓDIGO DE ACCESO (6 dígitos) en lugar de contraseña
-async function cambiarCodigoAcceso(cedula) {
-const nuevo = prompt(`🔑 Cambiar Código de Acceso\n\nDocente: ${cedula}\n\nIngrese el nuevo código de acceso (exactamente 6 dígitos numéricos):`);
-if (nuevo === null) return;
-const nuevoLimpio = nuevo.trim();
-// ✅ Validar que sean exactamente 6 dígitos
-if (!/^\d{6}$/.test(nuevoLimpio)) {
-alert('❌ El código de acceso debe tener exactamente 6 dígitos numéricos');
-return;
-}
-// ✅ Confirmar el cambio
-if (!confirm(`¿Cambiar el código de acceso de ${cedula} a: ${nuevoLimpio}?`)) return;
-// ✅ Usar la nueva función de AuthSystem
-const res = AuthSystem.cambiarCodigoAccesoAdmin(cedula, nuevoLimpio);
-// ✅ Sincronizar con Firebase si está disponible
+async function cambiarPassword(cedula) {
+const nueva = prompt('Nueva contraseña para ' + cedula + ':');
+if (nueva && nueva.length >= 6) {
+const res = AuthSystem.cambiarPasswordAdmin(cedula, nueva);
 if (res.exito && window.guardarContrasenaFirebase) {
 const nombre = AuthSystem.obtenerNombreDocente(cedula) || '';
-const huella = AuthSystem.generarHuellaEquipo();
+const passwordHasheada = AuthSystem.hashPassword(nueva);
+console.log("🔑 Enviando contraseña a Firebase:", passwordHasheada);
 try {
 await window.guardarContrasenaFirebase(cedula, {
 nombre: nombre,
-codigo: nuevoLimpio,
-codigoAcceso: nuevoLimpio,
-tieneCodigoAcceso: true,
-estado: 'activo',
-huellaEquipo: huella,
-fechaActualizacion: new Date().toISOString()
+password: passwordHasheada,
+tienePassword: true,
+estado: 'activo'
 });
-console.log("✅ Código de acceso GUARDADO en Firebase correctamente");
+console.log("✅ Contraseña GUARDADA en Firebase correctamente");
 } catch (error) {
 console.error("❌ Error al guardar en Firebase:", error);
-alert("⚠️ El código se guardó localmente pero hubo un problema con Firebase");
+alert("⚠️ La contraseña se guardó localmente pero hubo un problema con Firebase");
 }
 }
 alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
 actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
+} else if (nueva) { alert('❌ Mínimo 6 caracteres'); }
 }
 function pausarDocente(cedula) {
 const res = AuthSystem.pausarAccesoDocente(cedula);
@@ -441,7 +427,7 @@ actualizarEstadisticas();
 cargarListaDocentesAsignacion();
 }
 function eliminarPassword(cedula) {
-if (!confirm('¿Eliminar código de acceso de ' + cedula + '?')) return;
+if (!confirm('¿Eliminar contraseña de ' + cedula + '?')) return;
 const res = AuthSystem.eliminarPasswordDocente(cedula);
 alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
 actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
@@ -521,7 +507,7 @@ return;
 }
 const docente = listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual);
 const nombre = docente ? (docente.nombre || 'Sin nombre') : cedulaAsignacionActual;
-if (!confirm(`⚠️ ¿ELIMINAR COMPLETAMENTE al docente?\n\n👤 ${nombre}\n📋 ${cedulaAsignacionActual}\n\nSe eliminará de:\n• Códigos de acceso\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Datos de boletines\n• Sesión activa\n\n⚠️ Esta acción NO se puede deshacer.`)) {
+if (!confirm(`⚠️ ¿ELIMINAR COMPLETAMENTE al docente?\n\n👤 ${nombre}\n📋 ${cedulaAsignacionActual}\n\nSe eliminará de:\n• Contraseñas\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Datos de boletines\n• Sesión activa\n\n⚠️ Esta acción NO se puede deshacer.`)) {
 return;
 }
 const res = await AuthSystem.eliminarDocenteCompleto(cedulaAsignacionActual);
@@ -555,7 +541,7 @@ const listaNombres = Array.from(docentesSeleccionados).map(ced => {
 const d = listaDocentesCache.find(x => x.cedula === ced);
 return `• ${d ? (d.nombre || 'Sin nombre') : ced} (${ced})`;
 }).join('\n');
-if (!confirm(`⚠️ ¿ELIMINAR ${cantidad} DOCENTE(S) COMPLETAMENTE?\n\n${listaNombres}\n\nSe eliminarán de TODOS los lugares del sistema:\n• Códigos de acceso\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Datos de boletines\n• Sesiones activas\n\n⚠️ Esta acción NO se puede deshacer.`)) {
+if (!confirm(`⚠️ ¿ELIMINAR ${cantidad} DOCENTE(S) COMPLETAMENTE?\n\n${listaNombres}\n\nSe eliminarán de TODOS los lugares del sistema:\n• Contraseñas\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Datos de boletines\n• Sesiones activas\n\n⚠️ Esta acción NO se puede deshacer.`)) {
 return;
 }
 let exitosos = 0;
@@ -598,16 +584,16 @@ const contrasenas = AuthSystem.obtenerContrasenas();
 const codigos = AuthSystem.obtenerCodigos();
 const map = {};
 contrasenas.forEach(c => {
-if (!map[c.cedula]) map[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: c.estado || 'activo', tieneCodigoAcceso: true };
-else { if (c.nombre) map[c.cedula].nombre = c.nombre; map[c.cedula].estado = c.estado || 'activo'; map[c.cedula].tieneCodigoAcceso = true; }
+if (!map[c.cedula]) map[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: c.estado || 'activo', tienePassword: true };
+else { if (c.nombre) map[c.cedula].nombre = c.nombre; map[c.cedula].estado = c.estado || 'activo'; map[c.cedula].tienePassword = true; }
 });
 codigos.forEach(c => {
-if (!map[c.cedula]) map[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: 'pendiente', tieneCodigoAcceso: false };
+if (!map[c.cedula]) map[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: 'pendiente', tienePassword: false };
 else { if (c.nombre) map[c.cedula].nombre = c.nombre; }
 });
 asignaciones.forEach(a => {
 if (map[a.cedula]) map[a.cedula].asignaciones = a.asignaciones || [];
-else map[a.cedula] = { cedula: a.cedula, nombre: 'Sin nombre', asignaciones: a.asignaciones || [], estado: 'activo', tieneCodigoAcceso: false };
+else map[a.cedula] = { cedula: a.cedula, nombre: 'Sin nombre', asignaciones: a.asignaciones || [], estado: 'activo', tienePassword: false };
 });
 return Object.values(map).sort((a, b) => {
 const aTiene = a.asignaciones && a.asignaciones.length > 0;
@@ -750,7 +736,7 @@ el.style.color = tipo === 'error' ? '#dc3545' : (tipo === 'exito' ? '#28a745' : 
 setTimeout(() => { if (el.textContent === texto) el.textContent = ''; }, 4000);
 }
 // ============================================
-// CONTRASEÑA ADMIN (BYPASS ESPECIAL)
+// CONTRASEÑA ADMIN
 // ============================================
 const ADMIN_PASSWORD_KEY = 'minerd_admin_password_hash';
 const ADMIN_PASSWORD_DEFAULT = '/*/*0207/*/*';
@@ -827,8 +813,6 @@ actualizarTablaHistorial();
 cargarListaDocentesAsignacion();
 const huellaInfo = document.getElementById('huellaInfo');
 if (huellaInfo) huellaInfo.textContent = AuthSystem.generarHuellaEquipo();
-
-// ✅ MODIFICADO: Generar código de acceso automático de 6 dígitos
 const formGenerar = document.getElementById('formGenerarCodigo');
 if (formGenerar) {
 formGenerar.addEventListener('submit', async (e) => {
@@ -836,62 +820,44 @@ e.preventDefault();
 const cedula = document.getElementById('cedulaAdmin').value.trim();
 const nombre = document.getElementById('nombreAdmin').value.trim();
 
+// ✅ MODIFICADO: Leer y validar el Código de Acceso (hasta 15 caracteres, cualquier tipo)
+const codigoAccesoInput = document.getElementById('codigoAccesoAdmin');
+const codigoAcceso = codigoAccesoInput ? codigoAccesoInput.value.trim() : '';
+
+if (!codigoAcceso || codigoAcceso.length < 1) {
+alert('❌ El Código de Acceso es obligatorio');
+if (codigoAccesoInput) codigoAccesoInput.focus();
+return;
+}
+
+if (codigoAcceso.length > 15) {
+alert('❌ El Código de Acceso no puede tener más de 15 caracteres');
+if (codigoAccesoInput) codigoAccesoInput.focus();
+return;
+}
+
 if (!nombre) { alert('❌ El nombre es obligatorio'); return; }
 
-// ✅ Validar cédula
-if (!AuthSystem.validarCedula(cedula)) {
-alert('❌ Formato de cédula inválido. Use el formato: 000-0000000-0');
-return;
-}
+const resultado = AuthSystem.generarCodigo(cedula, nombre);
+if (!resultado.exito) { alert('❌ ' + resultado.mensaje); return; }
 
-// ✅ Verificar si ya existe un código activo para esta cédula
-const codigosExistentes = AuthSystem.obtenerCodigos();
-const codigoExistente = codigosExistentes.find(c =>
-c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente')
-);
-if (codigoExistente) {
-alert(`❌ Ya existe un código activo para esta cédula: ${codigoExistente.codigo}`);
-return;
-}
+// ✅ Guardar el código de acceso en el sistema
+await AuthSystem.guardarCodigoAccesoDocente(cedula, resultado.codigo, codigoAcceso, resultado.huellaEquipo, nombre);
 
-// ✅ Generar código de acceso automático de 6 dígitos
-const codigoAcceso = AuthSystem.generarCodigoAccesoAutomatico();
-const huellaEquipo = AuthSystem.generarHuellaEquipo();
-
-// ✅ Guardar el código de acceso en el sistema (local + Firebase)
-const resultado = await AuthSystem.guardarCodigoAccesoDocente(cedula, codigoAcceso, huellaEquipo, nombre);
-
-if (!resultado.exito) {
-alert('❌ ' + resultado.mensaje);
-return;
-}
-
-// ✅ También sincronizar con Firebase si está disponible
-if (window.guardarContrasenaFirebase) {
-try {
-await window.guardarContrasenaFirebase(cedula, {
+if (window.guardarCodigoFirebase) {
+await window.guardarCodigoFirebase(cedula, {
 nombre: nombre,
-codigo: codigoAcceso,
+codigo: resultado.codigo,
 codigoAcceso: codigoAcceso,
-tieneCodigoAcceso: true,
-estado: 'activo',
-huellaEquipo: huellaEquipo,
-fechaCreacion: new Date().toISOString(),
-fechaActualizacion: new Date().toISOString()
+estado: 'activo'
 });
-console.log("✅ Código de acceso guardado en Firebase");
-} catch (error) {
-console.error("❌ Error al guardar en Firebase:", error);
-}
 }
 
-// ✅ Mostrar el código de acceso generado en el resultado
-document.getElementById('codigoGenerado').textContent = codigoAcceso;
+// ✅ Mostrar el Código de Acceso en el resultado
+document.getElementById('codigoGenerado').textContent = resultado.codigo;
 document.getElementById('cedulaResultado').textContent = cedula;
 document.getElementById('nombreResultado').textContent = nombre;
-document.getElementById('huellaResultado').textContent = huellaEquipo;
-
-// ✅ Actualizar el campo del código de acceso en el resultado
+document.getElementById('huellaResultado').textContent = resultado.huellaEquipo;
 const codigoAccesoResultado = document.getElementById('codigoAccesoResultado');
 if (codigoAccesoResultado) codigoAccesoResultado.textContent = codigoAcceso;
 
@@ -902,11 +868,9 @@ actualizarTablaContrasenas();
 cargarListaDocentesAsignacion();
 document.getElementById('cedulaAdmin').value = '';
 document.getElementById('nombreAdmin').value = '';
-
-mostrarNotificacionAdmin(`✅ Código de acceso generado: ${codigoAcceso}`, 'exito');
+if (codigoAccesoInput) codigoAccesoInput.value = '';
 });
 }
-
 const inputCedula = document.getElementById('cedulaAdmin');
 if (inputCedula) {
 inputCedula.addEventListener('input', function(e) {
@@ -919,6 +883,16 @@ e.target.value = formateado;
 });
 }
 
+// ✅ MODIFICADO: Validar que el campo Código de Acceso tenga máximo 15 caracteres (cualquier tipo)
+const inputCodigoAcceso = document.getElementById('codigoAccesoAdmin');
+if (inputCodigoAcceso) {
+inputCodigoAcceso.addEventListener('input', function(e) {
+// ✅ Solo limitar a 15 caracteres, NO filtrar tipo de carácter
+let valor = e.target.value.substring(0, 15);
+e.target.value = valor;
+});
+}
+
 console.log("✅ admin.js inicializado correctamente");
 });
 // ============================================
@@ -926,21 +900,18 @@ console.log("✅ admin.js inicializado correctamente");
 // ============================================
 function copiarCodigo() {
 const codigo = document.getElementById('codigoGenerado').textContent.trim();
+const codigoAccesoEl = document.getElementById('codigoAccesoResultado');
+const codigoAcceso = codigoAccesoEl ? codigoAccesoEl.textContent.trim() : '';
+
 if (!codigo || codigo === '-') {
 alert('⚠️ No hay código para copiar');
 return;
 }
 
-// ✅ NUEVO: También copiar el Código de Acceso si existe
-const codigoAccesoEl = document.getElementById('codigoAccesoResultado');
-const codigoAcceso = codigoAccesoEl ? codigoAccesoEl.textContent.trim() : '';
-
-// ✅ Texto a copiar
-let textoACopiar = `Código de Acceso: ${codigo}`;
-const cedula = document.getElementById('cedulaResultado').textContent.trim();
-const nombre = document.getElementById('nombreResultado').textContent.trim();
-if (cedula && cedula !== '-') textoACopiar += `\nCédula: ${cedula}`;
-if (nombre && nombre !== '-') textoACopiar += `\nDocente: ${nombre}`;
+let textoACopiar = `Código de Registro: ${codigo}`;
+if (codigoAcceso && codigoAcceso !== '-') {
+textoACopiar += `\nCódigo de Acceso: ${codigoAcceso}`;
+}
 
 const ocultarCuadroCodigo = () => {
 const cuadro = document.getElementById('codigoResultado');

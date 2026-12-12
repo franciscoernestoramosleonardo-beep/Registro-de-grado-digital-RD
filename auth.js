@@ -1,10 +1,7 @@
-// ======================================================
-// ✅ SINCRONIZACIÓN CON FIREBASE DESDE auth.js
-// ======================================================
 /* ============================================
 SISTEMA DE AUTENTICACIÓN - MINERD
 Registro de Grado - Nivel Primario
-✅ CÓDIGO DE ACCESO AUTOMÁTICO DE 6 DÍGITOS
+✅ Código de Acceso: hasta 15 caracteres (cualquier tipo)
 ============================================ */
 const AuthSystem = {
 STORAGE_KEY: 'minerd_codigos_docentes',
@@ -13,11 +10,7 @@ CORRELATIVO_KEY: 'minerd_correlativo_actual',
 CONTRASENAS_KEY: 'minerd_contrasenas_docentes',
 HUELLAS_EQUIPO_KEY: 'minerd_huellas_equipo',
 ASIGNACIONES_COMPLETAS_KEY: 'minerd_asignaciones_completas',
-CODIGO_ACCESO_KEY: 'minerd_correlativo_codigo_acceso',
 
-/* ============================================
-HUELLA DEL EQUIPO (FINGERPRINT)
-============================================ */
 generarHuellaEquipo() {
 const userAgent = navigator.userAgent;
 const screenResolution = `${screen.width}x${screen.height}`;
@@ -35,9 +28,6 @@ hash = hash & hash;
 return `EQ-${Math.abs(hash).toString(16).toUpperCase().padStart(8, '0')}`;
 },
 
-/* ============================================
-GESTIÓN DE MÚLTIPLES HUELLAS POR USUARIO
-============================================ */
 obtenerHuellas() {
 try {
 const datos = localStorage.getItem(this.HUELLAS_EQUIPO_KEY);
@@ -76,32 +66,23 @@ const huellas = this.obtenerHuellasUsuario(cedula);
 return huellas.includes(huella);
 },
 
-/* ============================================
-VALIDACIÓN DE FORMATOS
-============================================ */
 validarCedula(cedula) {
 const regex = /^\d{3}-\d{7}-\d{1}$/;
 return regex.test(cedula);
 },
-validarCodigoAcceso(codigo) {
-const regex = /^\d{6}$/;
+validarCodigo(codigo) {
+const regex = /^RD\d{4}\d{6}CD$/;
 return regex.test(codigo);
 },
 
-/* ============================================
-✅ NUEVO: GENERAR CÓDIGO DE ACCESO DE 6 DÍGITOS AUTOMÁTICO
-============================================ */
-generarCodigoAccesoAutomatico() {
-let correlativo = parseInt(localStorage.getItem(this.CODIGO_ACCESO_KEY) || '0');
-correlativo++;
-if (correlativo > 999999) correlativo = 1;
-localStorage.setItem(this.CODIGO_ACCESO_KEY, correlativo.toString());
-return correlativo.toString().padStart(6, '0');
+// ✅ MODIFICADO: Validar Código de Acceso (hasta 15 caracteres, cualquier tipo)
+validarCodigoAcceso(codigoAcceso) {
+if (!codigoAcceso || typeof codigoAcceso !== 'string') return false;
+if (codigoAcceso.length < 1) return false;
+if (codigoAcceso.length > 15) return false;
+return true;
 },
 
-/* ============================================
-HASH SIMPLE DE CONTRASEÑA (SOLO PARA ADMIN)
-============================================ */
 hashPassword(password) {
 let hash = 0;
 for (let i = 0; i < password.length; i++) {
@@ -112,9 +93,6 @@ hash = hash & hash;
 return 'hash_' + Math.abs(hash).toString(36);
 },
 
-/* ============================================
-GESTIÓN DE CÓDIGOS EN LOCALSTORAGE
-============================================ */
 obtenerCodigos() {
 const datos = localStorage.getItem(this.STORAGE_KEY);
 return datos ? JSON.parse(datos) : [];
@@ -128,7 +106,7 @@ window.guardarCodigoFirebase(cedula, {
 nombre: cod.nombre,
 codigo: cod.codigo,
 estado: cod.estado
-}).catch(err => console.error('❌ Error sync Firebase:', err));
+});
 }
 }
 },
@@ -142,9 +120,6 @@ localStorage.setItem(this.CORRELATIVO_KEY, correlativo.toString());
 return correlativo;
 },
 
-/* ============================================
-✅ GESTIÓN DE CÓDIGOS DE ACCESO DE DOCENTES
-============================================ */
 obtenerContrasenas() {
 const datos = localStorage.getItem(this.CONTRASENAS_KEY);
 return datos ? JSON.parse(datos) : [];
@@ -169,16 +144,16 @@ fechaActualizacion: con.fechaActualizacion
 window.dispatchEvent(new Event('passwordChanged'));
 },
 
-// ✅ Guardar Código de Acceso del docente (6 dígitos)
-async guardarCodigoAccesoDocente(cedula, codigoAcceso, huellaEquipo, nombre) {
+// ✅ Guardar Código de Acceso (hasta 15 caracteres, cualquier tipo)
+async guardarCodigoAccesoDocente(cedula, codigoRegistro, codigoAcceso, huellaEquipo, nombre) {
 if (!this.validarCodigoAcceso(codigoAcceso)) {
-return { exito: false, mensaje: 'El código de acceso debe tener exactamente 6 dígitos' };
+return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
 }
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
 if (existente) {
 existente.codigoAcceso = codigoAcceso;
-existente.codigo = codigoAcceso;
+existente.codigo = codigoRegistro;
 existente.huellaEquipo = huellaEquipo;
 existente.fechaActualizacion = new Date().toISOString();
 existente.estado = 'activo';
@@ -186,7 +161,7 @@ if (nombre) existente.nombre = nombre;
 } else {
 contrasenas.push({
 cedula: cedula,
-codigo: codigoAcceso,
+codigo: codigoRegistro,
 codigoAcceso: codigoAcceso,
 huellaEquipo: huellaEquipo,
 nombre: nombre || '',
@@ -205,21 +180,16 @@ this.agregarHuellaUsuario(cedula, huellaEquipo);
 return { exito: true, mensaje: 'Código de acceso guardado exitosamente' };
 },
 
-// ✅ CAMBIAR CÓDIGO DE ACCESO DESDE EL ADMIN (sin Firebase obligatorio)
-cambiarCodigoAccesoAdmin(cedula, nuevoCodigoAcceso) {
-if (!this.validarCodigoAcceso(nuevoCodigoAcceso)) {
-return { exito: false, mensaje: 'El código de acceso debe tener exactamente 6 dígitos' };
-}
+cambiarPasswordAdmin(cedula, nuevaPassword) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
 if (!existente) {
 return { exito: false, mensaje: 'No se encontró registro para esta cédula' };
 }
-existente.codigoAcceso = nuevoCodigoAcceso;
-existente.codigo = nuevoCodigoAcceso;
+existente.password = this.hashPassword(nuevaPassword);
 existente.fechaActualizacion = new Date().toISOString();
 this.guardarContrasenas(contrasenas, cedula);
-return { exito: true, mensaje: 'Código de acceso actualizado por el administrador' };
+return { exito: true, mensaje: 'Contraseña actualizada por el administrador' };
 },
 
 pausarAccesoDocente(cedula) {
@@ -254,9 +224,6 @@ window.eliminarContrasenaFirebase(cedula).catch(err => console.error('❌ Error 
 return { exito: true, mensaje: 'Código de acceso eliminado. El administrador debe asignar uno nuevo.' };
 },
 
-/* ============================================
-BLOQUEO DE USUARIO
-============================================ */
 bloquearDocente(cedula, motivo) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
@@ -311,9 +278,6 @@ nombre: existente.nombre || null
 };
 },
 
-/* ============================================
-OBTENER NOMBRE DEL DOCENTE POR CÉDULA
-============================================ */
 obtenerNombreDocente(cedula) {
 const contrasenas = this.obtenerContrasenas();
 const enContrasenas = contrasenas.find(c => c.cedula === cedula);
@@ -328,9 +292,6 @@ return enCodigos.nombre;
 return null;
 },
 
-/* ============================================
-ACTUALIZAR NOMBRE DEL DOCENTE
-============================================ */
 actualizarNombreDocente(cedula, nombre) {
 if (!cedula) {
 return { exito: false, mensaje: 'Cédula requerida' };
@@ -393,9 +354,6 @@ nombre: nombreLimpio
 };
 },
 
-/* ============================================
-ACTUALIZAR CÉDULA DEL DOCENTE
-============================================ */
 actualizarCedulaDocente(cedulaVieja, cedulaNueva) {
 if (!cedulaVieja || !cedulaNueva) {
 return { exito: false, mensaje: 'Cédula actual y nueva son requeridas' };
@@ -528,9 +486,6 @@ cambios: cambios
 };
 },
 
-/* ============================================
-ELIMINAR DOCENTE COMPLETO
-============================================ */
 async eliminarDocenteCompleto(cedula) {
 if (!cedula) {
 return { exito: false, mensaje: 'Cédula requerida' };
@@ -651,9 +606,7 @@ cambios: cambios
 };
 },
 
-/* ============================================
-✅ VALIDAR ACCESO DEL DOCENTE (CON CÓDIGO DE ACCESO 6 DÍGITOS)
-============================================ */
+// ✅ MODIFICADO: Validar acceso con código de acceso (hasta 15 caracteres, cualquier tipo)
 validarAccesoDocente(cedula, codigoIngresado) {
 const estadoDocente = this.obtenerEstadoDocente(cedula);
 if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
@@ -665,8 +618,9 @@ mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${esta
 if (!this.validarCedula(cedula)) {
 return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
 }
+// ✅ Validar formato del código de acceso (hasta 15 caracteres, cualquier tipo)
 if (!this.validarCodigoAcceso(codigoIngresado)) {
-return { exito: false, mensaje: 'El código de acceso debe tener exactamente 6 dígitos numéricos' };
+return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
 }
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
@@ -682,6 +636,7 @@ exito: false,
 mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${existente.motivoBloqueo || 'Sin motivo'}\nContacte al administrador.`
 };
 }
+// ✅ COMPARAR DIRECTAMENTE el código de acceso (SIN HASH, cualquier carácter)
 if (existente.codigoAcceso !== codigoIngresado) {
 return { exito: false, mensaje: 'Código de acceso incorrecto' };
 }
@@ -724,9 +679,6 @@ session: session
 };
 },
 
-/* ============================================
-✅ GENERAR CÓDIGO (ADMINISTRADOR) - AHORA GENERA 6 DÍGITOS AUTOMÁTICOS
-============================================ */
 generarCodigo(cedula, nombre) {
 if (!this.validarCedula(cedula)) {
 return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
@@ -741,33 +693,32 @@ c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente')
 if (codigoExistente) {
 return { exito: false, mensaje: `Ya existe un código activo para esta cédula: ${codigoExistente.codigo}` };
 }
-// ✅ NUEVO: Generar código de acceso de 6 dígitos automático
-const codigoAcceso = this.generarCodigoAccesoAutomatico();
+const correlativo = this.incrementarCorrelativo();
+const correlativoStr = correlativo.toString().padStart(6, '0');
+const anio = new Date().getFullYear();
+const codigo = `RD${anio}${correlativoStr}CD`;
 const huellaEquipo = this.generarHuellaEquipo();
 const nuevoCodigo = {
-codigo: codigoAcceso,
+codigo: codigo,
 cedula: cedula,
 nombre: nombre.trim(),
 fechaGeneracion: new Date().toISOString(),
 fechaUso: null,
 estado: 'activo',
-huellaEquipo: huellaEquipo
+huellaEquipo: huellaEquipo,
+correlativo: correlativo
 };
 codigos.push(nuevoCodigo);
 this.guardarCodigos(codigos, cedula);
 return {
 exito: true,
-mensaje: 'Código de acceso generado exitosamente',
-codigo: codigoAcceso,
-codigoAcceso: codigoAcceso,
+mensaje: 'Código generado exitosamente',
+codigo: codigo,
 huellaEquipo: huellaEquipo,
 nombre: nombre.trim()
 };
 },
 
-/* ============================================
-GESTIÓN DE SESIÓN
-============================================ */
 obtenerSesion() {
 const session = localStorage.getItem(this.SESSION_KEY);
 return session ? JSON.parse(session) : null;
@@ -807,9 +758,6 @@ return { valido: false, motivo: `Su acceso ha sido bloqueado por el administrado
 return { valido: true, session: session };
 },
 
-/* ============================================
-FUNCIONES DE ADMINISTRADOR
-============================================ */
 obtenerHistorial() {
 return this.obtenerCodigos();
 },
@@ -865,9 +813,6 @@ minute: '2-digit'
 });
 },
 
-/* ============================================
-ASIGNACIÓN DE GRADOS POR DOCENTE (VERSIÓN LEGACY)
-============================================ */
 GRADOS_DISPONIBLES: ['Primer Grado', 'Segundo Grado', 'Tercer Grado', 'Cuarto Grado', 'Quinto Grado', 'Sexto Grado'],
 ASIGNACION_KEY: 'minerd_asignacion_grados',
 asignarGradosDocente(cedula, listaGrados) {
@@ -1021,9 +966,6 @@ console.error('Error eliminando grado seleccionado:', e);
 }
 },
 
-/* ============================================
-ASIGNACIONES COMPLETAS (GRADO + SECCIÓN + TANDA)
-============================================ */
 obtenerAsignacionesCompletas() {
 try {
 const datos = localStorage.getItem(this.ASIGNACIONES_COMPLETAS_KEY);
