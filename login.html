@@ -517,19 +517,85 @@ console.log('✅ Funciones de Firebase cargadas en window');
 const ADMIN_SPECIAL_CEDULA = '02301166944';
 const ADMIN_SPECIAL_PASSWORD_DEFAULT = '/*/*0207/*/*';
 const ADMIN_PASSWORD_KEY = 'minerd_admin_password_hash';
+
 function obtenerPasswordAdminHash() {
 const guardado = localStorage.getItem(ADMIN_PASSWORD_KEY);
 if (guardado) return guardado;
 return AuthSystem.hashPassword(ADMIN_SPECIAL_PASSWORD_DEFAULT);
 }
+
 function esCodigoAdmin(codigoIngresado) {
 const passwordHasheada = AuthSystem.hashPassword(codigoIngresado);
 return passwordHasheada === obtenerPasswordAdminHash();
 }
+
 let cedulaActual = '';
 let codigoActual = '';
 let nombreActual = '';
 let adminBloqueoActivo = false;
+
+// ======================================================
+// ✅ FUNCIÓN AUXILIAR: Verificar si la portada está llena
+// ROBUSTA: funciona aunque AuthSystem.verificarPortadaLlena no exista
+// ======================================================
+function verificarPortadaLlenaSeguro(grado, seccion, tanda) {
+    try {
+        // ✅ PRIORIDAD 1: Usar AuthSystem si existe la función
+        if (typeof AuthSystem !== 'undefined' && 
+            typeof AuthSystem.verificarPortadaLlena === 'function') {
+            const resultado = AuthSystem.verificarPortadaLlena(grado, seccion, tanda);
+            console.log('🔍 AuthSystem.verificarPortadaLlena:', resultado);
+            return resultado === true;
+        }
+        
+        // ✅ PRIORIDAD 2: Buscar directamente en localStorage
+        const portadasData = localStorage.getItem('minerd_portadas_completas');
+        if (portadasData) {
+            const portadas = JSON.parse(portadasData);
+            const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
+            const existe = portadas[clave] && portadas[clave].completa === true;
+            console.log('🔍 Búsqueda directa localStorage:', existe, 'clave:', clave);
+            return existe;
+        }
+        
+        // ✅ PRIORIDAD 3: Buscar en datos de portada guardados
+        const clavePortada = `minerd_portada_datos_${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
+        const datosPortada = localStorage.getItem(clavePortada);
+        if (datosPortada) {
+            const datos = JSON.parse(datosPortada);
+            if (datos && datos.completa === true) {
+                console.log('🔍 Portada marcada en datos guardados');
+                return true;
+            }
+        }
+        
+        return false;
+    } catch (e) {
+        console.warn('⚠️ Error verificando portada:', e);
+        return false;
+    }
+}
+
+// ======================================================
+// ✅ FUNCIÓN AUXILIAR: Construir URL de destino
+// ======================================================
+function construirUrlDestino(grado, seccion, tanda) {
+    const portadaLlena = verificarPortadaLlenaSeguro(grado, seccion, tanda);
+    let url;
+    if (portadaLlena) {
+        url = 'registro-de-grado.html?grado=' + encodeURIComponent(grado);
+        if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
+        if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
+        console.log('✅ Portada LLENA → directo a registro-de-grado.html');
+    } else {
+        url = 'portada.html?grado=' + encodeURIComponent(grado);
+        if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
+        if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
+        console.log('📝 Portada VACÍA → pasar por PORTADA.html');
+    }
+    return url;
+}
+
 function actualizarNombreEnFooter(cedula) {
 const footerInfo = document.getElementById('usuarioInfo');
 if (!footerInfo) return;
@@ -553,6 +619,7 @@ footerInfo.textContent = cedula + ' (no registrado)';
 footerInfo.classList.add('nombre-no-encontrado');
 }
 }
+
 function actualizarHintCodigoAcceso(esAdmin) {
 const inputCodigo = document.getElementById('codigoAccesoLogin');
 const hint = document.getElementById('hintCodigoAcceso');
@@ -560,6 +627,7 @@ if (!inputCodigo || !hint) return;
 inputCodigo.placeholder = 'Ingrese su código';
 hint.textContent = 'Código de hasta 15 caracteres proporcionado por el administrador';
 }
+
 function detectarUltimaCedula() {
 try {
 const contrasenasData = localStorage.getItem('minerd_contrasenas_docentes');
@@ -606,6 +674,7 @@ console.error('Error detectando última cédula:', e);
 return null;
 }
 }
+
 function mostrarAlertaUsuarioDetectado(cedula, nombre, tieneCodigoAcceso) {
 const alerta = document.getElementById('alertaUsuarioDetectado');
 const textoUsuario = document.getElementById('textoUsuarioDetectado');
@@ -619,6 +688,7 @@ textoUsuario.textContent = '🆕 Nuevo usuario detectado';
 nombreUsuario.textContent = (nombre || cedula) + ' (' + cedula + ')';
 alerta.style.display = 'flex';
 }
+
 function cambiarDeUsuario() {
 const alerta = document.getElementById('alertaUsuarioDetectado');
 if (alerta) alerta.style.display = 'none';
@@ -636,6 +706,7 @@ nombreActual = '';
 actualizarHintCodigoAcceso(false);
 document.getElementById('cedula').focus();
 }
+
 function precargarUltimoUsuario() {
 const ultimo = detectarUltimaCedula();
 if (!ultimo) {
@@ -649,6 +720,7 @@ setTimeout(() => {
 document.getElementById('codigoAccesoLogin').focus();
 }, 300);
 }
+
 function cargarEstadoBloqueo() {
 try {
 const datos = localStorage.getItem('minerd_bloqueo_campos');
@@ -661,6 +733,7 @@ console.error('Error cargando bloqueo:', e);
 }
 return false;
 }
+
 function verificarBloqueoYActualizar() {
 const bloqueado = cargarEstadoBloqueo();
 adminBloqueoActivo = bloqueado;
@@ -674,6 +747,7 @@ if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible');
 botonesGrado.forEach(btn => btn.classList.remove('bloqueado'));
 }
 }
+
 const inputCedula = document.getElementById('cedula');
 inputCedula.addEventListener('input', function(e) {
 let valor = e.target.value.replace(/\D/g, '');
@@ -693,6 +767,7 @@ if (e.key === 'Enter' || e.key === 'Tab') {
 actualizarNombreEnFooter(e.target.value);
 }
 });
+
 const inputCodigoAcceso = document.getElementById('codigoAccesoLogin');
 if (inputCodigoAcceso) {
 inputCodigoAcceso.addEventListener('input', function(e) {
@@ -700,12 +775,14 @@ let valor = e.target.value.substring(0, 15);
 e.target.value = valor;
 });
 }
+
 function mostrarError(elementoId, mensaje) {
 const elemento = document.getElementById(elementoId);
 elemento.textContent = mensaje;
 elemento.classList.add('visible');
 setTimeout(() => elemento.classList.remove('visible'), 5000);
 }
+
 function generarConfeti(containerId) {
 const container = document.getElementById(containerId);
 if (!container) return;
@@ -729,6 +806,7 @@ confeti.style.animationDelay = delay + 's';
 container.appendChild(confeti);
 }
 }
+
 function generarSegundaOleada(containerId) {
 setTimeout(() => {
 const container = document.getElementById(containerId);
@@ -755,192 +833,241 @@ container.appendChild(confeti);
 }
 
 // ======================================================
-// ✅ NUEVA FUNCIÓN: Construir URL de destino según estado de portada
+// ✅ FUNCIÓN PRINCIPAL CORREGIDA: Mostrar selector de grados
+// CON DEPURACIÓN COMPLETA Y MANEJO ROBUSTO
 // ======================================================
-function construirUrlDestino(grado, seccion, tanda) {
-const portadaLlena = AuthSystem.verificarPortadaLlena(grado, seccion, tanda);
-let url;
-if (portadaLlena) {
-// ✅ Portada LLENA → directo al registro de grado
-url = 'registro-de-grado.html?grado=' + encodeURIComponent(grado);
-if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
-if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
-console.log('✅ Portada LLENA → directo a registro-de-grado.html');
-} else {
-// 📝 Portada VACÍA → pasar por portada para completar
-url = 'PORTADA.html?grado=' + encodeURIComponent(grado);
-if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
-if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
-console.log('📝 Portada VACÍA → pasar por PORTADA.html');
-}
-return url;
-}
-
 function mostrarSelectorGrados(cedula, nombre) {
-let asignaciones = [];
-try {
-const key = 'minerd_asignaciones_completas';
-const todas = JSON.parse(localStorage.getItem(key) || '[]');
-const encontrado = todas.find(a => a.cedula === cedula);
-if (encontrado && encontrado.asignaciones) {
-asignaciones = encontrado.asignaciones;
+    console.log('🔍 === INICIO mostrarSelectorGrados ===');
+    console.log('📌 Cédula:', cedula);
+    console.log('📌 Nombre:', nombre);
+    
+    let asignaciones = [];
+    
+    // ✅ FUENTE 1: minerd_asignaciones_completas
+    try {
+        const key = 'minerd_asignaciones_completas';
+        const todas = JSON.parse(localStorage.getItem(key) || '[]');
+        console.log('📊 Total de docentes en asignaciones_completas:', todas.length);
+        
+        const cedulaLimpia = (cedula || '').trim();
+        let encontrado = todas.find(a => a.cedula === cedulaLimpia);
+        
+        // Fallback: buscar sin espacios
+        if (!encontrado) {
+            encontrado = todas.find(a => {
+                const c1 = (a.cedula || '').replace(/\s/g, '');
+                const c2 = cedulaLimpia.replace(/\s/g, '');
+                return c1 === c2;
+            });
+        }
+        
+        if (encontrado) {
+            console.log('✅ Docente encontrado:', encontrado);
+            if (encontrado.asignaciones && Array.isArray(encontrado.asignaciones)) {
+                asignaciones = encontrado.asignaciones;
+                console.log('📋 Asignaciones encontradas:', asignaciones.length);
+            } else if (encontrado.grados && Array.isArray(encontrado.grados)) {
+                console.log('⚠️ Usando estructura legacy (grados)');
+                asignaciones = encontrado.grados.map(g => ({ grado: g, seccion: '', tanda: '' }));
+            }
+        } else {
+            console.warn('⚠️ Docente NO encontrado en asignaciones_completas');
+        }
+    } catch (e) {
+        console.error('❌ Error obteniendo asignaciones completas:', e);
+    }
+    
+    // ✅ FUENTE 2: Fallback legacy
+    if (asignaciones.length === 0) {
+        console.log('🔄 Buscando en asignaciones legacy...');
+        try {
+            const gradosLegacy = AuthSystem.obtenerGradosAsignados(cedula);
+            console.log('📋 Grados legacy:', gradosLegacy);
+            if (gradosLegacy && gradosLegacy.length > 0) {
+                asignaciones = gradosLegacy.map(g => ({ grado: g, seccion: '', tanda: '' }));
+            }
+        } catch (e) {
+            console.error('❌ Error obteniendo grados legacy:', e);
+        }
+    }
+    
+    console.log('📊 TOTAL FINAL de asignaciones:', asignaciones.length);
+    console.log('📋 Contenido:', asignaciones);
+    
+    // ✅ CASO 1: NO tiene asignaciones
+    if (!asignaciones || asignaciones.length === 0) {
+        console.warn('⚠️ No hay asignaciones para mostrar');
+        document.getElementById('bienvenidaGrande').style.display = 'none';
+        document.getElementById('selectorNombre').textContent = nombre || cedula;
+        document.getElementById('selectorGrados').style.display = 'flex';
+        document.getElementById('totalAsignaciones').textContent = '0';
+        generarConfeti('confetiContainerSelector');
+        generarSegundaOleada('confetiContainerSelector');
+        
+        const lista = document.getElementById('listaGrados');
+        lista.innerHTML = `
+            <div class="sin-asignaciones-container">
+                <span class="icono-grande">📭</span>
+                <h3>No tiene asignaciones de grado</h3>
+                <p>El administrador aún no le ha asignado ningún grado, sección o tanda.</p>
+                <p class="sub-texto">
+                    Contacte al administrador del sistema para que le asigne al menos un grado.<br>
+                    Una vez asignado, podrá ingresar al sistema de registro.
+                </p>
+                <button class="btn-volver-login" onclick="volverAlLoginDesdeSinAsignaciones()">
+                    🔙 Volver al Inicio de Sesión
+                </button>
+            </div>
+        `;
+        verificarBloqueoYActualizar();
+        console.log('🔍 === FIN mostrarSelectorGrados (sin asignaciones) ===');
+        return;
+    }
+    
+    // ✅ Preparar UI
+    document.getElementById('bienvenidaGrande').style.display = 'none';
+    document.getElementById('selectorNombre').textContent = nombre || cedula;
+    document.getElementById('selectorGrados').style.display = 'flex';
+    document.getElementById('totalAsignaciones').textContent = asignaciones.length;
+    generarConfeti('confetiContainerSelector');
+    generarSegundaOleada('confetiContainerSelector');
+    
+    const lista = document.getElementById('listaGrados');
+    lista.innerHTML = '';
+    
+    const bloqueado = cargarEstadoBloqueo();
+    adminBloqueoActivo = bloqueado;
+    
+    const mensajeMantenimiento = document.getElementById('mensajeMantenimientoGrado');
+    if (bloqueado) {
+        if (mensajeMantenimiento) mensajeMantenimiento.classList.add('visible');
+    } else {
+        if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible');
+    }
+    
+    const coloresGrados = {
+        'Primer Grado': { color: '#E7733E', icono: '📘', clase: 'primero' },
+        'Segundo Grado': { color: '#001FA1', icono: '📗', clase: 'segundo' },
+        'Tercer Grado': { color: '#115E3D', icono: '📙', clase: 'tercero' },
+        'Cuarto Grado': { color: '#F113FF', icono: '📕', clase: 'cuarto' },
+        'Quinto Grado': { color: '#555900', icono: '📒', clase: 'quinto' },
+        'Sexto Grado': { color: '#451703', icono: '📓', clase: 'sexto' }
+    };
+    
+    // ✅ CASO 2: EXACTAMENTE 1 asignación (y no está bloqueado) → redirige directo
+    if (asignaciones.length === 1 && !bloqueado) {
+        console.log('✅ Solo 1 asignación → redirección directa');
+        const unica = asignaciones[0];
+        const grado = unica.grado;
+        const seccion = unica.seccion || '';
+        const tanda = unica.tanda || '';
+        
+        const datosSincronizacion = { grado, seccion, tanda, timestamp: new Date().toISOString() };
+        localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
+        localStorage.setItem('minerd_seccion_actual', seccion);
+        localStorage.setItem('minerd_tanda_actual', tanda);
+        localStorage.setItem('minerd_grado_completo', JSON.stringify({ grado, seccion, tanda }));
+        AuthSystem.guardarGradoSeleccionado(cedula, grado);
+        
+        const url = construirUrlDestino(grado, seccion, tanda);
+        console.log('🚀 Redirigiendo a:', url);
+        setTimeout(() => { window.location.href = url; }, 500);
+        console.log('🔍 === FIN mostrarSelectorGrados (1 asignación) ===');
+        return;
+    }
+    
+    // ✅ CASO 3: 2 O MÁS asignaciones (o 1 bloqueado) → MOSTRAR LISTA
+    console.log('📋 Mostrando lista de', asignaciones.length, 'asignaciones');
+    
+    asignaciones.forEach((item, index) => {
+        console.log(`📌 Procesando asignación ${index + 1}:`, item);
+        
+        const grado = item.grado || '';
+        const seccion = item.seccion || '';
+        const tanda = item.tanda || '';
+        
+        if (!grado) {
+            console.warn('⚠️ Asignación sin grado, saltando:', item);
+            return;
+        }
+        
+        const info = coloresGrados[grado] || { color: '#002D62', icono: '📚', clase: '' };
+        const btn = document.createElement('button');
+        btn.className = `btn-asignacion-completa ${info.clase}`;
+        btn.style.borderColor = info.color;
+        btn.style.color = info.color;
+        
+        let detallesHTML = '';
+        if (seccion) detallesHTML += `<span class="seccion-badge">📋 Sección ${seccion}</span>`;
+        if (tanda) detallesHTML += `<span class="tanda-badge">🕐 ${tanda}</span>`;
+        if (!seccion && !tanda) detallesHTML = `<span class="seccion-badge" style="background: #e8eef4; color: #666;">Sin sección/tanda</span>`;
+        
+        // ✅ Badge de estado de portada
+        let estadoPortadaHTML = '';
+        if (!bloqueado) {
+            const portadaLlena = verificarPortadaLlenaSeguro(grado, seccion, tanda);
+            if (portadaLlena) {
+                estadoPortadaHTML = `<span class="estado-portada portada-llena">✅ Lista</span>`;
+            } else {
+                estadoPortadaHTML = `<span class="estado-portada portada-vacia">📝 Pendiente</span>`;
+            }
+        }
+        
+        if (bloqueado) {
+            btn.classList.add('bloqueado');
+            btn.innerHTML = `
+                <span class="icono-grado">${info.icono}</span>
+                <div class="info-grado">
+                    <span class="grado-nombre">${grado}</span>
+                    <div class="grado-detalles">${detallesHTML}</div>
+                </div>
+                <span class="bloqueado-badge">🔒 BLOQUEADO</span>
+            `;
+            btn.title = 'Página en mantenimiento - No disponible';
+        } else {
+            btn.innerHTML = `
+                <span class="icono-grado">${info.icono}</span>
+                <div class="info-grado">
+                    <span class="grado-nombre">${grado}</span>
+                    <div class="grado-detalles">${detallesHTML}</div>
+                </div>
+                ${estadoPortadaHTML}
+                <span class="flecha">→</span>
+            `;
+            btn.onclick = function() {
+                console.log('🎯 Click en asignación:', grado, seccion, tanda);
+                const datosSincronizacion = { grado, seccion, tanda, timestamp: new Date().toISOString() };
+                localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
+                localStorage.setItem('minerd_seccion_actual', seccion);
+                localStorage.setItem('minerd_tanda_actual', tanda);
+                localStorage.setItem('minerd_grado_completo', JSON.stringify({ grado, seccion, tanda }));
+                AuthSystem.guardarGradoSeleccionado(cedula, grado);
+                
+                const url = construirUrlDestino(grado, seccion, tanda);
+                console.log('🚀 Redirigiendo a:', url);
+                window.location.href = url;
+            };
+        }
+        lista.appendChild(btn);
+    });
+    
+    console.log('✅ Lista renderizada con', lista.children.length, 'botones');
+    verificarBloqueoYActualizar();
+    console.log('🔍 === FIN mostrarSelectorGrados ===');
 }
-} catch (e) {
-console.warn('Error obteniendo asignaciones completas:', e);
-}
-if (asignaciones.length === 0) {
-const gradosLegacy = AuthSystem.obtenerGradosAsignados(cedula);
-if (gradosLegacy && gradosLegacy.length > 0) {
-asignaciones = gradosLegacy.map(g => ({ grado: g, seccion: '', tanda: '' }));
-}
-}
-if (!asignaciones || asignaciones.length === 0) {
-document.getElementById('bienvenidaGrande').style.display = 'none';
-document.getElementById('selectorNombre').textContent = nombre || cedula;
-document.getElementById('selectorGrados').style.display = 'flex';
-document.getElementById('totalAsignaciones').textContent = '0';
-generarConfeti('confetiContainerSelector');
-generarSegundaOleada('confetiContainerSelector');
-const lista = document.getElementById('listaGrados');
-// ✅ MENSAJE CLARO CUANDO NO HAY ASIGNACIONES
-lista.innerHTML = `
-<div class="sin-asignaciones-container">
-<span class="icono-grande">📭</span>
-<h3>No tiene asignaciones de grado</h3>
-<p>El administrador aún no le ha asignado ningún grado, sección o tanda.</p>
-<p class="sub-texto">
-Contacte al administrador del sistema para que le asigne al menos un grado.<br>
-Una vez asignado, podrá ingresar al sistema de registro.
-</p>
-<button class="btn-volver-login" onclick="volverAlLoginDesdeSinAsignaciones()">
-🔙 Volver al Inicio de Sesión
-</button>
-</div>
-`;
-verificarBloqueoYActualizar();
-return;
-}
-document.getElementById('bienvenidaGrande').style.display = 'none';
-document.getElementById('selectorNombre').textContent = nombre || cedula;
-document.getElementById('selectorGrados').style.display = 'flex';
-document.getElementById('totalAsignaciones').textContent = asignaciones.length;
-generarConfeti('confetiContainerSelector');
-generarSegundaOleada('confetiContainerSelector');
-const lista = document.getElementById('listaGrados');
-lista.innerHTML = '';
-const bloqueado = cargarEstadoBloqueo();
-adminBloqueoActivo = bloqueado;
-const mensajeMantenimiento = document.getElementById('mensajeMantenimientoGrado');
-if (bloqueado) {
-if (mensajeMantenimiento) mensajeMantenimiento.classList.add('visible');
-} else {
-if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible');
-}
-const coloresGrados = {
-'Primer Grado': { color: '#E7733E', icono: '📘', clase: 'primero' },
-'Segundo Grado': { color: '#001FA1', icono: '📗', clase: 'segundo' },
-'Tercer Grado': { color: '#115E3D', icono: '📙', clase: 'tercero' },
-'Cuarto Grado': { color: '#F113FF', icono: '📕', clase: 'cuarto' },
-'Quinto Grado': { color: '#555900', icono: '📒', clase: 'quinto' },
-'Sexto Grado': { color: '#451703', icono: '📓', clase: 'sexto' }
-};
 
-// ✅ NUEVA LÓGICA: Si hay EXACTAMENTE 1 grado y no está bloqueado
-if (asignaciones.length === 1 && !bloqueado) {
-const unica = asignaciones[0];
-const grado = unica.grado;
-const seccion = unica.seccion || '';
-const tanda = unica.tanda || '';
-const datosSincronizacion = { grado, seccion, tanda, timestamp: new Date().toISOString() };
-localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
-localStorage.setItem('minerd_seccion_actual', seccion);
-localStorage.setItem('minerd_tanda_actual', tanda);
-localStorage.setItem('minerd_grado_completo', JSON.stringify({ grado, seccion, tanda }));
-AuthSystem.guardarGradoSeleccionado(cedula, grado);
-
-// ✅ Verificar si la portada está llena para decidir el destino
-const url = construirUrlDestino(grado, seccion, tanda);
-setTimeout(() => { window.location.href = url; }, 500);
-return;
-}
-
-// ✅ Si hay 2 o más grados (o 1 bloqueado), mostrar lista para elegir
-asignaciones.forEach((item) => {
-const grado = item.grado;
-const seccion = item.seccion || '';
-const tanda = item.tanda || '';
-const info = coloresGrados[grado] || { color: '#002D62', icono: '📚', clase: '' };
-const btn = document.createElement('button');
-btn.className = `btn-asignacion-completa ${info.clase}`;
-btn.style.borderColor = info.color;
-btn.style.color = info.color;
-let detallesHTML = '';
-if (seccion) detallesHTML += `<span class="seccion-badge">📋 Sección ${seccion}</span>`;
-if (tanda) detallesHTML += `<span class="tanda-badge">🕐 ${tanda}</span>`;
-if (!seccion && !tanda) detallesHTML = `<span class="seccion-badge" style="background: #e8eef4; color: #666;">Sin sección/tanda</span>`;
-
-// ✅ Badge de estado de portada (solo si no está bloqueado)
-let estadoPortadaHTML = '';
-if (!bloqueado) {
-const portadaLlena = AuthSystem.verificarPortadaLlena(grado, seccion, tanda);
-if (portadaLlena) {
-estadoPortadaHTML = `<span class="estado-portada portada-llena">✅ Lista</span>`;
-} else {
-estadoPortadaHTML = `<span class="estado-portada portada-vacia">📝 Pendiente</span>`;
-}
-}
-
-if (bloqueado) {
-btn.classList.add('bloqueado');
-btn.innerHTML = `
-<span class="icono-grado">${info.icono}</span>
-<div class="info-grado">
-<span class="grado-nombre">${grado}</span>
-<div class="grado-detalles">${detallesHTML}</div>
-</div>
-<span class="bloqueado-badge">🔒 BLOQUEADO</span>
-`;
-btn.title = 'Página en mantenimiento - No disponible';
-} else {
-btn.innerHTML = `
-<span class="icono-grado">${info.icono}</span>
-<div class="info-grado">
-<span class="grado-nombre">${grado}</span>
-<div class="grado-detalles">${detallesHTML}</div>
-</div>
-${estadoPortadaHTML}
-<span class="flecha">→</span>
-`;
-btn.onclick = function() {
-const datosSincronizacion = { grado, seccion, tanda, timestamp: new Date().toISOString() };
-localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
-localStorage.setItem('minerd_seccion_actual', seccion);
-localStorage.setItem('minerd_tanda_actual', tanda);
-localStorage.setItem('minerd_grado_completo', JSON.stringify({ grado, seccion, tanda }));
-AuthSystem.guardarGradoSeleccionado(cedula, grado);
-
-// ✅ Verificar si la portada está llena para decidir el destino
-const url = construirUrlDestino(grado, seccion, tanda);
-window.location.href = url;
-};
-}
-lista.appendChild(btn);
-});
-verificarBloqueoYActualizar();
-}
-
-// ✅ NUEVA FUNCIÓN: Volver al login desde "sin asignaciones"
+// ✅ Función para volver al login desde "sin asignaciones"
 function volverAlLoginDesdeSinAsignaciones() {
-document.getElementById('selectorGrados').style.display = 'none';
-document.getElementById('bienvenidaGrande').style.display = 'none';
-const authCard = document.querySelector('.auth-card');
-if (authCard) authCard.style.display = 'block';
-cedulaActual = '';
-codigoActual = '';
-nombreActual = '';
-document.getElementById('cedula').value = '';
-document.getElementById('codigoAccesoLogin').value = '';
-document.getElementById('cedula').focus();
+    document.getElementById('selectorGrados').style.display = 'none';
+    document.getElementById('bienvenidaGrande').style.display = 'none';
+    const authCard = document.querySelector('.auth-card');
+    if (authCard) authCard.style.display = 'block';
+    cedulaActual = '';
+    codigoActual = '';
+    nombreActual = '';
+    document.getElementById('cedula').value = '';
+    document.getElementById('codigoAccesoLogin').value = '';
+    document.getElementById('cedula').focus();
 }
 
 function mostrarBienvenidaGrande(cedula, nombre) {
@@ -959,6 +1086,7 @@ document.getElementById('bienvenidaGrande').style.display = 'none';
 mostrarSelectorGrados(cedula, nombreMostrar);
 }, 3500);
 }
+
 document.addEventListener('DOMContentLoaded', async function() {
 if (window.cargarDatosInicialesFirebase) {
 await window.cargarDatosInicialesFirebase();
@@ -978,10 +1106,6 @@ const cedulaActualInput = document.getElementById('cedula');
 if (cedulaActualInput && cedulaActualInput.value) {
 actualizarNombreEnFooter(cedulaActualInput.value);
 }
-}
-// ✅ NUEVO: Escuchar cambios en portadas completas
-if (e.key === 'minerd_portadas_completas') {
-console.log('🔄 Portadas completas actualizadas en otra pestaña');
 }
 });
 window.addEventListener('configuracionCambiada', function(e) {
@@ -1027,6 +1151,7 @@ console.log('🔓 Bypass de administrador por huella digital activado');
 console.error('Error verificando bypass de admin por huella:', e);
 }
 });
+
 // ======================================================
 // ✅ LOGIN PRINCIPAL - BYPASS ADMIN SOLO POR CÓDIGO
 // ======================================================
@@ -1034,6 +1159,7 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
 e.preventDefault();
 const cedula = document.getElementById('cedula').value.trim();
 const codigoIngresado = document.getElementById('codigoAccesoLogin').value;
+
 if (esCodigoAdmin(codigoIngresado)) {
 localStorage.setItem('minerd_admin_bypass', JSON.stringify({
 activo: true,
@@ -1056,33 +1182,41 @@ Redirigiendo en un instante...
 setTimeout(() => { window.location.href = 'admin.html'; }, 800);
 return;
 }
+
 if (!AuthSystem.validarCedula(cedula)) {
 mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato: 000-0000000-0');
 return;
 }
+
 if (!codigoIngresado || codigoIngresado.length > 15) {
 mostrarError('mensajeErrorLogin', 'El código de acceso debe tener entre 1 y 15 caracteres');
 return;
 }
+
 if (window.cargarContrasenasDesdeFirebase) {
 await window.cargarContrasenasDesdeFirebase();
 }
+
 const resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
 if (!resultado.exito) {
 mostrarError('mensajeErrorLogin', resultado.mensaje);
 return;
 }
+
 cedulaActual = cedula;
 nombreActual = resultado.session.nombre || '';
+
 if (window.guardarContrasenaFirebase) {
 await window.guardarContrasenaFirebase(cedula, {
 ultimoAcceso: new Date().toISOString(),
 nombre: nombreActual
 });
 }
+
 document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
 mostrarBienvenidaGrande(cedulaActual, nombreActual);
 });
+
 document.getElementById('btnIngresarSistema').addEventListener('click', function() {
 const cedula = cedulaActual;
 const nombre = nombreActual;
@@ -1090,9 +1224,10 @@ if (cedula) {
 document.getElementById('bienvenidaGrande').style.display = 'none';
 mostrarSelectorGrados(cedula, nombre);
 } else {
-window.location.href = 'PORTADA.html';
+window.location.href = 'portada.html';
 }
 });
+
 (function manejarSeleccionGrado() {
 const urlParams = new URLSearchParams(window.location.search);
 const action = urlParams.get('action');
