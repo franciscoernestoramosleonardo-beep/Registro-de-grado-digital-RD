@@ -463,3 +463,9 @@ body {
         font-size: 11px; 
     }
 }
+.icono {
+    width: 40px;
+    height: auto;
+    margin-right: 10px;
+    vertical-align: middle;
+}
