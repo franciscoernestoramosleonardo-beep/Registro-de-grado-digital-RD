@@ -4,6 +4,7 @@ Registro de Grado - Nivel Primario
 ✅ Código de Acceso: hasta 15 caracteres (cualquier tipo)
 ✅ MODIFICACIÓN 1: Código corto automático (6-15 dígitos numéricos)
 ✅ MODIFICACIÓN 2: Contraseña alternativa del docente
+✅ MODIFICACIÓN 3: Gestión de portadas completas (flujo inteligente)
 ============================================ */
 const AuthSystem = {
 STORAGE_KEY: 'minerd_codigos_docentes',
@@ -12,6 +13,7 @@ CORRELATIVO_KEY: 'minerd_correlativo_actual',
 CONTRASENAS_KEY: 'minerd_contrasenas_docentes',
 HUELLAS_EQUIPO_KEY: 'minerd_huellas_equipo',
 ASIGNACIONES_COMPLETAS_KEY: 'minerd_asignaciones_completas',
+PORTADAS_COMPLETAS_KEY: 'minerd_portadas_completas',
 generarHuellaEquipo() {
 const userAgent = navigator.userAgent;
 const screenResolution = `${screen.width}x${screen.height}`;
@@ -69,14 +71,11 @@ validarCedula(cedula) {
 const regex = /^\d{3}-\d{7}-\d{1}$/;
 return regex.test(cedula);
 },
-// ✅ MODIFICACIÓN 1: Ya NO se valida el código largo RD-000...CB
-// Se mantiene la función pero ahora valida códigos cortos numéricos
 validarCodigo(codigo) {
 if (!codigo || typeof codigo !== 'string') return false;
 if (codigo.length < 6 || codigo.length > 15) return false;
 return /^\d+$/.test(codigo);
 },
-// ✅ Validar Código de Acceso (hasta 15 caracteres, cualquier tipo)
 validarCodigoAcceso(codigoAcceso) {
 if (!codigoAcceso || typeof codigoAcceso !== 'string') return false;
 if (codigoAcceso.length < 1) return false;
@@ -143,7 +142,6 @@ fechaActualizacion: con.fechaActualizacion
 }
 window.dispatchEvent(new Event('passwordChanged'));
 },
-// ✅ Guardar Código de Acceso (hasta 15 caracteres, cualquier tipo)
 async guardarCodigoAccesoDocente(cedula, codigoRegistro, codigoAcceso, huellaEquipo, nombre) {
 if (!this.validarCodigoAcceso(codigoAcceso)) {
 return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
@@ -190,7 +188,6 @@ existente.fechaActualizacion = new Date().toISOString();
 this.guardarContrasenas(contrasenas, cedula);
 return { exito: true, mensaje: 'Contraseña actualizada por el administrador' };
 },
-// ✅ MODIFICACIÓN 2: CAMBIAR CONTRASEÑA ALTERNATIVA
 cambiarPasswordAlternativa(cedula, nuevaPassword) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
@@ -205,7 +202,6 @@ existente.fechaActualizacion = new Date().toISOString();
 this.guardarContrasenas(contrasenas, cedula);
 return { exito: true, mensaje: 'Contraseña alternativa guardada. El docente puede entrar con el código de acceso O la contraseña alternativa.' };
 },
-// ✅ MODIFICACIÓN 2: ELIMINAR CONTRASEÑA ALTERNATIVA
 eliminarPasswordAlternativa(cedula) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
@@ -220,14 +216,12 @@ existente.fechaActualizacion = new Date().toISOString();
 this.guardarContrasenas(contrasenas, cedula);
 return { exito: true, mensaje: 'Contraseña alternativa eliminada. El docente solo podrá entrar con su código de acceso original.' };
 },
-// ✅ MODIFICACIÓN 2: OBTENER CONTRASEÑA ALTERNATIVA (hasheada)
 obtenerPasswordAlternativa(cedula) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
 if (!existente) return null;
 return existente.contrasenaAlternativa || null;
 },
-// ✅ MODIFICACIÓN 2: VERIFICAR SI TIENE CONTRASEÑA ALTERNATIVA
 tienePasswordAlternativa(cedula) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
@@ -641,19 +635,19 @@ cedula: cedulaLimpia,
 cambios: cambios
 };
 },
-// ✅ MODIFICACIÓN 1 + MODIFICACIÓN 2: VALIDAR ACCESO CON CÓDIGO DE ACCESO O CONTRASEÑA ALTERNATIVA
 validarAccesoDocente(cedula, codigoIngresado) {
 const estadoDocente = this.obtenerEstadoDocente(cedula);
 if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
 return {
 exito: false,
-mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${estadoDocente.motivoBloqueo || 'Sin motivo especificado'}\nContacte al administrador.`
+mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.
+Motivo: ${estadoDocente.motivoBloqueo || 'Sin motivo especificado'}
+Contacte al administrador.`
 };
 }
 if (!this.validarCedula(cedula)) {
 return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
 }
-// ✅ Validar formato del código ingresado (hasta 15 caracteres, cualquier tipo)
 if (!codigoIngresado || codigoIngresado.length < 1 || codigoIngresado.length > 15) {
 return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
 }
@@ -668,18 +662,17 @@ return { exito: false, mensaje: 'Su acceso ha sido pausado por el administrador.
 if (existente.estado === 'bloqueado') {
 return {
 exito: false,
-mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${existente.motivoBloqueo || 'Sin motivo'}\nContacte al administrador.`
+mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.
+Motivo: ${existente.motivoBloqueo || 'Sin motivo'}
+Contacte al administrador.`
 };
 }
-// ✅ MODIFICACIÓN 2: VALIDAR CONTRA CÓDIGO DE ACCESO O CONTRASEÑA ALTERNATIVA
 let accesoValido = false;
 let tipoAcceso = '';
-// 1. Primero intentar con el código de acceso original (comparación directa, sin hash)
 if (existente.codigoAcceso && existente.codigoAcceso === codigoIngresado) {
 accesoValido = true;
 tipoAcceso = 'codigoAcceso';
 }
-// 2. Si no coincide, intentar con la contraseña alternativa (comparación hasheada)
 if (!accesoValido && existente.contrasenaAlternativa) {
 const hashIngresado = this.hashPassword(codigoIngresado);
 if (existente.contrasenaAlternativa === hashIngresado) {
@@ -694,8 +687,10 @@ const huellaActual = this.generarHuellaEquipo();
 const huellasAutorizadas = this.obtenerHuellasUsuario(cedula);
 if (huellasAutorizadas.length > 0 && !huellasAutorizadas.includes(huellaActual)) {
 const autorizar = confirm(
-`⚠️ Este equipo no está autorizado para el usuario ${cedula}.\n\n` +
-`¿Desea autorizar este equipo para acceder?\n\n` +
+`⚠️ Este equipo no está autorizado para el usuario ${cedula}.
+` +
+`¿Desea autorizar este equipo para acceder?
+` +
 `(Si selecciona "Cancelar", el acceso será denegado)`
 );
 if (!autorizar) {
@@ -723,18 +718,12 @@ huellaEquipo: huellaActual,
 tipoAcceso: tipoAcceso
 };
 localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
-
-// ✅ NUEVA LÍNEA DE REDIRECCIÓN
-window.location.href = "portada.html";
-
 return {
 exito: true,
 mensaje: 'Acceso exitoso. Bienvenido.',
 session: session
 };
 },
-// ✅ MODIFICACIÓN 1: GENERAR CÓDIGO CORTO AUTOMÁTICO (6-15 DÍGITOS NUMÉRICOS)
-// Ya NO genera el código largo RD-000...CB
 generarCodigo(cedula, nombre) {
 if (!this.validarCedula(cedula)) {
 return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
@@ -751,7 +740,6 @@ return { exito: false, mensaje: `Ya existe un código activo para esta cédula: 
 }
 const correlativo = this.incrementarCorrelativo();
 const correlativoStr = correlativo.toString().padStart(6, '0');
-// ✅ MODIFICACIÓN 1: Generar código corto numérico de 6-15 dígitos
 const longitud = Math.floor(Math.random() * 10) + 6;
 let codigo = '';
 for (let i = 0; i < longitud; i++) {
@@ -1253,6 +1241,82 @@ usuarios.sort((a, b) => {
 return new Date(b.ultimoAcceso) - new Date(a.ultimoAcceso);
 });
 return usuarios;
+},
+// ============================================
+// ✅ MODIFICACIÓN 3: GESTIÓN DE PORTADAS COMPLETAS
+// Permite saber si la portada de un grado ya fue completada
+// para redirigir directamente al registro de grado
+// ============================================
+obtenerPortadasCompletas() {
+try {
+const datos = localStorage.getItem(this.PORTADAS_COMPLETAS_KEY);
+return datos ? JSON.parse(datos) : {};
+} catch (e) {
+console.error('Error obteniendo portadas completas:', e);
+return {};
+}
+},
+guardarPortadasCompletas(portadas) {
+try {
+localStorage.setItem(this.PORTADAS_COMPLETAS_KEY, JSON.stringify(portadas));
+} catch (e) {
+console.error('Error guardando portadas completas:', e);
+}
+},
+_generarClavePortada(grado, seccion, tanda) {
+const g = (grado || '').toString().trim();
+const s = (seccion || '').toString().trim();
+const t = (tanda || '').toString().trim();
+return `${g}|${s}|${t}`;
+},
+marcarPortadaCompleta(grado, seccion, tanda) {
+if (!grado) {
+return { exito: false, mensaje: 'Grado requerido' };
+}
+const portadas = this.obtenerPortadasCompletas();
+const clave = this._generarClavePortada(grado, seccion, tanda);
+portadas[clave] = {
+completa: true,
+fecha: new Date().toISOString(),
+grado: grado,
+seccion: seccion || '',
+tanda: tanda || ''
+};
+this.guardarPortadasCompletas(portadas);
+console.log(`✅ Portada marcada como completa: ${clave}`);
+window.dispatchEvent(new CustomEvent('portadaCompletada', {
+detail: { grado, seccion, tanda, clave }
+}));
+return { exito: true, mensaje: 'Portada marcada como completada' };
+},
+desmarcarPortadaCompleta(grado, seccion, tanda) {
+const portadas = this.obtenerPortadasCompletas();
+const clave = this._generarClavePortada(grado, seccion, tanda);
+if (portadas[clave]) {
+delete portadas[clave];
+this.guardarPortadasCompletas(portadas);
+console.log(`🗑️ Portada desmarcada: ${clave}`);
+return { exito: true, mensaje: 'Portada desmarcada' };
+}
+return { exito: false, mensaje: 'La portada no estaba marcada' };
+},
+verificarPortadaLlena(grado, seccion, tanda) {
+if (!grado) return false;
+const portadas = this.obtenerPortadasCompletas();
+const clave = this._generarClavePortada(grado, seccion, tanda);
+const resultado = portadas[clave] && portadas[clave].completa === true;
+console.log(`🔍 Verificando portada [${clave}]:`, resultado ? 'LLENA ✅' : 'VACÍA 📝');
+return resultado;
+},
+obtenerInfoPortada(grado, seccion, tanda) {
+if (!grado) return null;
+const portadas = this.obtenerPortadasCompletas();
+const clave = this._generarClavePortada(grado, seccion, tanda);
+return portadas[clave] || null;
+},
+listarPortadasCompletas() {
+const portadas = this.obtenerPortadasCompletas();
+return Object.values(portadas).filter(p => p.completa === true);
 }
 };
 if (typeof module !== 'undefined' && module.exports) {
