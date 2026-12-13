@@ -74,7 +74,14 @@ body {
     gap: 15px;
 }
 
-.header .logo .icono { font-size: 36px; }
+.header .logo .icono { 
+    width: 45px;
+    height: auto;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 10px;
+}
+
 .header .logo h1 { font-size: 20px; font-weight: 700; letter-spacing: 1px; line-height: 1.2; }
 .header .logo small { font-size: 12px; opacity: 0.9; display: block; font-weight: 400; }
 
@@ -462,11 +469,4 @@ body {
     .footer .links a { 
         font-size: 11px; 
     }
-}
-.icono {
-    width: 45px;
-    height: auto;
-    display: inline-block;
-    vertical-align: middle;
-    margin-right: 10px;
 }
