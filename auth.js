@@ -2,6 +2,8 @@
 SISTEMA DE AUTENTICACIÓN - MINERD
 Registro de Grado - Nivel Primario
 ✅ Código de Acceso: hasta 15 caracteres (cualquier tipo)
+✅ MODIFICACIÓN 1: Código corto automático (6-15 dígitos numéricos)
+✅ MODIFICACIÓN 2: Contraseña alternativa del docente
 ============================================ */
 const AuthSystem = {
 STORAGE_KEY: 'minerd_codigos_docentes',
@@ -10,7 +12,6 @@ CORRELATIVO_KEY: 'minerd_correlativo_actual',
 CONTRASENAS_KEY: 'minerd_contrasenas_docentes',
 HUELLAS_EQUIPO_KEY: 'minerd_huellas_equipo',
 ASIGNACIONES_COMPLETAS_KEY: 'minerd_asignaciones_completas',
-
 generarHuellaEquipo() {
 const userAgent = navigator.userAgent;
 const screenResolution = `${screen.width}x${screen.height}`;
@@ -27,7 +28,6 @@ hash = hash & hash;
 }
 return `EQ-${Math.abs(hash).toString(16).toUpperCase().padStart(8, '0')}`;
 },
-
 obtenerHuellas() {
 try {
 const datos = localStorage.getItem(this.HUELLAS_EQUIPO_KEY);
@@ -65,24 +65,24 @@ verificarHuellaUsuario(cedula, huella) {
 const huellas = this.obtenerHuellasUsuario(cedula);
 return huellas.includes(huella);
 },
-
 validarCedula(cedula) {
 const regex = /^\d{3}-\d{7}-\d{1}$/;
 return regex.test(cedula);
 },
+// ✅ MODIFICACIÓN 1: Ya NO se valida el código largo RD-000...CB
+// Se mantiene la función pero ahora valida códigos cortos numéricos
 validarCodigo(codigo) {
-const regex = /^RD\d{4}\d{6}CD$/;
-return regex.test(codigo);
+if (!codigo || typeof codigo !== 'string') return false;
+if (codigo.length < 6 || codigo.length > 15) return false;
+return /^\d+$/.test(codigo);
 },
-
-// ✅ MODIFICADO: Validar Código de Acceso (hasta 15 caracteres, cualquier tipo)
+// ✅ Validar Código de Acceso (hasta 15 caracteres, cualquier tipo)
 validarCodigoAcceso(codigoAcceso) {
 if (!codigoAcceso || typeof codigoAcceso !== 'string') return false;
 if (codigoAcceso.length < 1) return false;
 if (codigoAcceso.length > 15) return false;
 return true;
 },
-
 hashPassword(password) {
 let hash = 0;
 for (let i = 0; i < password.length; i++) {
@@ -92,7 +92,6 @@ hash = hash & hash;
 }
 return 'hash_' + Math.abs(hash).toString(36);
 },
-
 obtenerCodigos() {
 const datos = localStorage.getItem(this.STORAGE_KEY);
 return datos ? JSON.parse(datos) : [];
@@ -119,7 +118,6 @@ correlativo++;
 localStorage.setItem(this.CORRELATIVO_KEY, correlativo.toString());
 return correlativo;
 },
-
 obtenerContrasenas() {
 const datos = localStorage.getItem(this.CONTRASENAS_KEY);
 return datos ? JSON.parse(datos) : [];
@@ -133,6 +131,8 @@ window.guardarContrasenaFirebase(cedula, {
 nombre: con.nombre || '',
 codigo: con.codigo || '',
 codigoAcceso: con.codigoAcceso || '',
+contrasenaAlternativa: con.contrasenaAlternativa || null,
+tieneContrasenaAlternativa: !!con.contrasenaAlternativa,
 huellaEquipo: con.huellaEquipo || '',
 tieneCodigoAcceso: !!con.codigoAcceso,
 estado: con.estado || 'activo',
@@ -143,7 +143,6 @@ fechaActualizacion: con.fechaActualizacion
 }
 window.dispatchEvent(new Event('passwordChanged'));
 },
-
 // ✅ Guardar Código de Acceso (hasta 15 caracteres, cualquier tipo)
 async guardarCodigoAccesoDocente(cedula, codigoRegistro, codigoAcceso, huellaEquipo, nombre) {
 if (!this.validarCodigoAcceso(codigoAcceso)) {
@@ -163,6 +162,7 @@ contrasenas.push({
 cedula: cedula,
 codigo: codigoRegistro,
 codigoAcceso: codigoAcceso,
+contrasenaAlternativa: null,
 huellaEquipo: huellaEquipo,
 nombre: nombre || '',
 fechaCreacion: new Date().toISOString(),
@@ -179,7 +179,6 @@ console.error('❌ Fallo crítico al sincronizar con Firebase:', error);
 this.agregarHuellaUsuario(cedula, huellaEquipo);
 return { exito: true, mensaje: 'Código de acceso guardado exitosamente' };
 },
-
 cambiarPasswordAdmin(cedula, nuevaPassword) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
@@ -191,7 +190,50 @@ existente.fechaActualizacion = new Date().toISOString();
 this.guardarContrasenas(contrasenas, cedula);
 return { exito: true, mensaje: 'Contraseña actualizada por el administrador' };
 },
-
+// ✅ MODIFICACIÓN 2: CAMBIAR CONTRASEÑA ALTERNATIVA
+cambiarPasswordAlternativa(cedula, nuevaPassword) {
+const contrasenas = this.obtenerContrasenas();
+const existente = contrasenas.find(c => c.cedula === cedula);
+if (!existente) {
+return { exito: false, mensaje: 'No se encontró registro para esta cédula' };
+}
+if (!nuevaPassword || nuevaPassword.length < 6) {
+return { exito: false, mensaje: 'La contraseña alternativa debe tener mínimo 6 caracteres' };
+}
+existente.contrasenaAlternativa = this.hashPassword(nuevaPassword);
+existente.fechaActualizacion = new Date().toISOString();
+this.guardarContrasenas(contrasenas, cedula);
+return { exito: true, mensaje: 'Contraseña alternativa guardada. El docente puede entrar con el código de acceso O la contraseña alternativa.' };
+},
+// ✅ MODIFICACIÓN 2: ELIMINAR CONTRASEÑA ALTERNATIVA
+eliminarPasswordAlternativa(cedula) {
+const contrasenas = this.obtenerContrasenas();
+const existente = contrasenas.find(c => c.cedula === cedula);
+if (!existente) {
+return { exito: false, mensaje: 'No se encontró registro para esta cédula' };
+}
+if (!existente.contrasenaAlternativa) {
+return { exito: false, mensaje: 'El docente no tiene contraseña alternativa' };
+}
+existente.contrasenaAlternativa = null;
+existente.fechaActualizacion = new Date().toISOString();
+this.guardarContrasenas(contrasenas, cedula);
+return { exito: true, mensaje: 'Contraseña alternativa eliminada. El docente solo podrá entrar con su código de acceso original.' };
+},
+// ✅ MODIFICACIÓN 2: OBTENER CONTRASEÑA ALTERNATIVA (hasheada)
+obtenerPasswordAlternativa(cedula) {
+const contrasenas = this.obtenerContrasenas();
+const existente = contrasenas.find(c => c.cedula === cedula);
+if (!existente) return null;
+return existente.contrasenaAlternativa || null;
+},
+// ✅ MODIFICACIÓN 2: VERIFICAR SI TIENE CONTRASEÑA ALTERNATIVA
+tienePasswordAlternativa(cedula) {
+const contrasenas = this.obtenerContrasenas();
+const existente = contrasenas.find(c => c.cedula === cedula);
+if (!existente) return false;
+return !!existente.contrasenaAlternativa;
+},
 pausarAccesoDocente(cedula) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
@@ -209,7 +251,6 @@ return { exito: true, mensaje: 'Acceso reactivado.' };
 }
 return { exito: false, mensaje: 'Estado no válido' };
 },
-
 async eliminarPasswordDocente(cedula) {
 const contrasenas = this.obtenerContrasenas();
 const indice = contrasenas.findIndex(c => c.cedula === cedula);
@@ -223,7 +264,6 @@ window.eliminarContrasenaFirebase(cedula).catch(err => console.error('❌ Error 
 }
 return { exito: true, mensaje: 'Código de acceso eliminado. El administrador debe asignar uno nuevo.' };
 },
-
 bloquearDocente(cedula, motivo) {
 const contrasenas = this.obtenerContrasenas();
 const existente = contrasenas.find(c => c.cedula === cedula);
@@ -277,7 +317,6 @@ fechaActualizacion: existente.fechaActualizacion || null,
 nombre: existente.nombre || null
 };
 },
-
 obtenerNombreDocente(cedula) {
 const contrasenas = this.obtenerContrasenas();
 const enContrasenas = contrasenas.find(c => c.cedula === cedula);
@@ -291,7 +330,6 @@ return enCodigos.nombre;
 }
 return null;
 },
-
 actualizarNombreDocente(cedula, nombre) {
 if (!cedula) {
 return { exito: false, mensaje: 'Cédula requerida' };
@@ -353,7 +391,6 @@ mensaje: `Nombre actualizado a "${nombreLimpio}"`,
 nombre: nombreLimpio
 };
 },
-
 actualizarCedulaDocente(cedulaVieja, cedulaNueva) {
 if (!cedulaVieja || !cedulaNueva) {
 return { exito: false, mensaje: 'Cédula actual y nueva son requeridas' };
@@ -485,7 +522,6 @@ cedulaNueva: cedulaNuevaLimpia,
 cambios: cambios
 };
 },
-
 async eliminarDocenteCompleto(cedula) {
 if (!cedula) {
 return { exito: false, mensaje: 'Cédula requerida' };
@@ -605,8 +641,7 @@ cedula: cedulaLimpia,
 cambios: cambios
 };
 },
-
-// ✅ MODIFICADO: Validar acceso con código de acceso (hasta 15 caracteres, cualquier tipo)
+// ✅ MODIFICACIÓN 1 + MODIFICACIÓN 2: VALIDAR ACCESO CON CÓDIGO DE ACCESO O CONTRASEÑA ALTERNATIVA
 validarAccesoDocente(cedula, codigoIngresado) {
 const estadoDocente = this.obtenerEstadoDocente(cedula);
 if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
@@ -618,8 +653,8 @@ mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${esta
 if (!this.validarCedula(cedula)) {
 return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
 }
-// ✅ Validar formato del código de acceso (hasta 15 caracteres, cualquier tipo)
-if (!this.validarCodigoAcceso(codigoIngresado)) {
+// ✅ Validar formato del código ingresado (hasta 15 caracteres, cualquier tipo)
+if (!codigoIngresado || codigoIngresado.length < 1 || codigoIngresado.length > 15) {
 return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
 }
 const contrasenas = this.obtenerContrasenas();
@@ -636,9 +671,24 @@ exito: false,
 mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${existente.motivoBloqueo || 'Sin motivo'}\nContacte al administrador.`
 };
 }
-// ✅ COMPARAR DIRECTAMENTE el código de acceso (SIN HASH, cualquier carácter)
-if (existente.codigoAcceso !== codigoIngresado) {
-return { exito: false, mensaje: 'Código de acceso incorrecto' };
+// ✅ MODIFICACIÓN 2: VALIDAR CONTRA CÓDIGO DE ACCESO O CONTRASEÑA ALTERNATIVA
+let accesoValido = false;
+let tipoAcceso = '';
+// 1. Primero intentar con el código de acceso original (comparación directa, sin hash)
+if (existente.codigoAcceso && existente.codigoAcceso === codigoIngresado) {
+accesoValido = true;
+tipoAcceso = 'codigoAcceso';
+}
+// 2. Si no coincide, intentar con la contraseña alternativa (comparación hasheada)
+if (!accesoValido && existente.contrasenaAlternativa) {
+const hashIngresado = this.hashPassword(codigoIngresado);
+if (existente.contrasenaAlternativa === hashIngresado) {
+accesoValido = true;
+tipoAcceso = 'contrasenaAlternativa';
+}
+}
+if (!accesoValido) {
+return { exito: false, mensaje: 'Código de acceso o contraseña alternativa incorrectos' };
 }
 const huellaActual = this.generarHuellaEquipo();
 const huellasAutorizadas = this.obtenerHuellasUsuario(cedula);
@@ -669,7 +719,8 @@ cedula: cedula,
 codigo: codigoDocente ? codigoDocente.codigo : '',
 nombre: existente.nombre || (codigoDocente ? codigoDocente.nombre : ''),
 fechaAcceso: new Date().toISOString(),
-huellaEquipo: huellaActual
+huellaEquipo: huellaActual,
+tipoAcceso: tipoAcceso
 };
 localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
 return {
@@ -678,7 +729,8 @@ mensaje: 'Acceso exitoso. Bienvenido.',
 session: session
 };
 },
-
+// ✅ MODIFICACIÓN 1: GENERAR CÓDIGO CORTO AUTOMÁTICO (6-15 DÍGITOS NUMÉRICOS)
+// Ya NO genera el código largo RD-000...CB
 generarCodigo(cedula, nombre) {
 if (!this.validarCedula(cedula)) {
 return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
@@ -695,8 +747,12 @@ return { exito: false, mensaje: `Ya existe un código activo para esta cédula: 
 }
 const correlativo = this.incrementarCorrelativo();
 const correlativoStr = correlativo.toString().padStart(6, '0');
-const anio = new Date().getFullYear();
-const codigo = `RD${anio}${correlativoStr}CD`;
+// ✅ MODIFICACIÓN 1: Generar código corto numérico de 6-15 dígitos
+const longitud = Math.floor(Math.random() * 10) + 6;
+let codigo = '';
+for (let i = 0; i < longitud; i++) {
+codigo += Math.floor(Math.random() * 10);
+}
 const huellaEquipo = this.generarHuellaEquipo();
 const nuevoCodigo = {
 codigo: codigo,
@@ -718,7 +774,6 @@ huellaEquipo: huellaEquipo,
 nombre: nombre.trim()
 };
 },
-
 obtenerSesion() {
 const session = localStorage.getItem(this.SESSION_KEY);
 return session ? JSON.parse(session) : null;
@@ -757,7 +812,6 @@ return { valido: false, motivo: `Su acceso ha sido bloqueado por el administrado
 }
 return { valido: true, session: session };
 },
-
 obtenerHistorial() {
 return this.obtenerCodigos();
 },
@@ -796,6 +850,7 @@ usados: codigos.filter(c => c.estado === 'usado').length,
 caducados: codigos.filter(c => c.estado === 'caducado').length,
 revocados: codigos.filter(c => c.estado === 'revocado').length,
 conCodigoAcceso: contrasenas.filter(c => c.estado === 'activo' || c.estado === 'pausado').length,
+conPasswordAlternativa: contrasenas.filter(c => c.contrasenaAlternativa).length,
 pausados: contrasenas.filter(c => c.estado === 'pausado').length,
 bloqueados: contrasenas.filter(c => c.estado === 'bloqueado').length,
 equiposRegistrados: Object.keys(huellas).length
@@ -812,7 +867,6 @@ hour: '2-digit',
 minute: '2-digit'
 });
 },
-
 GRADOS_DISPONIBLES: ['Primer Grado', 'Segundo Grado', 'Tercer Grado', 'Cuarto Grado', 'Quinto Grado', 'Sexto Grado'],
 ASIGNACION_KEY: 'minerd_asignacion_grados',
 asignarGradosDocente(cedula, listaGrados) {
@@ -965,7 +1019,6 @@ localStorage.removeItem(`minerd_grado_actual_${cedula}`);
 console.error('Error eliminando grado seleccionado:', e);
 }
 },
-
 obtenerAsignacionesCompletas() {
 try {
 const datos = localStorage.getItem(this.ASIGNACIONES_COMPLETAS_KEY);
