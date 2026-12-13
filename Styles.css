@@ -314,7 +314,12 @@ body {
         justify-content: center; 
     }
     
-    .header .logo .icono { font-size: 30px; }
+    /* ✅ CORREGIDO: Usar width/height en lugar de font-size para el <img> */
+    .header .logo .icono { 
+        width: 35px;
+        height: auto;
+    }
+    
     .header .logo h1 { font-size: 17px; }
     .header .logo small { font-size: 11px; }
     
@@ -397,7 +402,12 @@ body {
         gap: 10px; 
     }
     
-    .header .logo .icono { font-size: 26px; }
+    /* ✅ CORREGIDO: Usar width/height en lugar de font-size para el <img> */
+    .header .logo .icono { 
+        width: 30px;
+        height: auto;
+    }
+    
     .header .logo h1 { font-size: 15px; }
     .header .logo small { font-size: 10px; }
     
