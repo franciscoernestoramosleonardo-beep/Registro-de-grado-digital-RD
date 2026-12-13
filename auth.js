@@ -723,6 +723,10 @@ huellaEquipo: huellaActual,
 tipoAcceso: tipoAcceso
 };
 localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
+
+// ✅ NUEVA LÍNEA DE REDIRECCIÓN
+window.location.href = "portada.html";
+
 return {
 exito: true,
 mensaje: 'Acceso exitoso. Bienvenido.',
