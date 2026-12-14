@@ -2317,7 +2317,7 @@ document.getElementById('seccionTabla').style.display = 'none';
 mostrarMensaje('🗑️ Formulario limpiado. Puedes comenzar de nuevo.', 'info');
 }
 });
-console.log('✅ FORMULARIO.js cargado - SOLO Nombre y Apellido OBLIGATORIOS');
+console.log('✅ formulario.js cargado - SOLO Nombre y Apellido OBLIGATORIOS');
 // ============================================
 // ✅ SINCRONIZACIÓN CON FIREBASE
 // ============================================
@@ -2342,7 +2342,7 @@ return { exito: false, error: "Firebase no inicializado" };
    const docRef = await addDoc(collection(db, "estudiantes"), datosParaGuardar);
    console.log("✅ Estudiante guardado en Firebase con nuevo ID:", docRef.id);
    // Guardar el ID de Firebase en el registro local para futuras actualizaciones
-   const registros = FormularioSigerd.obtenerRegistros();
+   const registros = formularioSigerd.obtenerRegistros();
    const idx = registros.findIndex(r => r.uid === datosEstudiante.uid);
    if (idx !== -1) {
      registros[idx].docId = docRef.id;
