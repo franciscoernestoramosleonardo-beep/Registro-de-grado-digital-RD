@@ -2338,7 +2338,7 @@ document.getElementById('seccionTabla').style.display = 'none';
 mostrarMensaje('🗑️ formulario limpiado. Puedes comenzar de nuevo.', 'info');
 }
 });
-console.log('✅ formulario.js cargado - SOLO Nombre y Apellido OBLIGATORIOS');
+console.log('✅formulario.js cargado - SOLO Nombre y Apellido OBLIGATORIOS');
 // ============================================
 // ✅ SINCRONIZACIÓN CON FIREBASE
 // ============================================
