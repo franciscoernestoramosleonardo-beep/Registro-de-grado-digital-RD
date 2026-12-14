@@ -1,10 +1,11 @@
 // ======================================================
 // ARCHIVO ÚNICO DE CONEXIÓN A FIREBASE
 // PROYECTO: Registro de Grado Digital RD
-// ✅ AHORA CON CÓDIGO DE ACCESO DE 6 DÍGITOS
-// ✅ NUEVO: Sincronización de Estudiantes por Grado/Sección/Tanda
-// ✅ FIX: Unificado a UN SOLO esquema de guardado (grado|seccion|tanda)
-// ✅ FIX: eliminarDocenteCompleto() ahora borra también sus estudiantes
+// ✅ CÓDIGO DE ACCESO DE 6-15 DÍGITOS
+// ✅ Sincronización de Estudiantes por Grado/Sección/Tanda
+// ✅ NUEVO: Sincronización de PORTADAS por docente
+// ✅ NUEVO: Sincronización de BOLETINES por docente
+// ✅ NUEVO: Eliminación completa de docentes en TODAS las colecciones
 // ======================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
@@ -18,6 +19,7 @@ signInWithEmailAndPassword,
 signOut,
 updateProfile
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
 // ✅ TUS CREDENCIALES COMPLETAS — Registro de Grado Digital RD
 const firebaseConfig = {
 apiKey: "AIzaSyC0UNLtuESkEonapNUCTtkZNkNKDVRbj2Q",
@@ -27,20 +29,25 @@ storageBucket: "registro-de-grado-digital-rd.firebasestorage.app",
 messagingSenderId: "500660434683",
 appId: "1:500660434683:web:2f48c5e87264a02f7d0b3c"
 };
+
 // 🔹 Inicialización
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
 let firebaseDisponible = true;
-// 🔹 Colecciones del sistema de autenticación
+
+// 🔹 Colecciones del sistema (TODAS las que necesita Francisco)
 const COLECCIONES_AUTH = {
 codigos: "codigos_docentes",
 contrasenas: "contrasenas_docentes",
 huellas: "huellas_equipo",
 asignaciones: "asignaciones_completas",
 config: "config_sistema",
-estudiantes: "estudiantes" // ✅ Colección para estudiantes (esquema unificado)
+estudiantes: "estudiantes",
+portadas: "portadas_docentes",       // ✅ NUEVA: portada por docente
+boletines: "boletines_docentes"      // ✅ NUEVA: boletines por docente
 };
+
 // ======================================================
 // 👤 GESTIÓN DE USUARIOS / PROFESORES (General)
 // ======================================================
@@ -58,6 +65,7 @@ console.error('❌ Error guardando usuario:', error);
 return false;
 }
 }
+
 export async function registrarUsuarioDesdeAdmin(email, contrasena, datosPersonales) {
 try {
 const credenciales = await createUserWithEmailAndPassword(auth, email, contrasena);
@@ -77,6 +85,7 @@ console.error('❌ Error registrando usuario:', error.code);
 return { ok: false, codigo: error.code, mensaje: error.message };
 }
 }
+
 export async function obtenerTodosLosUsuarios() {
 try {
 const snapshot = await getDocs(collection(db, "usuarios"));
@@ -89,6 +98,7 @@ console.error('❌ Error obteniendo usuarios:', error);
 return [];
 }
 }
+
 export async function eliminarUsuario(uid) {
 try {
 await deleteDoc(doc(db, "usuarios", uid));
@@ -99,6 +109,7 @@ console.error('❌ Error eliminando usuario:', error);
 return false;
 }
 }
+
 // ======================================================
 // ✅ FUNCIONES DE SINCRONIZACIÓN PARA LOGIN Y ADMIN
 // ======================================================
@@ -107,6 +118,7 @@ try {
 const docRef = doc(db, 'contrasenas_docentes', cedula);
 console.log("📥 datos completos recibidos: ", datos);
 console.log("🔑 valor de datos.codigoAcceso: ", datos.codigoAcceso, "| tipo: ", typeof datos.codigoAcceso);
+
 const datosParaGuardar = {
 nombre: datos.nombre || '',
 codigo: datos.codigo || '',
@@ -116,16 +128,26 @@ huellaEquipo: datos.huellaEquipo || '',
 fechaActualizacion: datos.fechaActualizacion || new Date().toISOString(),
 fechaCreacion: datos.fechaCreacion || new Date().toISOString()
 };
+
 console.log("📦 antes de agregar codigoAcceso: ", datosParaGuardar);
+
 if (datos.codigoAcceso) {
 datosParaGuardar.codigoAcceso = datos.codigoAcceso;
 console.log("✅ Código de Acceso GUARDADO: ", datos.codigoAcceso);
 } else {
 console.log("⚠️ NO se recibió un valor válido para codigoAcceso");
 }
+
 if (datos.ultimoAcceso) {
 datosParaGuardar.ultimoAcceso = datos.ultimoAcceso;
 }
+
+// ✅ NUEVO: Guardar contraseña alternativa si viene
+if (datos.contrasenaAlternativa !== undefined) {
+datosParaGuardar.contrasenaAlternativa = datos.contrasenaAlternativa;
+datosParaGuardar.tieneContrasenaAlternativa = !!datos.contrasenaAlternativa;
+}
+
 console.log("📤 enviando a Firebase: ", datosParaGuardar);
 await setDoc(docRef, datosParaGuardar, { merge: true });
 console.log(`✅ Código de acceso guardado en Firebase para: ${cedula}`);
@@ -135,6 +157,7 @@ console.error('❌ Error guardando código de acceso en Firebase:', error);
 throw error;
 }
 }
+
 export async function obtenerContrasenaFirebase(cedula) {
 try {
 const docRef = doc(db, 'contrasenas_docentes', cedula);
@@ -148,50 +171,92 @@ console.error('❌ Error leyendo código de acceso desde Firebase:', error);
 return { exito: false, error: error.message };
 }
 }
-// 👈 Eliminar docente completo de todas las colecciones
-// ✅ FIX: AHORA TAMBIÉN ELIMINA TODOS LOS DOCUMENTOS DE ESTUDIANTES DEL DOCENTE
+
+// ======================================================
+// 👈 ELIMINAR DOCENTE COMPLETO DE TODAS LAS COLECCIONES
+// ✅ AHORA ELIMINA DE: contraseñas, códigos, asignaciones,
+//    huellas, estudiantes, portadas Y boletines
+// ======================================================
 export async function eliminarDocenteCompleto(cedula) {
 try {
 const cedulaLimpia = cedula.trim();
 const resultados = [];
-// Eliminar de contraseñas_docentes
+
+// 1. Eliminar de contraseñas_docentes
 await deleteDoc(doc(db, "contrasenas_docentes", cedulaLimpia));
 resultados.push("códigos de acceso");
-// Eliminar de codigos_docentes
+
+// 2. Eliminar de codigos_docentes
 await deleteDoc(doc(db, "codigos_docentes", cedulaLimpia));
 resultados.push("códigos");
-// Eliminar de asignaciones_completas
+
+// 3. Eliminar de asignaciones_completas
 await deleteDoc(doc(db, "asignaciones_completas", cedulaLimpia));
 resultados.push("asignaciones");
 
-// ✅ NUEVO: Buscar y eliminar TODOS los documentos de estudiantes cuyo docenteUid sea esta cédula
+// 4. ✅ NUEVO: Eliminar huellas de equipo de este docente
 try {
-    const q = query(collection(db, COLECCIONES_AUTH.estudiantes), where("docenteUid", "==", cedulaLimpia));
-    const snapshotEstudiantes = await getDocs(q);
+    const docHuellaRef = doc(db, COLECCIONES_AUTH.huellas, cedulaLimpia);
+    const docHuellaSnap = await getDoc(docHuellaRef);
+    if (docHuellaSnap.exists()) {
+        await deleteDoc(docHuellaRef);
+        resultados.push("huellas de equipo");
+    }
+} catch (errHuella) {
+    console.warn('⚠️ No se pudo eliminar huella en Firebase:', errHuella);
+}
+
+// 5. ✅ NUEVO: Eliminar TODOS los estudiantes de este docente
+try {
+    const qEstudiantes = query(collection(db, COLECCIONES_AUTH.estudiantes), where("docenteUid", "==", cedulaLimpia));
+    const snapshotEstudiantes = await getDocs(qEstudiantes);
     let estudiantesEliminados = 0;
-    const promesasBorrado = [];
+    const promesasBorradoEst = [];
     snapshotEstudiantes.forEach((docSnap) => {
-        promesasBorrado.push(deleteDoc(doc(db, COLECCIONES_AUTH.estudiantes, docSnap.id)));
+        promesasBorradoEst.push(deleteDoc(doc(db, COLECCIONES_AUTH.estudiantes, docSnap.id)));
         estudiantesEliminados++;
     });
-    if (promesasBorrado.length > 0) {
-        await Promise.all(promesasBorrado);
-        console.log(`🗑️ ${estudiantesEliminados} documento(s) de estudiantes eliminados de Firebase (pertenecían al docente ${cedulaLimpia})`);
+    if (promesasBorradoEst.length > 0) {
+        await Promise.all(promesasBorradoEst);
+        console.log(`🗑️ ${estudiantesEliminados} documento(s) de estudiantes eliminados (docente ${cedulaLimpia})`);
         resultados.push(`${estudiantesEliminados} grupos de estudiantes`);
-    } else {
-        console.log(`ℹ️ No hay estudiantes asociados al docente ${cedulaLimpia}`);
     }
 } catch (errorEstudiantes) {
     console.error('⚠️ Error eliminando estudiantes del docente:', errorEstudiantes);
 }
 
-console.log(`🗑️ Docente eliminado de Firebase: ${cedulaLimpia}`);
+// 6. ✅ NUEVO: Eliminar portada del docente
+try {
+    const docPortadaRef = doc(db, COLECCIONES_AUTH.portadas, cedulaLimpia);
+    const docPortadaSnap = await getDoc(docPortadaRef);
+    if (docPortadaSnap.exists()) {
+        await deleteDoc(docPortadaRef);
+        resultados.push("portada");
+    }
+} catch (errPortada) {
+    console.warn('⚠️ No se pudo eliminar portada en Firebase:', errPortada);
+}
+
+// 7. ✅ NUEVO: Eliminar boletines del docente
+try {
+    const docBoletinRef = doc(db, COLECCIONES_AUTH.boletines, cedulaLimpia);
+    const docBoletinSnap = await getDoc(docBoletinRef);
+    if (docBoletinSnap.exists()) {
+        await deleteDoc(docBoletinRef);
+        resultados.push("boletines");
+    }
+} catch (errBoletin) {
+    console.warn('⚠️ No se pudo eliminar boletines en Firebase:', errBoletin);
+}
+
+console.log(`🗑️ Docente eliminado COMPLETAMENTE de Firebase: ${cedulaLimpia}`);
 return { exito: true, eliminadoDe: resultados };
 } catch (error) {
 console.error('❌ Error eliminando docente en Firebase:', error);
 return { exito: false, error: error.message };
 }
 }
+
 export async function eliminarContrasenaFirebase(cedula) {
 try {
 const docRef = doc(db, 'contrasenas_docentes', cedula);
@@ -203,6 +268,7 @@ console.error('❌ Error eliminando código de acceso de Firebase:', error);
 throw error;
 }
 }
+
 export async function guardarCodigoFirebase(cedula, datos) {
 try {
 const docRef = doc(db, COLECCIONES_AUTH.codigos, cedula);
@@ -217,6 +283,7 @@ console.error('❌ Error guardando código:', error);
 return { exito: false, error: error.message };
 }
 }
+
 export async function guardarAsignacionesFirebase(cedula, asignaciones) {
 try {
 const docRef = doc(db, COLECCIONES_AUTH.asignaciones, cedula);
@@ -231,6 +298,7 @@ console.error('❌ Error guardando asignaciones:', error);
 return { exito: false, error: error.message };
 }
 }
+
 export async function cargarContrasenasDesdeFirebase() {
 try {
 const snapshot = await getDocs(collection(db, 'contrasenas_docentes'));
@@ -249,24 +317,34 @@ console.error('❌ Error cargando códigos de acceso:', error);
 return [];
 }
 }
-// ✅ FIX: AHORA TAMBIÉN CARGA TODOS LOS ESTUDIANTES
+
+// ======================================================
+// ✅ CARGAR TODOS LOS DATOS DESDE FIREBASE AL INICIAR
+//    AHORA INCLUYE: portadas, boletines y estudiantes
+// ======================================================
 export async function cargarDatosInicialesFirebase() {
 try {
 console.log('🔄 Descargando datos desde Firebase...');
+
+// 1. Contraseñas / códigos de acceso
 const contrasenasSnap = await getDocs(collection(db, COLECCIONES_AUTH.contrasenas));
 const contrasenas = contrasenasSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
 localStorage.setItem('minerd_contrasenas_docentes', JSON.stringify(contrasenas));
 console.log(`📥 ${contrasenas.length} códigos de acceso cargados`);
+
+// 2. Códigos
 const codigosSnap = await getDocs(collection(db, COLECCIONES_AUTH.codigos));
 const codigos = codigosSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
 localStorage.setItem('minerd_codigos_docentes', JSON.stringify(codigos));
 console.log(`📥 ${codigos.length} códigos cargados`);
+
+// 3. Asignaciones
 const asignacionesSnap = await getDocs(collection(db, COLECCIONES_AUTH.asignaciones));
 const asignaciones = asignacionesSnap.docs.map(d => ({ cedula: d.id, ...d.data() }));
 localStorage.setItem('minerd_asignaciones_completas', JSON.stringify(asignaciones));
 console.log(`📥 ${asignaciones.length} asignaciones cargadas`);
 
-// ✅ NUEVO: Cargar TODOS los estudiantes desde Firebase (esquema unificado)
+// 4. ✅ NUEVO: Estudiantes (por grupo)
 try {
     const estudiantesSnap = await getDocs(collection(db, COLECCIONES_AUTH.estudiantes));
     const estudiantes = estudiantesSnap.docs.map(d => ({
@@ -274,16 +352,57 @@ try {
         ...d.data()
     }));
     localStorage.setItem('minerd_estudiantes_firebase', JSON.stringify(estudiantes));
-    console.log(`📥 ${estudiantes.length} grupos de estudiantes cargados desde Firebase`);
+    console.log(`📥 ${estudiantes.length} grupos de estudiantes cargados`);
 } catch (errorEst) {
     console.error('⚠️ Error cargando estudiantes desde Firebase:', errorEst);
 }
 
+// 5. ✅ NUEVO: Portadas (una por docente, docId = cédula)
+try {
+    const portadasSnap = await getDocs(collection(db, COLECCIONES_AUTH.portadas));
+    const portadas = portadasSnap.docs.map(d => ({
+        cedula: d.id,
+        ...d.data()
+    }));
+    localStorage.setItem('minerd_portadas_firebase', JSON.stringify(portadas));
+    console.log(`📥 ${portadas.length} portadas cargadas`);
+} catch (errorPort) {
+    console.error('⚠️ Error cargando portadas desde Firebase:', errorPort);
+}
+
+// 6. ✅ NUEVO: Boletines (uno por docente, docId = cédula)
+try {
+    const boletinesSnap = await getDocs(collection(db, COLECCIONES_AUTH.boletines));
+    const boletines = boletinesSnap.docs.map(d => ({
+        cedula: d.id,
+        ...d.data()
+    }));
+    localStorage.setItem('minerd_boletines_firebase', JSON.stringify(boletines));
+    console.log(`📥 ${boletines.length} boletines cargados`);
+} catch (errorBol) {
+    console.error('⚠️ Error cargando boletines desde Firebase:', errorBol);
+}
+
+// 7. Huellas de equipo
+try {
+    const huellasSnap = await getDocs(collection(db, COLECCIONES_AUTH.huellas));
+    const huellas = {};
+    huellasSnap.docs.forEach(d => {
+        huellas[d.id] = d.data();
+    });
+    localStorage.setItem('minerd_huellas_equipo', JSON.stringify(huellas));
+    console.log(`📥 ${Object.keys(huellas).length} huellas cargadas`);
+} catch (errorHue) {
+    console.error('⚠️ Error cargando huellas desde Firebase:', errorHue);
+}
+
+// 8. Bloqueo de sistema
 const bloqueoRef = doc(db, COLECCIONES_AUTH.config, 'estado');
 const bloqueoSnap = await getDoc(bloqueoRef);
 if (bloqueoSnap.exists()) {
 localStorage.setItem('minerd_bloqueo_campos', JSON.stringify(bloqueoSnap.data()));
 }
+
 console.log('✅ TODOS los datos sincronizados con Firebase');
 return { exito: true };
 } catch (error) {
@@ -291,23 +410,57 @@ console.error('❌ Error cargando datos de Firebase:', error);
 return { exito: false, error: error.message };
 }
 }
-// ✅ FIX: AHORA TAMBIÉN ESCUCHA CAMBIOS EN LA COLECCIÓN "estudiantes"
+
+// ======================================================
+// ✅ ESCUCHAR CAMBIOS EN TIEMPO REAL (onSnapshot)
+//    AHORA INCLUYE: portadas, boletines, estudiantes
+// ======================================================
 export function escucharCambiosFirebase() {
+// Contraseñas
 onSnapshot(collection(db, COLECCIONES_AUTH.contrasenas), (snapshot) => {
-const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
-localStorage.setItem('minerd_contrasenas_docentes', JSON.stringify(datos));
-console.log('🔄 Códigos de acceso actualizados desde Firebase');
-});
+    const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
+    localStorage.setItem('minerd_contrasenas_docentes', JSON.stringify(datos));
+    console.log('🔄 Códigos de acceso actualizados desde Firebase');
+
+    // ✅ COMPROBAR SI EL DOCENTE ACTUAL FUE ELIMINADO
+    try {
+        const sesionActual = localStorage.getItem('minerd_session_activa');
+        if (sesionActual) {
+            const sesion = JSON.parse(sesionActual);
+            const existe = datos.some(docente => docente.cedula === sesion.cedula);
+
+            if (!existe) {
+                console.log('🚨 ESTE DOCENTE FUE ELIMINADO DESDE EL ADMINISTRADOR, CERRANDO SESIÓN...');
+                // Borrar la sesión activa
+                localStorage.removeItem('minerd_session_activa');
+                // Redirigir al login
+                window.location.href = 'index.html';
+            }
+
+            document.dispatchEvent(new CustomEvent('contrasenasFirebaseActualizadas', {
+                detail: { timestamp: Date.now(), total: datos.length }
+            }));
+        }
+    } catch (e) {
+        console.error('Error comprobando sesión:', e);
+    }
+}); 
+
+// Códigos
 onSnapshot(collection(db, COLECCIONES_AUTH.codigos), (snapshot) => {
 const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
 localStorage.setItem('minerd_codigos_docentes', JSON.stringify(datos));
 console.log('🔄 Códigos actualizados desde Firebase');
 });
+
+// Asignaciones
 onSnapshot(collection(db, COLECCIONES_AUTH.asignaciones), (snapshot) => {
 const datos = snapshot.docs.map(d => ({ cedula: d.id, ...d.data() }));
 localStorage.setItem('minerd_asignaciones_completas', JSON.stringify(datos));
 console.log('🔄 Asignaciones actualizadas desde Firebase');
 });
+
+// Bloqueo del sistema
 onSnapshot(doc(db, COLECCIONES_AUTH.config, 'estado'), (docSnap) => {
 if (docSnap.exists()) {
 localStorage.setItem('minerd_bloqueo_campos', JSON.stringify(docSnap.data()));
@@ -315,7 +468,7 @@ console.log('🔄 Estado de sistema actualizado');
 }
 });
 
-// ✅ NUEVO: Escuchar cambios en la colección "estudiantes" en tiempo real
+// ✅ NUEVO: Estudiantes
 onSnapshot(collection(db, COLECCIONES_AUTH.estudiantes), (snapshot) => {
     const datos = snapshot.docs.map(d => ({
         docId: d.id,
@@ -330,15 +483,169 @@ onSnapshot(collection(db, COLECCIONES_AUTH.estudiantes), (snapshot) => {
         localStorage.setItem('estudiantesFirebaseTimestamp', Date.now().toString());
     } catch (e) {}
 });
+
+// ✅ NUEVO: Portadas (una por docente)
+onSnapshot(collection(db, COLECCIONES_AUTH.portadas), (snapshot) => {
+    const datos = snapshot.docs.map(d => ({
+        cedula: d.id,
+        ...d.data()
+    }));
+    localStorage.setItem('minerd_portadas_firebase', JSON.stringify(datos));
+    console.log(`🔄 Portadas actualizadas desde Firebase (${datos.length} docentes)`);
+    try {
+        document.dispatchEvent(new CustomEvent('portadasFirebaseActualizadas', {
+            detail: { timestamp: Date.now(), total: datos.length }
+        }));
+    } catch (e) {}
+});
+
+// ✅ NUEVO: Boletines (uno por docente)
+onSnapshot(collection(db, COLECCIONES_AUTH.boletines), (snapshot) => {
+    const datos = snapshot.docs.map(d => ({
+        cedula: d.id,
+        ...d.data()
+    }));
+    localStorage.setItem('minerd_boletines_firebase', JSON.stringify(datos));
+    console.log(`🔄 Boletines actualizados desde Firebase (${datos.length} docentes)`);
+    try {
+        document.dispatchEvent(new CustomEvent('boletinesFirebaseActualizados', {
+            detail: { timestamp: Date.now(), total: datos.length }
+        }));
+    } catch (e) {}
+});
+
+// ✅ NUEVO: Huellas de equipo
+onSnapshot(collection(db, COLECCIONES_AUTH.huellas), (snapshot) => {
+    const huellas = {};
+    snapshot.docs.forEach(d => {
+        huellas[d.id] = d.data();
+    });
+    localStorage.setItem('minerd_huellas_equipo', JSON.stringify(huellas));
+    console.log(`🔄 Huellas actualizadas desde Firebase`);
+});
 }
+
+// ======================================================
+// ✅ NUEVAS FUNCIONES: PORTADAS POR DOCENTE
+//    ID del documento: cédula del docente
+//    Cada docente tiene SU PROPIA portada, aislada
+// ======================================================
+export async function guardarPortadaFirebase(cedulaDocente, datosPortada) {
+try {
+const cedulaLimpia = (cedulaDocente || '').trim();
+if (!cedulaLimpia) {
+    console.warn('⚠️ No se puede guardar portada sin cédula de docente');
+    return { exito: false, mensaje: 'Cédula requerida' };
+}
+const docRef = doc(db, COLECCIONES_AUTH.portadas, cedulaLimpia);
+const datosParaGuardar = {
+    cedula: cedulaLimpia,
+    datos: datosPortada || {},
+    fechaActualizacion: new Date().toISOString()
+};
+await setDoc(docRef, datosParaGuardar, { merge: true });
+console.log(`✅ Portada guardada en Firebase para docente: ${cedulaLimpia}`);
+return { exito: true };
+} catch (error) {
+console.error('❌ Error guardando portada en Firebase:', error);
+return { exito: false, error: error.message };
+}
+}
+
+export async function cargarPortadaFirebase(cedulaDocente) {
+try {
+const cedulaLimpia = (cedulaDocente || '').trim();
+if (!cedulaLimpia) {
+    return { exito: false, mensaje: 'Cédula requerida' };
+}
+const docRef = doc(db, COLECCIONES_AUTH.portadas, cedulaLimpia);
+const docSnap = await getDoc(docRef);
+if (docSnap.exists()) {
+    console.log(`✅ Portada cargada desde Firebase para: ${cedulaLimpia}`);
+    return { exito: true, datos: docSnap.data() };
+} else {
+    console.log(`ℹ️ No hay portada en Firebase para: ${cedulaLimpia} (docente nuevo, portada vacía)`);
+    return { exito: false, mensaje: 'No encontrado' };
+}
+} catch (error) {
+console.error('❌ Error cargando portada desde Firebase:', error);
+return { exito: false, error: error.message };
+}
+}
+
+// ======================================================
+// ✅ NUEVAS FUNCIONES: BOLETINES POR DOCENTE
+//    ID del documento: cédula del docente
+// ======================================================
+export async function guardarBoletinFirebase(cedulaDocente, datosBoletin) {
+try {
+const cedulaLimpia = (cedulaDocente || '').trim();
+if (!cedulaLimpia) {
+    console.warn('⚠️ No se puede guardar boletín sin cédula de docente');
+    return { exito: false, mensaje: 'Cédula requerida' };
+}
+const docRef = doc(db, COLECCIONES_AUTH.boletines, cedulaLimpia);
+const datosParaGuardar = {
+    cedula: cedulaLimpia,
+    datos: datosBoletin || {},
+    fechaActualizacion: new Date().toISOString()
+};
+await setDoc(docRef, datosParaGuardar, { merge: true });
+console.log(`✅ Boletín guardado en Firebase para docente: ${cedulaLimpia}`);
+return { exito: true };
+} catch (error) {
+console.error('❌ Error guardando boletín en Firebase:', error);
+return { exito: false, error: error.message };
+}
+}
+
+export async function cargarBoletinFirebase(cedulaDocente) {
+try {
+const cedulaLimpia = (cedulaDocente || '').trim();
+if (!cedulaLimpia) {
+    return { exito: false, mensaje: 'Cédula requerida' };
+}
+const docRef = doc(db, COLECCIONES_AUTH.boletines, cedulaLimpia);
+const docSnap = await getDoc(docRef);
+if (docSnap.exists()) {
+    console.log(`✅ Boletín cargado desde Firebase para: ${cedulaLimpia}`);
+    return { exito: true, datos: docSnap.data() };
+} else {
+    console.log(`ℹ️ No hay boletín en Firebase para: ${cedulaLimpia} (docente nuevo, boletín vacío)`);
+    return { exito: false, mensaje: 'No encontrado' };
+}
+} catch (error) {
+console.error('❌ Error cargando boletín desde Firebase:', error);
+return { exito: false, error: error.message };
+}
+}
+
+// ======================================================
+// ✅ NUEVAS FUNCIONES: HUELLAS DE EQUIPO POR DOCENTE
+// ======================================================
+export async function guardarHuellasFirebase(cedulaDocente, listaHuellas) {
+try {
+const cedulaLimpia = (cedulaDocente || '').trim();
+if (!cedulaLimpia) {
+    return { exito: false, mensaje: 'Cédula requerida' };
+}
+const docRef = doc(db, COLECCIONES_AUTH.huellas, cedulaLimpia);
+await setDoc(docRef, {
+    cedula: cedulaLimpia,
+    huellas: listaHuellas || [],
+    fechaActualizacion: new Date().toISOString()
+}, { merge: true });
+console.log(`✅ Huellas guardadas en Firebase para: ${cedulaLimpia}`);
+return { exito: true };
+} catch (error) {
+console.error('❌ Error guardando huellas en Firebase:', error);
+return { exito: false, error: error.message };
+}
+}
+
 // ======================================================
 // ✅ GESTIÓN DE ESTUDIANTES POR GRADO (ESQUEMA UNIFICADO)
 // ======================================================
-/**
-Guarda la lista completa de estudiantes de un grado/sección/tanda en Firebase.
-ID del documento: "grado|seccion|tanda"
-⚠️ ESTE ES EL ÚNICO PUNTO DE GUARDADO DE ESTUDIANTES.
-*/
 export async function guardarEstudiantesFirebase(grado, seccion, tanda, listaEstudiantes) {
 try {
 const g = (grado || '').trim();
@@ -374,6 +681,7 @@ console.error('❌ Error guardando estudiantes en Firebase:', error);
 return { exito: false, error: error.message };
 }
 }
+
 export async function cargarEstudiantesFirebase(grado, seccion, tanda) {
 try {
 const g = (grado || '').trim();
@@ -397,6 +705,7 @@ console.error('❌ Error cargando estudiantes desde Firebase:', error);
 return { exito: false, error: error.message };
 }
 }
+
 // ======================================================
 // 🌐 DEJAR TODO DISPONIBLE GLOBALMENTE (window)
 // ======================================================
@@ -411,19 +720,45 @@ window.deleteDoc = deleteDoc;
 window.onSnapshot = onSnapshot;
 window.query = query;
 window.where = where;
+window.collection = collection;
+
+// Auth / contraseñas
 window.guardarContrasenaFirebase = guardarContrasenaFirebase;
 window.obtenerContrasenaFirebase = obtenerContrasenaFirebase;
 window.eliminarDocenteCompleto = eliminarDocenteCompleto;
 window.eliminarContrasenaFirebase = eliminarContrasenaFirebase;
 window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
+
+// Códigos y asignaciones
 window.guardarCodigoFirebase = guardarCodigoFirebase;
 window.guardarAsignacionesFirebase = guardarAsignacionesFirebase;
+
+// Carga inicial y escucha
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
 window.escucharCambiosFirebase = escucharCambiosFirebase;
+
+// ✅ NUEVAS: Estudiantes
 window.guardarEstudiantesFirebase = guardarEstudiantesFirebase;
 window.cargarEstudiantesFirebase = cargarEstudiantesFirebase;
-console.log('✅ Módulo de Firebase cargado y funciones expuestas en window');
+
+// ✅ NUEVAS: Portadas
+window.guardarPortadaFirebase = guardarPortadaFirebase;
+window.cargarPortadaFirebase = cargarPortadaFirebase;
+
+// ✅ NUEVAS: Boletines
+window.guardarBoletinFirebase = guardarBoletinFirebase;
+window.cargarBoletinFirebase = cargarBoletinFirebase;
+
+// ✅ NUEVAS: Huellas
+window.guardarHuellasFirebase = guardarHuellasFirebase;
+
+// Colecciones
+window.COLECCIONES_AUTH = COLECCIONES_AUTH;
+
+console.log('✅ Módulo de Firebase cargado y TODAS las funciones expuestas en window');
 }
+
+// 🔹 Exportaciones básicas
 export {
 db, auth, firebaseDisponible, onAuthStateChanged,
 collection, doc, setDoc, getDoc, addDoc, getDocs, deleteDoc, onSnapshot, updateDoc, query, where,
