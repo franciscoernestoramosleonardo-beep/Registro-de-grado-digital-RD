@@ -194,121 +194,320 @@
 <script src="portada.js"></script>
 
 <!-- ============================================
-✅ NUEVO SCRIPT: Marcar portada como completa al entrar al sistema
+✅ NUEVO SCRIPT: Marcar portada como completa 
+   Y redirigir a registro-de-grado.html
 ============================================ -->
 <script>
 (function() {
-'use strict';
+    'use strict';
 
-// Función para obtener los datos actuales de la portada
-function obtenerDatosPortada() {
-return {
-centroEducativo: (document.getElementById('centroEducativo')?.value || '').trim(),
-codigo: (document.getElementById('codigo')?.value || '').trim(),
-anioInicio: (document.getElementById('anioInicio')?.value || '').trim(),
-anioFin: (document.getElementById('anioFin')?.value || '').trim(),
-grado: (document.getElementById('grado')?.value || '').trim(),
-seccion: (document.getElementById('seccionAsignada')?.value || '').trim(),
-tanda: (document.getElementById('tandaAsignada')?.value || '').trim(),
-regional: (document.getElementById('regional')?.value || '').trim(),
-distrito: (document.getElementById('distrito')?.value || '').trim()
-};
-}
+    // ============================================
+    // 🔍 OBTENER GRADO, SECCIÓN Y TANDA
+    // ============================================
+    function obtenerDatosAsignacion() {
+        let grado = '', seccion = '', tanda = '';
+        
+        // 1. Desde URL
+        try {
+            const urlParams = new URLSearchParams(window.location.search);
+            grado = urlParams.get('grado') || '';
+            seccion = urlParams.get('seccion') || '';
+            tanda = urlParams.get('tanda') || '';
+        } catch (e) {}
+        
+        // 2. Fallback: minerd_grado_completo
+        if (!grado) {
+            try {
+                const completo = JSON.parse(localStorage.getItem('minerd_grado_completo') || 'null');
+                if (completo) {
+                    if (!grado) grado = completo.grado || '';
+                    if (!seccion) seccion = completo.seccion || '';
+                    if (!tanda) tanda = completo.tanda || '';
+                }
+            } catch (e) {}
+        }
+        
+        // 3. Fallback: datosSincronizados
+        if (!grado) {
+            try {
+                const sincro = JSON.parse(localStorage.getItem('datosSincronizados') || 'null');
+                if (sincro) {
+                    if (!grado) grado = sincro.grado || '';
+                    if (!seccion) seccion = sincro.seccion || '';
+                    if (!tanda) tanda = sincro.tanda || '';
+                }
+            } catch (e) {}
+        }
+        
+        // 4. Fallback: claves individuales
+        if (!grado) grado = localStorage.getItem('minerd_grado_actual') || '';
+        if (!seccion) seccion = localStorage.getItem('minerd_seccion_actual') || '';
+        if (!tanda) tanda = localStorage.getItem('minerd_tanda_actual') || '';
+        
+        // 5. Fallback: desde los campos del formulario
+        if (!grado) {
+            const gradoField = document.getElementById('grado');
+            if (gradoField) grado = gradoField.value || '';
+        }
+        if (!seccion) {
+            const seccionField = document.getElementById('seccionAsignada');
+            if (seccionField) seccion = seccionField.value || '';
+        }
+        if (!tanda) {
+            const tandaField = document.getElementById('tandaAsignada');
+            if (tandaField) tanda = tandaField.value || '';
+        }
+        
+        return { grado, seccion, tanda };
+    }
 
-// Función para verificar si la portada tiene los campos principales completos
-function portadaTieneDatosCompletos() {
-const datos = obtenerDatosPortada();
-// Los campos principales que deben estar completos
-const camposPrincipales = [
-datos.centroEducativo,
-datos.codigo,
-datos.grado,
-datos.regional,
-datos.distrito
-];
-// Al menos el centro, código, grado, regional y distrito deben estar completos
-const todosCompletos = camposPrincipales.every(campo => campo && campo.length > 0);
-console.log('🔍 Verificando datos de portada:', { datos, todosCompletos });
-return todosCompletos;
-}
+    // ============================================
+    // 📋 OBTENER DATOS DE LA PORTADA
+    // ============================================
+    function obtenerDatosPortada() {
+        return {
+            centroEducativo: (document.getElementById('centroEducativo')?.value || '').trim(),
+            codigo: (document.getElementById('codigo')?.value || '').trim(),
+            anioInicio: (document.getElementById('anioInicio')?.value || '').trim(),
+            anioFin: (document.getElementById('anioFin')?.value || '').trim(),
+            grado: (document.getElementById('grado')?.value || '').trim(),
+            seccion: (document.getElementById('seccionAsignada')?.value || '').trim(),
+            tanda: (document.getElementById('tandaAsignada')?.value || '').trim(),
+            regional: (document.getElementById('regional')?.value || '').trim(),
+            distrito: (document.getElementById('distrito')?.value || '').trim()
+        };
+    }
 
-// Función para marcar la portada como completa
-function marcarPortadaComoCompleta() {
-if (!portadaTieneDatosCompletos()) {
-console.warn('⚠️ La portada no tiene todos los datos completos. No se marcará como completada.');
-return false;
-}
-const datos = obtenerDatosPortada();
-if (typeof AuthSystem !== 'undefined' && AuthSystem.marcarPortadaCompleta) {
-const resultado = AuthSystem.marcarPortadaCompleta(datos.grado, datos.seccion, datos.tanda);
-if (resultado && resultado.exito) {
-console.log('✅ Portada marcada como COMPLETA:', datos.grado, datos.seccion, datos.tanda);
-// Guardar también los datos de la portada en localStorage para referencia futura
-try {
-const clavePortada = `minerd_portada_datos_${datos.grado}|${datos.seccion}|${datos.tanda}`;
-localStorage.setItem(clavePortada, JSON.stringify({
-datos: datos,
-fechaCompletada: new Date().toISOString(),
-completa: true
-}));
-} catch (e) {
-console.warn('⚠️ No se pudieron guardar los datos de portada:', e);
-}
-return true;
-}
-}
-return false;
-}
+    // ============================================
+    // ✅ VERIFICAR SI LA PORTADA ESTÁ COMPLETA
+    // ============================================
+    function portadaTieneDatosCompletos() {
+        const datos = obtenerDatosPortada();
+        const camposPrincipales = [
+            datos.centroEducativo,
+            datos.codigo,
+            datos.grado,
+            datos.regional,
+            datos.distrito
+        ];
+        const todosCompletos = camposPrincipales.every(campo => campo && campo.length > 0);
+        console.log('🔍 Verificando datos de portada:', { datos, todosCompletos });
+        return todosCompletos;
+    }
 
-// Esperar a que el DOM esté listo
-function inicializarMarcadoPortada() {
-// ✅ Interceptar el clic en "Entrar al Sistema" para marcar la portada como completa
-const btnIngresar = document.getElementById('btnIngresar');
-if (btnIngresar) {
-// Usar capture:true para ejecutar ANTES que otros listeners
-btnIngresar.addEventListener('click', function(e) {
-// Pequeño delay para permitir que otros scripts guarden los datos
-setTimeout(function() {
-marcarPortadaComoCompleta();
-}, 100);
-}, true);
-console.log('✅ Listener de marcado de portada agregado al botón "Entrar al Sistema"');
-}
+    // ============================================
+    // 💾 MARCAR PORTADA COMO COMPLETA
+    // ============================================
+    function marcarPortadaComoCompleta() {
+        if (!portadaTieneDatosCompletos()) {
+            console.warn('⚠️ La portada no tiene todos los datos completos.');
+            return false;
+        }
+        
+        const datos = obtenerDatosPortada();
+        const asignacion = obtenerDatosAsignacion();
+        
+        // Usar los datos de la asignación (prioridad sobre los del formulario)
+        const gradoFinal = datos.grado || asignacion.grado;
+        const seccionFinal = datos.seccion || asignacion.seccion;
+        const tandaFinal = datos.tanda || asignacion.tanda;
+        
+        if (typeof AuthSystem !== 'undefined' && AuthSystem.marcarPortadaCompleta) {
+            const resultado = AuthSystem.marcarPortadaCompleta(gradoFinal, seccionFinal, tandaFinal);
+            if (resultado && resultado.exito) {
+                console.log('✅ Portada marcada como COMPLETA:', gradoFinal, seccionFinal, tandaFinal);
+                
+                // Guardar datos de portada para referencia
+                try {
+                    const clavePortada = `minerd_portada_datos_${gradoFinal}|${seccionFinal}|${tandaFinal}`;
+                    localStorage.setItem(clavePortada, JSON.stringify({
+                        datos: datos,
+                        fechaCompletada: new Date().toISOString(),
+                        completa: true
+                    }));
+                } catch (e) {
+                    console.warn('⚠️ No se pudieron guardar los datos de portada:', e);
+                }
+                return true;
+            }
+        } else {
+            // Fallback: guardar directamente en localStorage si AuthSystem no tiene la función
+            try {
+                const portadasData = localStorage.getItem('minerd_portadas_completas');
+                const portadas = portadasData ? JSON.parse(portadasData) : {};
+                const clave = `${gradoFinal}|${seccionFinal}|${tandaFinal}`;
+                portadas[clave] = {
+                    completa: true,
+                    fecha: new Date().toISOString(),
+                    grado: gradoFinal,
+                    seccion: seccionFinal,
+                    tanda: tandaFinal
+                };
+                localStorage.setItem('minerd_portadas_completas', JSON.stringify(portadas));
+                console.log('✅ Portada marcada como COMPLETA (fallback):', clave);
+                return true;
+            } catch (e) {
+                console.error('❌ Error marcando portada:', e);
+                return false;
+            }
+        }
+        return false;
+    }
 
-// ✅ También interceptar el botón "Validar Campos" como respaldo
-const btnValidar = document.getElementById('btnValidar');
-if (btnValidar) {
-btnValidar.addEventListener('click', function(e) {
-// Después de validar, si los datos están completos, marcar
-setTimeout(function() {
-if (portadaTieneDatosCompletos()) {
-// Verificar si el botón "Entrar al Sistema" ya está visible
-const btnIngresarVisible = document.getElementById('btnIngresar');
-const buttonRowIngresar = document.getElementById('buttonRowIngresar');
-if (btnIngresarVisible && buttonRowIngresar && buttonRowIngresar.style.display !== 'none') {
-marcarPortadaComoCompleta();
-}
-}
-}, 500);
-}, true);
-}
+    // ============================================
+    // 🚀 CONSTRUIR URL DE REGISTRO DE GRADO
+    // ============================================
+    function construirUrlRegistroDeGrado() {
+        const asignacion = obtenerDatosAsignacion();
+        const datos = obtenerDatosPortada();
+        
+        const gradoFinal = datos.grado || asignacion.grado;
+        const seccionFinal = datos.seccion || asignacion.seccion;
+        const tandaFinal = datos.tanda || asignacion.tanda;
+        
+        let url = 'registro-de-grado.html?grado=' + encodeURIComponent(gradoFinal);
+        if (seccionFinal) url += '&seccion=' + encodeURIComponent(seccionFinal);
+        if (tandaFinal) url += '&tanda=' + encodeURIComponent(tandaFinal);
+        
+        return url;
+    }
 
-console.log('✅ Sistema de marcado de portada inicializado');
-console.log('📌 Cuando completes la portada y entres al sistema, se marcará automáticamente');
-console.log('📌 En los próximos ingresos, irás directo al registro de grado');
-}
+    // ============================================
+    // 🎯 INTERCEPTAR BOTÓN "ENTRAR AL SISTEMA"
+    // ============================================
+    function inicializarBotonIngresar() {
+        const btnIngresar = document.getElementById('btnIngresar');
+        if (!btnIngresar) {
+            console.warn('⚠️ No se encontró el botón "btnIngresar"');
+            return;
+        }
+        
+        // Guardar referencia al handler original (si existe)
+        const handlersOriginales = btnIngresar.onclick;
+        
+        // Limpiar handlers existentes para evitar conflictos
+        btnIngresar.onclick = null;
+        
+        // Agregar nuevo handler con capture: true para ejecutarse primero
+        btnIngresar.addEventListener('click', function(e) {
+            console.log('🎯 Click en "Entrar al Sistema"');
+            
+            // Verificar si la portada tiene datos completos
+            if (!portadaTieneDatosCompletos()) {
+                console.warn('⚠️ La portada no está completa. No se puede entrar al sistema.');
+                // Dejar que portada.js maneje la validación
+                return;
+            }
+            
+            // ✅ Marcar la portada como COMPLETA
+            const marcada = marcarPortadaComoCompleta();
+            console.log('📌 Resultado del marcado:', marcada ? 'EXITOSO ✅' : 'FALLIDO ❌');
+            
+            // ✅ Guardar datos sincronizados para el registro de grado
+            const asignacion = obtenerDatosAsignacion();
+            const datos = obtenerDatosPortada();
+            
+            const gradoFinal = datos.grado || asignacion.grado;
+            const seccionFinal = datos.seccion || asignacion.seccion;
+            const tandaFinal = datos.tanda || asignacion.tanda;
+            
+            try {
+                const datosSincronizacion = {
+                    grado: gradoFinal,
+                    seccion: seccionFinal,
+                    tanda: tandaFinal,
+                    centroEducativo: datos.centroEducativo,
+                    codigo: datos.codigo,
+                    regional: datos.regional,
+                    distrito: datos.distrito,
+                    anioInicio: datos.anioInicio,
+                    anioFin: datos.anioFin,
+                    timestamp: new Date().toISOString()
+                };
+                localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
+                localStorage.setItem('minerd_grado_completo', JSON.stringify({
+                    grado: gradoFinal,
+                    seccion: seccionFinal,
+                    tanda: tandaFinal
+                }));
+                localStorage.setItem('minerd_seccion_actual', seccionFinal);
+                localStorage.setItem('minerd_tanda_actual', tandaFinal);
+                localStorage.setItem('minerd_grado_actual', gradoFinal);
+                
+                if (typeof AuthSystem !== 'undefined' && AuthSystem.guardarGradoSeleccionado) {
+                    const sesion = AuthSystem.obtenerSesion();
+                    if (sesion && sesion.cedula) {
+                        AuthSystem.guardarGradoSeleccionado(sesion.cedula, gradoFinal);
+                    }
+                }
+                
+                console.log('✅ Datos sincronizados guardados');
+            } catch (e) {
+                console.error('❌ Error guardando datos sincronizados:', e);
+            }
+            
+            // 🚀 REDIRIGIR DIRECTAMENTE A REGISTRO-DE-GRADO.HTML
+            const urlDestino = construirUrlRegistroDeGrado();
+            console.log('🚀 Redirigiendo a:', urlDestino);
+            
+            // Pequeño delay para asegurar que todo se guarde
+            setTimeout(function() {
+                window.location.href = urlDestino;
+            }, 300);
+            
+            // Prevenir otros handlers
+            e.stopImmediatePropagation();
+        }, true); // capture: true → se ejecuta ANTES que otros listeners
+        
+        console.log('✅ Botón "Entrar al Sistema" configurado → redirige a registro-de-grado.html');
+    }
 
-// Ejecutar cuando el DOM esté listo
-if (document.readyState === 'loading') {
-document.addEventListener('DOMContentLoaded', inicializarMarcadoPortada);
-} else {
-// Dar tiempo a que otros scripts carguen
-setTimeout(inicializarMarcadoPortada, 300);
-}
+    // ============================================
+    // 🚀 INICIALIZAR
+    // ============================================
+    function inicializar() {
+        // Esperar a que el botón esté disponible
+        const btnIngresar = document.getElementById('btnIngresar');
+        if (btnIngresar) {
+            inicializarBotonIngresar();
+        } else {
+            // El botón se muestra después de validar, esperar con MutationObserver
+            const observer = new MutationObserver(function(mutations, obs) {
+                const btn = document.getElementById('btnIngresar');
+                if (btn) {
+                    inicializarBotonIngresar();
+                    obs.disconnect();
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+            
+            // Timeout de seguridad
+            setTimeout(function() {
+                observer.disconnect();
+                const btn = document.getElementById('btnIngresar');
+                if (btn) inicializarBotonIngresar();
+            }, 5000);
+        }
+        
+        console.log('✅ Sistema de portada + redirección inicializado');
+        console.log('📌 Al completar la portada y hacer clic en "Entrar al Sistema":');
+        console.log('   1. Se marca la portada como COMPLETA');
+        console.log('   2. Se guardan los datos sincronizados');
+        console.log('   3. Se redirige directamente a registro-de-grado.html');
+        console.log('   4. En próximos ingresos, se saltará la portada');
+    }
 
-// Exponer función globalmente para uso manual si es necesario
-window.marcarPortadaComoCompleta = marcarPortadaComoCompleta;
-window.portadaTieneDatosCompletos = portadaTieneDatosCompletos;
+    // Ejecutar cuando el DOM esté listo
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', inicializar);
+    } else {
+        setTimeout(inicializar, 300);
+    }
+
+    // Exponer funciones globalmente
+    window.marcarPortadaComoCompleta = marcarPortadaComoCompleta;
+    window.portadaTieneDatosCompletos = portadaTieneDatosCompletos;
+    window.obtenerDatosAsignacion = obtenerDatosAsignacion;
 })();
 </script>
 </body>
