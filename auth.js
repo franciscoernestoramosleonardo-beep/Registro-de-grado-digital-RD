@@ -5,6 +5,10 @@ Registro de Grado - Nivel Primario
 ✅ MODIFICACIÓN 1: Código corto automático (6-15 dígitos numéricos)
 ✅ MODIFICACIÓN 2: Contraseña alternativa del docente
 ✅ MODIFICACIÓN 3: Gestión de portadas completas (flujo inteligente)
+✅ NUEVO: Sincronización de PORTADAS con Firebase (por cédula)
+✅ NUEVO: Sincronización de BOLETINES con Firebase (por cédula)
+✅ NUEVO: Sincronización de HUELLAS con Firebase
+✅ NUEVO: Verificación de sesión en tiempo real
 ============================================ */
 const AuthSystem = {
 STORAGE_KEY: 'minerd_codigos_docentes',
@@ -14,6 +18,10 @@ CONTRASENAS_KEY: 'minerd_contrasenas_docentes',
 HUELLAS_EQUIPO_KEY: 'minerd_huellas_equipo',
 ASIGNACIONES_COMPLETAS_KEY: 'minerd_asignaciones_completas',
 PORTADAS_COMPLETAS_KEY: 'minerd_portadas_completas',
+// ✅ NUEVO: Claves para sincronización con Firebase
+PORTADAS_FIREBASE_KEY: 'minerd_portadas_firebase_sync',
+BOLETINES_FIREBASE_KEY: 'minerd_boletines_firebase_sync',
+ESTUDIANTES_FIREBASE_KEY: 'minerd_estudiantes_firebase',
 generarHuellaEquipo() {
 const userAgent = navigator.userAgent;
 const screenResolution = `${screen.width}x${screen.height}`;
@@ -42,8 +50,28 @@ return {};
 guardarHuellas(huellas) {
 try {
 localStorage.setItem(this.HUELLAS_EQUIPO_KEY, JSON.stringify(huellas));
+// ✅ NUEVO: Sincronizar huellas con Firebase
+this.sincronizarHuellasConFirebase();
 } catch (e) {
 console.error('Error guardando huellas:', e);
+}
+},
+// ✅ NUEVO: Sincroniza todas las huellas con Firebase
+async sincronizarHuellasConFirebase() {
+try {
+if (!window.guardarHuellasFirebase) return;
+const huellas = this.obtenerHuellas();
+// Enviar cada cédula con sus huellas
+const promesas = [];
+for (const [cedula, listaHuellas] of Object.entries(huellas)) {
+promesas.push(window.guardarHuellasFirebase(cedula, listaHuellas));
+}
+if (promesas.length > 0) {
+await Promise.all(promesas);
+console.log(`✅ Huellas sincronizadas con Firebase (${promesas.length} docentes)`);
+}
+} catch (e) {
+console.warn('⚠️ Error sincronizando huellas con Firebase:', e);
 }
 },
 agregarHuellaUsuario(cedula, huella) {
@@ -582,6 +610,23 @@ encontrado = true;
 } catch (e) {
 console.warn('⚠️ Error eliminando huellas:', e);
 }
+// ✅ NUEVO: Eliminar portadas del docente del localStorage
+try {
+const portadas = this.obtenerPortadasCompletas();
+let portadasEliminadas = 0;
+Object.keys(portadas).forEach(clave => {
+if (clave.includes(`|${cedulaLimpia}|`) || clave.startsWith(`${cedulaLimpia}_`)) {
+delete portadas[clave];
+portadasEliminadas++;
+}
+});
+if (portadasEliminadas > 0) {
+this.guardarPortadasCompletas(portadas);
+cambios.push(`${portadasEliminadas} portada(s)`);
+}
+} catch (e) {
+console.warn('⚠️ Error eliminando portadas locales:', e);
+}
 try {
 const sesion = this.obtenerSesion();
 if (sesion && sesion.cedula === cedulaLimpia) {
@@ -609,11 +654,36 @@ if (clavesBoletin.length > 0) {
 cambios.push(`${clavesBoletin.length} boletín(es)`);
 }
 } catch (e) {}
+// ✅ NUEVO: Eliminar estudiantes locales del docente
+try {
+const registrosSigerd = JSON.parse(localStorage.getItem('registrosSigerd') || '[]');
+const filtrados = registrosSigerd.filter(r => {
+const gradoReg = (r.grado || '').trim().toUpperCase();
+const seccionReg = (r.seccion || '').trim().toUpperCase();
+const tandaReg = (r.tanda || '').trim().toUpperCase();
+// Buscar si este grupo pertenece al docente eliminado
+const asignaciones = this.obtenerAsignacionesDocente(cedulaLimpia);
+const pertenece = asignaciones.some(a =>
+a.grado === gradoReg && a.seccion === seccionReg && a.tanda === tandaReg
+);
+return !pertenece;
+});
+if (filtrados.length !== registrosSigerd.length) {
+localStorage.setItem('registrosSigerd', JSON.stringify(filtrados));
+cambios.push(`${registrosSigerd.length - filtrados.length} estudiante(s) locales`);
+}
+} catch (e) {
+console.warn('⚠️ Error eliminando estudiantes locales:', e);
+}
+// ✅ FIREBASE: eliminar de TODAS las colecciones (contraseñas, códigos, asignaciones, huellas, estudiantes, portadas, boletines)
 if (window.eliminarDocenteCompleto) {
 try {
 console.log('🔥 Iniciando eliminación en Firebase para:', cedulaLimpia);
-await window.eliminarDocenteCompleto(cedulaLimpia);
+const resultado = await window.eliminarDocenteCompleto(cedulaLimpia);
 console.log('✅ Docente eliminado de TODAS las colecciones en Firebase');
+if (resultado && resultado.eliminadoDe) {
+cambios.push(`Firebase: ${resultado.eliminadoDe.join(', ')}`);
+}
 } catch (error) {
 console.error('❌ Error eliminando de Firebase:', error);
 cambios.push('error en Firebase: ' + error.message);
@@ -640,9 +710,7 @@ const estadoDocente = this.obtenerEstadoDocente(cedula);
 if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
 return {
 exito: false,
-mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.
-Motivo: ${estadoDocente.motivoBloqueo || 'Sin motivo especificado'}
-Contacte al administrador.`
+mensaje: `🔒 Su acceso ha sido bloqueado por el administrador. Motivo: ${estadoDocente.motivoBloqueo || 'Sin motivo especificado'} Contacte al administrador.`
 };
 }
 if (!this.validarCedula(cedula)) {
@@ -662,9 +730,7 @@ return { exito: false, mensaje: 'Su acceso ha sido pausado por el administrador.
 if (existente.estado === 'bloqueado') {
 return {
 exito: false,
-mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.
-Motivo: ${existente.motivoBloqueo || 'Sin motivo'}
-Contacte al administrador.`
+mensaje: `🔒 Su acceso ha sido bloqueado por el administrador. Motivo: ${existente.motivoBloqueo || 'Sin motivo'} Contacte al administrador.`
 };
 }
 let accesoValido = false;
@@ -687,10 +753,8 @@ const huellaActual = this.generarHuellaEquipo();
 const huellasAutorizadas = this.obtenerHuellasUsuario(cedula);
 if (huellasAutorizadas.length > 0 && !huellasAutorizadas.includes(huellaActual)) {
 const autorizar = confirm(
-`⚠️ Este equipo no está autorizado para el usuario ${cedula}.
-` +
-`¿Desea autorizar este equipo para acceder?
-` +
+`⚠️ Este equipo no está autorizado para el usuario ${cedula}.` +
+`¿Desea autorizar este equipo para acceder?` +
 `(Si selecciona "Cancelar", el acceso será denegado)`
 );
 if (!autorizar) {
@@ -718,11 +782,93 @@ huellaEquipo: huellaActual,
 tipoAcceso: tipoAcceso
 };
 localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
+
+// ✅ NUEVO: Cargar datos del docente desde Firebase al iniciar sesión
+this.cargarDatosDocenteDesdeFirebase(cedula);
+
 return {
 exito: true,
 mensaje: 'Acceso exitoso. Bienvenido.',
 session: session
 };
+},
+// ✅ NUEVO: Carga portada, boletines y estudiantes del docente desde Firebase
+async cargarDatosDocenteDesdeFirebase(cedula) {
+try {
+if (!cedula) return;
+console.log(`🔄 Cargando datos del docente ${cedula} desde Firebase...`);
+
+// 1. Cargar portada
+if (window.cargarPortadaFirebase) {
+try {
+const resPortada = await window.cargarPortadaFirebase(cedula);
+if (resPortada && resPortada.exito && resPortada.datos && resPortada.datos.datos) {
+// Guardar portada en localStorage bajo la clave del docente
+localStorage.setItem(`portada_docente_${cedula}`, JSON.stringify(resPortada.datos.datos));
+console.log(`✅ Portada cargada desde Firebase para ${cedula}`);
+} else {
+console.log(`ℹ️ Docente ${cedula} no tiene portada en Firebase (docente nuevo, portada vacía)`);
+// Asegurar que la portada esté vacía para docentes nuevos
+localStorage.removeItem(`portada_docente_${cedula}`);
+}
+} catch (errPort) {
+console.warn('⚠️ Error cargando portada desde Firebase:', errPort);
+}
+}
+
+// 2. Cargar boletines
+if (window.cargarBoletinFirebase) {
+try {
+const resBoletin = await window.cargarBoletinFirebase(cedula);
+if (resBoletin && resBoletin.exito && resBoletin.datos && resBoletin.datos.datos) {
+localStorage.setItem(`boletines_docente_${cedula}`, JSON.stringify(resBoletin.datos.datos));
+console.log(`✅ Boletines cargados desde Firebase para ${cedula}`);
+} else {
+console.log(`ℹ️ Docente ${cedula} no tiene boletines en Firebase`);
+localStorage.removeItem(`boletines_docente_${cedula}`);
+}
+} catch (errBol) {
+console.warn('⚠️ Error cargando boletines desde Firebase:', errBol);
+}
+}
+
+// 3. Cargar estudiantes (filtrar por docenteUid)
+try {
+const estudiantesFirebase = JSON.parse(localStorage.getItem(this.ESTUDIANTES_FIREBASE_KEY) || '[]');
+const estudiantesDelDocente = estudiantesFirebase.filter(e => e.docenteUid === cedula);
+if (estudiantesDelDocente.length > 0) {
+// Combinar con registros locales existentes
+const registrosLocales = JSON.parse(localStorage.getItem('registrosSigerd') || '[]');
+const gruposDocente = this.obtenerAsignacionesDocente(cedula);
+// Para cada grupo asignado al docente, traer sus estudiantes
+gruposDocente.forEach(asig => {
+const grupo = estudiantesDelDocente.find(e =>
+e.grado === asig.grado && e.seccion === asig.seccion && e.tanda === asig.tanda
+);
+if (grupo && grupo.estudiantes && Array.isArray(grupo.estudiantes)) {
+// Filtrar registros locales de este grupo y reemplazar con los de Firebase
+const otrosRegistros = registrosLocales.filter(r =>
+!(r.grado === asig.grado && r.seccion === asig.seccion && r.tanda === asig.tanda)
+);
+const nuevosRegistros = [...otrosRegistros, ...grupo.estudiantes];
+localStorage.setItem('registrosSigerd', JSON.stringify(nuevosRegistros));
+console.log(`✅ ${grupo.estudiantes.length} estudiantes cargados para ${asig.grado}-${asig.seccion}-${asig.tanda}`);
+}
+});
+}
+} catch (errEst) {
+console.warn('⚠️ Error cargando estudiantes desde Firebase:', errEst);
+}
+
+// Emitir evento para que otras páginas se actualicen
+window.dispatchEvent(new CustomEvent('datosDocenteCargados', {
+detail: { cedula, timestamp: Date.now() }
+}));
+
+console.log(`✅ Datos del docente ${cedula} cargados completamente`);
+} catch (e) {
+console.error('❌ Error general cargando datos del docente:', e);
+}
 },
 generarCodigo(cedula, nombre) {
 if (!this.validarCedula(cedula)) {
@@ -802,7 +948,106 @@ if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
 this.cerrarSesion();
 return { valido: false, motivo: `Su acceso ha sido bloqueado por el administrador.` };
 }
+// ✅ NUEVO: Verificar que el docente siga existiendo en contraseñas
+const contrasenas = this.obtenerContrasenas();
+const docenteExiste = contrasenas.find(c => c.cedula === session.cedula);
+if (!docenteExiste) {
+this.cerrarSesion();
+return { valido: false, motivo: 'Su usuario ha sido eliminado del sistema.' };
+}
+if (docenteExiste.estado === 'pausado') {
+this.cerrarSesion();
+return { valido: false, motivo: 'Su acceso ha sido pausado por el administrador.' };
+}
+if (docenteExiste.estado === 'bloqueado') {
+this.cerrarSesion();
+return { valido: false, motivo: `Su acceso ha sido bloqueado. Motivo: ${docenteExiste.motivoBloqueo || 'Sin motivo'}` };
+}
 return { valido: true, session: session };
+},
+// ✅ NUEVO: Verificación reforzada en tiempo real (para usar con setInterval)
+verificarSesionEnTiempoReal() {
+const session = this.obtenerSesion();
+if (!session) return { valido: false, motivo: 'No hay sesión activa', accion: 'logout' };
+
+// Releer directamente del localStorage (por si onSnapshot lo actualizó)
+const contrasenasRaw = localStorage.getItem(this.CONTRASENAS_KEY);
+let contrasenas = [];
+try { contrasenas = contrasenasRaw ? JSON.parse(contrasenasRaw) : []; } catch (e) {}
+
+const docente = contrasenas.find(c => c.cedula === session.cedula);
+if (!docente) {
+this.cerrarSesion();
+return { valido: false, motivo: 'Su usuario fue ELIMINADO por el administrador.', accion: 'logout' };
+}
+if (docente.estado === 'bloqueado') {
+this.cerrarSesion();
+return { valido: false, motivo: `Su acceso fue BLOQUEADO. Motivo: ${docente.motivoBloqueo || 'Sin motivo'}`, accion: 'logout' };
+}
+if (docente.estado === 'pausado') {
+this.cerrarSesion();
+return { valido: false, motivo: 'Su acceso fue PAUSADO por el administrador.', accion: 'logout' };
+}
+return { valido: true, session, docente };
+},
+// ✅ NUEVO: Inicia el monitoreo en tiempo real de la sesión
+iniciarMonitoreoSesion(intervaloMs = 3000) {
+if (this._intervaloMonitoreo) return;
+console.log('👁️ Iniciando monitoreo de sesión en tiempo real...');
+
+// Listener para cambios en contraseñas (cuando el admin modifica algo)
+this._listenerContrasenas = () => {
+const session = this.obtenerSesion();
+if (!session) return;
+const resultado = this.verificarSesionEnTiempoReal();
+if (!resultado.valido) {
+console.warn('⚠️ Sesión invalidada:', resultado.motivo);
+this._mostrarAlertaCierreSesion(resultado.motivo);
+}
+};
+document.addEventListener('contrasenasFirebaseActualizadas', this._listenerContrasenas);
+document.addEventListener('passwordChanged', this._listenerContrasenas);
+document.addEventListener('docenteEliminado', (e) => {
+const session = this.obtenerSesion();
+if (session && e.detail && e.detail.cedula === session.cedula) {
+this._mostrarAlertaCierreSesion('Su usuario fue eliminado del sistema.');
+}
+});
+
+this._intervaloMonitoreo = setInterval(() => {
+const session = this.obtenerSesion();
+if (!session) {
+this.detenerMonitoreoSesion();
+return;
+}
+const resultado = this.verificarSesionEnTiempoReal();
+if (!resultado.valido) {
+this._mostrarAlertaCierreSesion(resultado.motivo);
+}
+}, intervaloMs);
+},
+// ✅ NUEVO: Detiene el monitoreo
+detenerMonitoreoSesion() {
+if (this._intervaloMonitoreo) {
+clearInterval(this._intervaloMonitoreo);
+this._intervaloMonitoreo = null;
+}
+if (this._listenerContrasenas) {
+document.removeEventListener('contrasenasFirebaseActualizadas', this._listenerContrasenas);
+document.removeEventListener('passwordChanged', this._listenerContrasenas);
+this._listenerContrasenas = null;
+}
+console.log('🛑 Monitoreo de sesión detenido');
+},
+// ✅ NUEVO: Muestra alerta y redirige al login
+_mostrarAlertaCierreSesion(motivo) {
+this.detenerMonitoreoSesion();
+this.cerrarSesion();
+alert(`⚠️ SESIÓN CERRADA\n\n${motivo}\n\nSerá redirigido al login.`);
+// Intentar redirigir al login si existe
+if (window.location && !window.location.href.includes('login')) {
+window.location.href = 'login.html';
+}
 },
 obtenerHistorial() {
 return this.obtenerCodigos();
@@ -959,6 +1204,7 @@ mensaje: `Grado "${grado}" eliminado correctamente`,
 grados: existente.grados
 };
 },
+// ✅ MODIFICADO: Ahora también sincroniza boletines con Firebase
 guardarDatosGrado(cedula, grado, datos) {
 if (!cedula || !grado) {
 return { exito: false, mensaje: 'Cédula y grado requeridos' };
@@ -972,10 +1218,34 @@ fechaActualizacion: new Date().toISOString()
 };
 try {
 localStorage.setItem(key, JSON.stringify(dataToSave));
+// ✅ NUEVO: Sincronizar TODOS los boletines del docente con Firebase
+this.sincronizarBoletinesConFirebase(cedula);
 return { exito: true, mensaje: 'Datos guardados correctamente' };
 } catch (e) {
 console.error('Error guardando datos del grado:', e);
 return { exito: false, mensaje: 'Error al guardar los datos' };
+}
+},
+// ✅ NUEVO: Sincroniza todos los boletines del docente con Firebase
+async sincronizarBoletinesConFirebase(cedula) {
+try {
+if (!window.guardarBoletinFirebase || !cedula) return;
+// Recolectar todos los boletines del docente del localStorage
+const boletines = {};
+for (let i = 0; i < localStorage.length; i++) {
+const key = localStorage.key(i);
+if (key && key.startsWith(`boletin_${cedula}_`)) {
+try {
+const data = JSON.parse(localStorage.getItem(key));
+const grado = key.replace(`boletin_${cedula}_`, '');
+boletines[grado] = data;
+} catch (e) {}
+}
+}
+await window.guardarBoletinFirebase(cedula, boletines);
+console.log(`✅ Boletines sincronizados con Firebase para ${cedula} (${Object.keys(boletines).length} grados)`);
+} catch (e) {
+console.warn('⚠️ Error sincronizando boletines con Firebase:', e);
 }
 },
 obtenerDatosGrado(cedula, grado) {
@@ -1246,9 +1516,21 @@ return usuarios;
 // ✅ MODIFICACIÓN 3: GESTIÓN DE PORTADAS COMPLETAS
 // Permite saber si la portada de un grado ya fue completada
 // para redirigir directamente al registro de grado
+// ✅ AHORA SINCRONIZADO CON FIREBASE (por cédula del docente)
 // ============================================
 obtenerPortadasCompletas() {
 try {
+// ✅ NUEVO: Primero intentar cargar desde la sesión activa del docente
+const sesion = this.obtenerSesion();
+if (sesion && sesion.cedula) {
+const portadaDocente = localStorage.getItem(`portada_docente_${sesion.cedula}`);
+if (portadaDocente) {
+try {
+return JSON.parse(portadaDocente);
+} catch (e) {}
+}
+}
+// Fallback: portadas globales legacy
 const datos = localStorage.getItem(this.PORTADAS_COMPLETAS_KEY);
 return datos ? JSON.parse(datos) : {};
 } catch (e) {
@@ -1258,7 +1540,17 @@ return {};
 },
 guardarPortadasCompletas(portadas) {
 try {
+// ✅ NUEVO: Si hay sesión activa, guardar portada específica del docente en Firebase
+const sesion = this.obtenerSesion();
+if (sesion && sesion.cedula && window.guardarPortadaFirebase) {
+localStorage.setItem(`portada_docente_${sesion.cedula}`, JSON.stringify(portadas));
+window.guardarPortadaFirebase(sesion.cedula, portadas)
+.then(() => console.log(`✅ Portadas del docente ${sesion.cedula} sincronizadas con Firebase`))
+.catch(err => console.warn('⚠️ Error sincronizando portadas con Firebase:', err));
+} else {
+// Fallback legacy
 localStorage.setItem(this.PORTADAS_COMPLETAS_KEY, JSON.stringify(portadas));
+}
 } catch (e) {
 console.error('Error guardando portadas completas:', e);
 }
@@ -1317,8 +1609,63 @@ return portadas[clave] || null;
 listarPortadasCompletas() {
 const portadas = this.obtenerPortadasCompletas();
 return Object.values(portadas).filter(p => p.completa === true);
+},
+// ✅ NUEVO: Cargar portada específica de un docente desde Firebase
+async cargarPortadaDocenteDesdeFirebase(cedula) {
+try {
+if (!window.cargarPortadaFirebase || !cedula) return null;
+const resultado = await window.cargarPortadaFirebase(cedula);
+if (resultado && resultado.exito && resultado.datos && resultado.datos.datos) {
+localStorage.setItem(`portada_docente_${cedula}`, JSON.stringify(resultado.datos.datos));
+console.log(`✅ Portada de ${cedula} cargada desde Firebase`);
+return resultado.datos.datos;
+} else {
+// Docente nuevo → portada vacía
+localStorage.removeItem(`portada_docente_${cedula}`);
+console.log(`ℹ️ Docente ${cedula} no tiene portada en Firebase (vacía)`);
+return {};
+}
+} catch (e) {
+console.warn('⚠️ Error cargando portada desde Firebase:', e);
+return null;
+}
+},
+// ✅ NUEVO: Guardar portada específica de un docente en Firebase
+async guardarPortadaDocenteEnFirebase(cedula, portadas) {
+try {
+if (!window.guardarPortadaFirebase || !cedula) return false;
+localStorage.setItem(`portada_docente_${cedula}`, JSON.stringify(portadas));
+await window.guardarPortadaFirebase(cedula, portadas);
+console.log(`✅ Portada de ${cedula} guardada en Firebase`);
+return true;
+} catch (e) {
+console.warn('⚠️ Error guardando portada en Firebase:', e);
+return false;
+}
 }
 };
+// ✅ NUEVO: Auto-iniciar monitoreo de sesión si hay sesión activa
+document.addEventListener('DOMContentLoaded', function() {
+if (AuthSystem.estaAutenticado()) {
+AuthSystem.iniciarMonitoreoSesion(3000);
+console.log('👁️ Monitoreo de sesión iniciado automáticamente');
+}
+// ✅ NUEVO: Escuchar evento de datos cargados desde Firebase
+document.addEventListener('estudiantesFirebaseActualizados', function(e) {
+const sesion = AuthSystem.obtenerSesion();
+if (sesion && sesion.cedula) {
+console.log('🔄 Estudiantes actualizados desde Firebase, recargando datos del docente...');
+AuthSystem.cargarDatosDocenteDesdeFirebase(sesion.cedula);
+}
+});
+document.addEventListener('portadasFirebaseActualizadas', function(e) {
+const sesion = AuthSystem.obtenerSesion();
+if (sesion && sesion.cedula) {
+console.log('🔄 Portadas actualizadas desde Firebase, recargando...');
+AuthSystem.cargarPortadaDocenteDesdeFirebase(sesion.cedula);
+}
+});
+});
 if (typeof module !== 'undefined' && module.exports) {
 module.exports = AuthSystem;
 }
