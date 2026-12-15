@@ -6,18 +6,21 @@
 
 <!-- Conectar con Firebase (desde archivo centralizado) -->
 <script type="module">
-    import { db, auth, collection, addDoc, firebaseDisponible } from './firebase-config.js';
+    import { db, auth, firebaseDisponible } from './firebase-config.js';
+    import { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
     
     if (firebaseDisponible) {
         console.log('✅ Firebase conectado en formulario');
+        window.db = db;
+        window.auth = auth;
+        // Exponer funciones de Firestore globalmente
+        window.firestore = { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc };
+        // Exponer funciones de Storage globalmente
+        window.storage = { getStorage, ref, uploadBytes, getDownloadURL, deleteObject };
     } else {
         console.warn('⚠️ Firebase no disponible');
     }
-    
-    window.db = db;
-    window.auth = auth;
-    window.collection = collection;
-    window.addDoc = addDoc;
 </script>
 
 
@@ -2554,157 +2557,527 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 <!-- ==========================================
-     GUARDAR ESTUDIANTE EN FIREBASE (CORREGIDO)
+     LÓGICA PRINCIPAL DEL FORMULARIO (FIREBASE ONLY)
      ========================================== -->
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    const btnGuardar = document.getElementById('btnGuardar');
-    
-    if (btnGuardar) {
-        // Clonamos el botón para eliminar cualquier evento previo (evita guardados dobles)
-        const nuevoBtnGuardar = btnGuardar.cloneNode(true);
-        btnGuardar.parentNode.replaceChild(nuevoBtnGuardar, btnGuardar);
+// ==========================================
+// 1. FUNCIÓN GLOBAL PARA ELIMINAR DATOS DEL DOCENTE (Punto 1)
+// ==========================================
+window.eliminarDatosDocenteCompleto = async function(docenteUid) {
+    if (!docenteUid) return { exito: false, error: "UID de docente requerido" };
+    try {
+        const { db } = window;
+        const { collection, query, where, getDocs, deleteDoc, doc } = window.firestore;
+        const { getStorage, ref, deleteObject } = window.storage;
+        const storage = getStorage();
 
-        nuevoBtnGuardar.addEventListener('click', async function(e) {
-            e.preventDefault();
+        const colecciones = ["estudiantes", "portadas", "boletines", "asistencia", "evaluaciones"];
+        let totalEliminados = 0;
 
-            // 1. Validación básica (Nombre y Apellido son obligatorios)
-            const nombre = document.getElementById('nombre')?.value.trim();
-            const apellido = document.getElementById('apellido')?.value.trim();
+        for (const col of colecciones) {
+            const q = query(collection(db, col), where("docenteUid", "==", docenteUid));
+            const snapshot = await getDocs(q);
+            const batchPromises = [];
             
-            if (!nombre || !apellido) {
-                if (typeof window.mostrarToastFormulario === 'function') {
-                    window.mostrarToastFormulario('❌ El Nombre y el Apellido son obligatorios.');
-                } else {
-                    alert('❌ El Nombre y el Apellido son obligatorios.');
+            snapshot.forEach((document) => {
+                const data = document.data();
+                // Si es estudiante, borrar su foto de Storage
+                if (col === "estudiantes" && data.fotoStoragePath) {
+                    batchPromises.push(deleteObject(ref(storage, data.fotoStoragePath)).catch(e => console.warn("No se pudo borrar foto:", e)));
                 }
-                return;
+                batchPromises.push(deleteDoc(doc(db, col, document.id)));
+                totalEliminados++;
+            });
+            
+            await Promise.all(batchPromises);
+        }
+        console.log(`✅ Eliminados ${totalEliminados} documentos asociados al docente ${docenteUid}`);
+        return { exito: true, total: totalEliminados };
+    } catch (error) {
+        console.error("❌ Error eliminando datos del docente:", error);
+        return { exito: false, error: error.message };
+    }
+};
+
+// ==========================================
+// 2. MÓDULO FORMULARIO SIGERD (Puntos 2, 3, 4)
+// ==========================================
+const FormularioSigerd = (function() {
+'use strict';
+
+let datosParajeBarrio = null;
+let contadorOrden = 1;
+let registros = [];
+let modoEdicion = false;
+let indiceEdicion = -1;
+let ordenAZActivo = false;
+let archivoFotoSeleccionado = null;
+let sistemaFotoInicializado = false;
+let edadConfirmada = false;
+let edadActualDetectada = null;
+let elementos = {};
+
+const NACIONALIDAD_POR_DEFECTO = 'DOMINICANO/A';
+const NACIONALIDADES = ['DOMINICANO/A', 'HAITIANO/A', 'AFRICANO/A', 'ANTIGUANO/A', 'ARGENTINO/A', 'ASIÁTICO/A', 'BAHAMEÑO/A', 'BARBADENSE', 'BELICEÑO/A', 'BOLIVIANO/A', 'BRASILEÑO/A', 'CANADIENSE', 'CHILENO/A', 'COLOMBIANO/A', 'COSTARRICENSE', 'CUBANO/A', 'DOMINIQUÉS/A', 'ECUATORIANO/A', 'EUROPEO/A', 'GRANADINO/A', 'GUATEMALTECO/A', 'GUYANÉS/A', 'HONDUREÑO/A', 'JAMAICANO/A', 'MEXICANO/A', 'NICARAGÜENSE', 'OCEANIANO/A', 'OTRO', 'PANAMEÑO/A', 'PARAGUAYO/A', 'PERUANO/A', 'SALVADOREÑO/A', 'SANCRISTOBALEÑO/A', 'SANTALUCENSE/A', 'SANVICENTINO/A', 'SURINAMÉS/A', 'TRINITARIO/A', 'URUGUAYO/A', 'VENEZOLANO/A'];
+const PARENTESCOS = ['PADRE', 'MADRE', 'TUTOR(A)', 'ABUELO(A)', 'HERMANO(A)', 'TÍO(A)', 'PRIMO(A)', 'VECINO(A)', 'AMIGO(A)', 'ENCARGADO(A)', 'OTRO'];
+const EDADES_POR_GRADO = { 1: { oficial: 6, min: 5, max: 7, nombre: '1er Grado' }, 2: { oficial: 7, min: 6, max: 8, nombre: '2do Grado' }, 3: { oficial: 8, min: 7, max: 9, nombre: '3er Grado' }, 4: { oficial: 9, min: 8, max: 10, nombre: '4to Grado' }, 5: { oficial: 10, min: 9, max: 11, nombre: '5to Grado' }, 6: { oficial: 11, min: 10, max: 12, nombre: '6to Grado' } };
+
+function esc(valor) { if (!valor && valor !== 0) return ''; return String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function generarUID() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+
+// Genera un ID único y determinista para evitar duplicados (Punto 4)
+function generarDocId(docenteUid, nombre, apellido, grado, seccion) {
+    const clean = (str) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").substring(0, 15).toUpperCase();
+    return `${clean(docenteUid || 'anonimo')}_${clean(nombre || 'SIN')}_${clean(apellido || 'NOMBRE')}_${clean(grado || 'GRADO')}_${clean(seccion || 'SEC')}`;
+}
+
+function obtenerGrupoActual() {
+    const urlParams = new URLSearchParams(window.location.search);
+    return {
+        grado: (urlParams.get('grado') || 'PRIMER GRADO').trim().toUpperCase(),
+        seccion: (urlParams.get('seccion') || 'A').trim().toUpperCase(),
+        tanda: (urlParams.get('tanda') || 'MATUTINA').trim().toUpperCase()
+    };
+}
+
+function obtenerRegistrosFiltrados() {
+    const grupo = obtenerGrupoActual();
+    return registros.filter(r => (r.grado || '').toUpperCase() === grupo.grado && (r.seccion || '').toUpperCase() === grupo.seccion && (r.tanda || '').toUpperCase() === grupo.tanda);
+}
+
+// CARGA EN TIEMPO REAL DESDE FIREBASE (Punto 2)
+async function cargarRegistrosDesdeFirebase() {
+    try {
+        mostrarMensaje('🔄 Conectando a la base de datos en tiempo real...', 'info');
+        const { db, auth } = window;
+        if (!db) throw new Error("Firebase no inicializado");
+        
+        const { collection, query, where, onSnapshot } = window.firestore;
+        const grupo = obtenerGrupoActual();
+        const docenteUid = auth?.currentUser?.uid || 'anonimo';
+
+        const q = query(
+            collection(db, "estudiantes"),
+            where("docenteUid", "==", docenteUid),
+            where("grado", "==", grupo.grado),
+            where("seccion", "==", grupo.seccion),
+            where("tanda", "==", grupo.tanda)
+        );
+        
+        onSnapshot(q, (querySnapshot) => {
+            registros = [];
+            querySnapshot.forEach((docSnapshot) => {
+                let data = docSnapshot.data();
+                data.docId = docSnapshot.id; // Guardar el ID del documento
+                if (!data.uid) data.uid = generarUID();
+                registros.push(data);
+            });
+            
+            reasignarOrdenes();
+            renderizarTabla();
+            actualizarContadorOrden();
+            actualizarBotonOrdenarAZ();
+            
+            if (!window.firebaseLoaded) {
+                window.firebaseLoaded = true;
+                mostrarMensaje(`✅ ${registros.length} estudiantes cargados en tiempo real.`, 'success');
+            }
+        }, (error) => {
+            console.error("❌ Error escuchando cambios en Firebase:", error);
+            mostrarMensaje('❌ Error de conexión en tiempo real.', 'error');
+        });
+    } catch (error) {
+        console.error("❌ Error cargando de Firebase:", error);
+        mostrarMensaje('❌ Error de conexión. Verifique su internet.', 'error');
+    }
+}
+
+function reasignarOrdenes() {
+    const filtrados = obtenerRegistrosFiltrados();
+    if (filtrados.length === 0) return;
+    filtrados.sort((a, b) => {
+        const nombreA = `${(a.nombre || '').toUpperCase()} ${(a.apellido || '').toUpperCase()}`.trim();
+        const nombreB = `${(b.nombre || '').toUpperCase()} ${(b.apellido || '').toUpperCase()}`.trim();
+        return nombreA.localeCompare(nombreB, 'es');
+    });
+    filtrados.forEach((registro, idx) => { registro.orden = (idx + 1).toString(); });
+}
+
+function actualizarContadorOrden() {
+    const filtrados = obtenerRegistrosFiltrados();
+    contadorOrden = filtrados.length === 0 ? 1 : Math.max(...filtrados.map(r => parseInt(r.orden) || 0)) + 1;
+    if (elementos.ordenInput) elementos.ordenInput.value = contadorOrden;
+}
+
+function actualizarBotonOrdenarAZ() {
+    if (!elementos.btnOrdenarAZ) return;
+    const filtrados = obtenerRegistrosFiltrados();
+    if (filtrados.length === 0) {
+        elementos.btnOrdenarAZ.disabled = false;
+        elementos.btnOrdenarAZ.classList.remove('activo');
+        elementos.btnOrdenarAZ.textContent = '🔤 Ordenar A-Z (Nombre)';
+        return;
+    }
+    elementos.btnOrdenarAZ.disabled = false;
+    elementos.btnOrdenarAZ.classList.remove('activo');
+    elementos.btnOrdenarAZ.textContent = '🔤 Ordenar A-Z (Nombre)';
+}
+
+function renderizarTabla() {
+    const filtrados = obtenerRegistrosFiltrados();
+    if (filtrados.length === 0) {
+        elementos.totalRegistros.textContent = 'Total: 0 registros';
+        elementos.tablaBody.innerHTML = `<tr class="fila-vacia"><td colspan="37">No hay registros para este grupo</td></tr>`;
+        return;
+    }
+    elementos.totalRegistros.textContent = `Total: ${filtrados.length} registros`;
+    elementos.tablaBody.innerHTML = '';
+    
+    let registrosMostrar = [...filtrados];
+    if (ordenAZActivo) {
+        registrosMostrar.sort((a, b) => {
+            const nombreA = `${(a.nombre || '').toUpperCase()} ${(a.apellido || '').toUpperCase()}`.trim();
+            const nombreB = `${(b.nombre || '').toUpperCase()} ${(b.apellido || '').toUpperCase()}`.trim();
+            return nombreA.localeCompare(nombreB, 'es');
+        });
+    } else {
+        registrosMostrar.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
+    }
+
+    registrosMostrar.forEach((reg, posicionVisual) => {
+        const tr = document.createElement('tr');
+        const idxReal = registros.findIndex(r => r.docId === reg.docId);
+        tr.dataset.idx = idxReal;
+        
+        const miniaturaHTML = reg.fotoUrl ? `<img src="${reg.fotoUrl}" style="width:40px;height:40px;border-radius:4px;object-fit:cover;border:1px solid #d3e0ea;" />` : '<div style="width:40px;height:40px;border-radius:4px;border:1px dashed #d3e0ea;display:flex;align-items:center;justify-content:center;font-size:18px;color:#b0c8d8;background:#fafbfc;">📷</div>';
+        
+        tr.innerHTML = `
+            <td><strong>${posicionVisual + 1}</strong></td><td>${esc(reg.id)}</td><td>${miniaturaHTML}</td>
+            <td>${esc(reg.nombre)}</td><td>${esc(reg.apellido)}</td><td>${esc(reg.grado)}</td><td>${esc(reg.seccion)}</td><td>${esc(reg.tanda)}</td>
+            <td>${esc(reg.nacionalidad)}</td><td>${esc(reg.parentesco)}</td><td>${esc(reg.sexo)}</td><td>${esc(reg.fechaNac)}</td>
+            <td>${esc(reg.edad)}</td><td>${esc(reg.libro)}</td><td>${esc(reg.folio)}</td><td>${esc(reg.direccion)}</td>
+            <td>${esc(reg.provincia)}</td><td>${esc(reg.municipio)}</td><td>${esc(reg.barrio)}</td><td>${esc(reg.telefono)}</td>
+            <td>${esc(reg.nuevoInscrito)}</td><td>${esc(reg.retirado)}</td><td>${esc(reg.condicion)}</td><td>${esc(reg.preprimario)}</td>
+            <td>${esc(reg.neae)}</td><td>${esc(reg.enfermedades)}</td><td>${esc(reg.medicamentos)}</td>
+            <td>${esc(reg.emergenciaNombre)}</td><td>${esc(reg.emergenciaTelefono)}</td><td>${esc(reg.tutorTipo)}</td>
+            <td>${esc(reg.tutorCedula)}</td><td>${esc(reg.tutorTelefono)}</td><td>${esc(reg.tutorDireccion)}</td>
+            <td>${esc(reg.tutorEscolaridad || '-')}</td><td>${esc(reg.tutorOcupacion || '-')}</td>
+            <td style="font-size:0.65rem;color:#6b8a9e;">${esc(reg.fecha)}</td>
+            <td><button type="button" class="btn-eliminar-fila" data-idx="${idxReal}" title="Eliminar">🗑️</button></td>
+        `;
+        tr.addEventListener('click', function(e) {
+            if (e.target.closest('.btn-eliminar-fila')) return;
+            const idx = parseInt(this.dataset.idx);
+            if (!isNaN(idx) && idx >= 0 && idx < registros.length) cargarRegistroParaEditar(idx);
+        });
+        tr.querySelector('.btn-eliminar-fila').addEventListener('click', function(e) {
+            e.stopPropagation();
+            const idx = parseInt(this.dataset.idx);
+            if (!isNaN(idx) && idx >= 0 && idx < registros.length) eliminarRegistro(idx);
+        });
+        elementos.tablaBody.appendChild(tr);
+    });
+}
+
+async function guardarRegistro() {
+    if (!validarFormularioCompleto()) return;
+    const datos = construirObjetoRegistro();
+    const { db, auth } = window;
+    const docenteUid = auth?.currentUser?.uid || 'anonimo';
+    
+    let fotoUrl = null;
+    let fotoStoragePath = null;
+    
+    // SUBIDA DE FOTO A FIREBASE STORAGE (Punto 3)
+    if (archivoFotoSeleccionado) {
+        mostrarMensaje('📤 Subiendo foto a Firebase Storage...', 'info');
+        try {
+            const { getStorage, ref, uploadBytes, getDownloadURL } = window.storage;
+            const storage = getStorage();
+            const clean = (str) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+            const fotoId = `${clean(datos.nombre)}_${clean(datos.apellido)}_${Date.now()}`;
+            fotoStoragePath = `fotos_estudiantes/${docenteUid}/${fotoId}.jpg`;
+            const storageRef = ref(storage, fotoStoragePath);
+            await uploadBytes(storageRef, archivoFotoSeleccionado);
+            fotoUrl = await getDownloadURL(storageRef);
+        } catch (e) {
+            console.error("Error subiendo foto:", e);
+            mostrarMensaje('⚠️ Foto no pudo subirse, se guardará sin ella.', 'warning');
+        }
+    }
+
+    // Generar docId único para evitar duplicados (Punto 4)
+    const docId = generarDocId(docenteUid, datos.nombre, datos.apellido, datos.grado, datos.seccion);
+
+    const registro = { 
+        ...datos, 
+        uid: generarUID(), 
+        docId: docId,
+        docenteUid: docenteUid,
+        orden: '0', 
+        fecha: obtenerFecha(),
+        fotoUrl: fotoUrl,
+        fotoStoragePath: fotoStoragePath,
+        sincronizadoEnFirebase: new Date().toISOString()
+    };
+
+    try {
+        mostrarMensaje('💾 Guardando en la base de datos...', 'info');
+        const { doc, setDoc } = window.firestore;
+        // setDoc con merge: true garantiza que si el docId ya existe, se actualiza en lugar de duplicar
+        await setDoc(doc(db, "estudiantes", docId), registro, { merge: true });
+        
+        registros.push(registro);
+        reasignarOrdenes();
+        renderizarTabla();
+        actualizarContadorOrden();
+        actualizarBotonOrdenarAZ();
+        
+        mostrarMensaje(`✅ Registro guardado exitosamente.\n\nNúmero de orden: ${registro.orden}\nNombre: ${registro.nombre} ${registro.apellido}`, 'success');
+        limpiarFormulario();
+    } catch (error) {
+        console.error(error);
+        mostrarMensaje('❌ Error al guardar en Firebase: ' + error.message, 'error');
+    }
+}
+
+async function eliminarRegistro(index) {
+    if (index < 0 || index >= registros.length) return;
+    const reg = registros[index];
+    const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
+    
+    if (confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) {
+        try {
+            mostrarMensaje('🗑️ Eliminando de la base de datos...', 'info');
+            const { db } = window;
+            const { doc, deleteDoc } = window.firestore;
+            
+            if (reg.docId) await deleteDoc(doc(db, "estudiantes", reg.docId));
+            
+            // Borrar foto de Storage si existe
+            if (reg.fotoStoragePath) {
+                try {
+                    const { getStorage, ref, deleteObject } = window.storage;
+                    await deleteObject(ref(getStorage(), reg.fotoStoragePath));
+                } catch(e) { console.warn("No se pudo borrar la foto:", e); }
             }
 
-            // 2. Verificar que Firebase esté disponible (definido en el <head>)
-            if (!window.db || !window.addDoc || !window.collection) {
-                console.error('⚠️ Firebase no disponible. Revisa firebase-config.js');
-                if (typeof window.mostrarToastFormulario === 'function') {
-                    window.mostrarToastFormulario('⚠️ Error de conexión con la base de datos.');
-                }
-                return;
-            }
+            registros.splice(index, 1);
+            reasignarOrdenes();
+            renderizarTabla();
+            actualizarContadorOrden();
+            actualizarBotonOrdenarAZ();
+            
+            if (modoEdicion && indiceEdicion === index) cancelarEdicion();
+            else if (modoEdicion && indiceEdicion > index) indiceEdicion--;
+            
+            mostrarMensaje(`✅ Registro eliminado exitosamente.`, 'success');
+        } catch (error) {
+            console.error("Error eliminando:", error);
+            mostrarMensaje('❌ Error al eliminar el registro.', 'error');
+        }
+    }
+}
 
-            try {
-                // 3. Recolectar datos del formulario
-                const grado = document.getElementById('gradoMostrado')?.textContent || 'No asignado';
-                const seccion = document.getElementById('seccionMostrado')?.textContent || 'A';
-                const tanda = document.getElementById('tandaMostrado')?.textContent || 'Matutina';
+function construirObjetoRegistro() {
+    const grupo = obtenerGrupoActual();
+    const sexo = elementos.sexoFemenino.checked ? 'FEMENINO' : elementos.sexoMasculino.checked ? 'MASCULINO' : '';
+    const diaNac = elementos.diaNacimiento.value, mesNac = elementos.mesNacimiento.value, anoNac = elementos.anoNacimiento.value;
+    const fechaNac = (diaNac && mesNac && anoNac) ? `${diaNac}/${String(parseInt(mesNac, 10)).padStart(2, '0')}/${anoNac}` : '';
+    
+    let condicion = '', preprimario = '';
+    document.querySelectorAll('input[name="condicion"]').forEach(cb => { if (cb.checked) condicion = cb.value; });
+    document.querySelectorAll('input[name="preprimario"]').forEach(cb => { if (cb.checked) preprimario = cb.value; });
+    
+    const obtenerChecklist = (tipo) => {
+        const checks = document.querySelectorAll(`input[data-tipo="${tipo}"]:checked`);
+        const valores = [];
+        checks.forEach(chk => { if (chk.value === 'OTRA') return; valores.push(chk.value); });
+        const otraInput = tipo === 'enfermedad' ? elementos.enfermedadesOtra : elementos.medicamentosOtra;
+        const otraCheck = document.querySelector(`input[data-tipo="${tipo}"][value="OTRA"]`);
+        if (otraCheck && otraCheck.checked && otraInput && otraInput.value.trim() !== '') valores.push(otraInput.value.trim().toUpperCase());
+        return valores.join(', ');
+    };
 
-                // Fechas
-                const dN = document.getElementById('diaNacimiento')?.value;
-                const mN = document.getElementById('mesNacimiento')?.value;
-                const aN = document.getElementById('anoNacimiento')?.value;
-                const fechaNacimiento = (aN && mN && dN) ? `${aN}-${mN}-${dN}` : '';
+    return {
+        id: elementos.idInput.value.trim(), grado: grupo.grado, seccion: grupo.seccion, tanda: grupo.tanda,
+        nombre: elementos.nombreInput.value.trim().toUpperCase(), apellido: elementos.apellidoInput.value.trim().toUpperCase(),
+        nacionalidad: elementos.nacionalidadSelect.value, sexo: sexo, parentesco: elementos.parentescoSelect.value,
+        fechaNac: fechaNac, edad: elementos.edadInput.value, direccion: elementos.direccionEstudianteInput.value.trim().toUpperCase(),
+        provincia: elementos.provinciaSelect.options[elementos.provinciaSelect.selectedIndex]?.text || '',
+        municipio: elementos.municipioSelect.options[elementos.municipioSelect.selectedIndex]?.text || '',
+        barrio: elementos.barrioSelect.options[elementos.barrioSelect.selectedIndex]?.text || '',
+        telefono: elementos.telefonoInput.value, tutorTipo: elementos.tutorTipo.value.trim().toUpperCase(),
+        tutorCedula: elementos.tutorCedula.value, tutorDireccion: elementos.tutorDireccion.value.trim().toUpperCase(),
+        tutorTelefono: elementos.tutorTelefono.value, tutorEscolaridad: elementos.tutorEscolaridad?.value || '',
+        tutorOcupacion: elementos.tutorOcupacion?.value || '', libro: elementos.libroInput.value.trim().toUpperCase(),
+        folio: elementos.folioInput.value.trim().toUpperCase(), condicion: condicion, preprimario: preprimario,
+        neae: elementos.neaeInput?.value || '', enfermedades: obtenerChecklist('enfermedad'), medicamentos: obtenerChecklist('medicamento'),
+        emergenciaNombre: elementos.emergenciaNombreInput.value.trim().toUpperCase(), emergenciaTelefono: elementos.emergenciaTelefonoInput.value
+    };
+}
 
-                const dNI = document.getElementById('nuevoDia')?.value;
-                const mNI = document.getElementById('nuevoMes')?.value;
-                const aNI = document.getElementById('nuevoAnio')?.value;
-                const fechaNuevoInscrito = (aNI && mNI && dNI) ? `${aNI}-${mNI}-${dNI}` : '';
+function validarFormularioCompleto() {
+    if (!elementos.nombreInput.value.trim()) { mostrarMensaje('❌ El campo "Nombre" es obligatorio.', 'error'); elementos.nombreInput.focus(); return false; }
+    if (!elementos.apellidoInput.value.trim()) { mostrarMensaje('❌ El campo "Apellido" es obligatorio.', 'error'); elementos.apellidoInput.focus(); return false; }
+    return true;
+}
 
-                const dR = document.getElementById('retiradoDia')?.value;
-                const mR = document.getElementById('retiradoMes')?.value;
-                const aR = document.getElementById('retiradoAnio')?.value;
-                const fechaRetirado = (aR && mR && dR) ? `${aR}-${mR}-${dR}` : '';
+function limpiarFormulario() {
+    elementos.nombreInput.value = ''; elementos.apellidoInput.value = ''; elementos.idInput.value = '';
+    elementos.nacionalidadSelect.value = NACIONALIDAD_POR_DEFECTO; elementos.parentescoSelect.value = '';
+    elementos.sexoFemenino.checked = false; elementos.sexoMasculino.checked = false;
+    elementos.telefonoInput.value = ''; elementos.direccionEstudianteInput.value = '';
+    elementos.tutorTipo.value = ''; elementos.tutorCedula.value = ''; elementos.tutorDireccion.value = '';
+    elementos.tutorTelefono.value = ''; if (elementos.tutorEscolaridad) elementos.tutorEscolaridad.value = '';
+    if (elementos.tutorOcupacion) elementos.tutorOcupacion.value = '';
+    elementos.diaNacimiento.value = ''; elementos.mesNacimiento.value = ''; elementos.anoNacimiento.value = '';
+    elementos.edadInput.value = ''; elementos.provinciaSelect.value = '';
+    if (elementos.libroInput) elementos.libroInput.value = ''; if (elementos.folioInput) elementos.folioInput.value = '';
+    if (elementos.neaeInput) elementos.neaeInput.value = '';
+    document.querySelectorAll('input[data-tipo="enfermedad"], input[data-tipo="medicamento"]').forEach(chk => chk.checked = false);
+    if (elementos.enfermedadesOtra) { elementos.enfermedadesOtra.value = ''; elementos.enfermedadesOtra.style.display = 'none'; }
+    if (elementos.medicamentosOtra) { elementos.medicamentosOtra.value = ''; elementos.medicamentosOtra.style.display = 'none'; }
+    if (elementos.emergenciaNombreInput) elementos.emergenciaNombreInput.value = '';
+    if (elementos.emergenciaTelefonoInput) elementos.emergenciaTelefonoInput.value = '';
+    document.querySelectorAll('input[name="condicion"], input[name="preprimario"]').forEach(cb => cb.checked = false);
+    
+    archivoFotoSeleccionado = null;
+    const preview = document.getElementById('previewFoto');
+    const estado = document.getElementById('estadoFoto');
+    const inputNuevo = document.getElementById('inputFoto');
+    if (preview) { preview.src = ''; preview.style.display = 'none'; }
+    if (estado) estado.textContent = '';
+    if (inputNuevo) inputNuevo.value = '';
+    const imgPrincipal = document.getElementById('fotoImagen');
+    if (imgPrincipal) { imgPrincipal.src = ''; imgPrincipal.style.display = 'none'; imgPrincipal.classList.remove('mostrar'); }
+    const placeholder = document.querySelector('.foto-placeholder');
+    if (placeholder) placeholder.style.display = 'block';
+}
 
-                // Checkboxes
-                const condicion = [];
-                document.querySelectorAll('input[name="condicion"]:checked').forEach(cb => condicion.push(cb.value));
-                
-                const preprimario = document.querySelector('input[name="preprimario"]:checked')?.value || '';
-                const sexo = document.querySelector('input[name="sexo"]:checked')?.value || '';
+function mostrarMensaje(mensaje, tipo = 'info') {
+    let contenedor = document.getElementById('mensajesSistema');
+    if (!contenedor) {
+        contenedor = document.createElement('div');
+        contenedor.id = 'mensajesSistema';
+        contenedor.style.cssText = 'position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; max-width: 90%; text-align: center; pointer-events: none;';
+        document.body.appendChild(contenedor);
+    }
+    const div = document.createElement('div');
+    const colores = { error: { bg: '#f8d7da', border: '#dc3545', text: '#721c24' }, success: { bg: '#d4edda', border: '#28a745', text: '#155724' }, warning: { bg: '#fff3cd', border: '#ffc107', text: '#856404' }, info: { bg: '#d1ecf1', border: '#17a2b8', text: '#0c5460' } };
+    const estilo = colores[tipo] || colores.info;
+    div.style.cssText = `padding: 12px 24px; border-radius: 8px; font-family: "Segoe UI", sans-serif; font-size: 14px; font-weight: 600; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2); margin-bottom: 10px; pointer-events: auto; animation: fadeInUp 0.3s ease; white-space: pre-line; text-align: left; max-width: 500px; background: ${estilo.bg}; border: 3px solid ${estilo.border}; color: ${estilo.text};`;
+    div.textContent = mensaje;
+    contenedor.appendChild(div);
+    setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity 0.3s ease'; setTimeout(() => { if (div.parentNode) div.remove(); }, 300); }, 4000);
+}
 
-                // Salud
-                const enfermedades = [];
-                document.querySelectorAll('#checklistEnfermedades input:checked').forEach(cb => {
-                    if (cb.value !== 'OTRA') enfermedades.push(cb.value);
-                });
-                const otraEnf = document.getElementById('enfermedadesOtra')?.value.trim();
-                if (otraEnf) enfermedades.push(otraEnf);
+function inicializarFormulario() {
+    elementos = {
+        ordenInput: document.getElementById('orden'), idInput: document.getElementById('idEstudiante'),
+        nombreInput: document.getElementById('nombre'), apellidoInput: document.getElementById('apellido'),
+        nacionalidadSelect: document.getElementById('nacionalidad'), parentescoSelect: document.getElementById('parentescoEstudiante'),
+        sexoFemenino: document.getElementById('sexoFemenino'), sexoMasculino: document.getElementById('sexoMasculino'),
+        diaNacimiento: document.getElementById('diaNacimiento'), mesNacimiento: document.getElementById('mesNacimiento'), anoNacimiento: document.getElementById('anoNacimiento'),
+        edadInput: document.getElementById('edad'), provinciaSelect: document.getElementById('provincia'),
+        municipioSelect: document.getElementById('municipio'), barrioSelect: document.getElementById('barrio'),
+        telefonoInput: document.getElementById('telefono'), direccionEstudianteInput: document.getElementById('direccionEstudiante'),
+        tutorTipo: document.getElementById('tutorTipo'), tutorCedula: document.getElementById('tutorCedula'),
+        tutorDireccion: document.getElementById('tutorDireccion'), tutorTelefono: document.getElementById('tutorTelefono'),
+        tutorEscolaridad: document.getElementById('tutorEscolaridad'), tutorOcupacion: document.getElementById('tutorOcupacion'),
+        tablaBody: document.getElementById('tablaBody'), totalRegistros: document.getElementById('totalRegistros'),
+        btnGuardar: document.getElementById('btnGuardar'), btnOrdenarAZ: document.getElementById('btnOrdenarAZ'),
+        libroInput: document.getElementById('libro'), folioInput: document.getElementById('folio'),
+        neaeInput: document.getElementById('neae'), enfermedadesOtra: document.getElementById('enfermedadesOtra'),
+        medicamentosOtra: document.getElementById('medicamentosOtra'), emergenciaNombreInput: document.getElementById('emergenciaNombre'),
+        emergenciaTelefonoInput: document.getElementById('emergenciaTelefono')
+    };
+    
+    elementos.nacionalidadSelect.innerHTML = '<option value="" disabled>Seleccionar nacionalidad</option>';
+    NACIONALIDADES.forEach(nac => { const opt = document.createElement('option'); opt.value = nac; opt.textContent = nac; elementos.nacionalidadSelect.appendChild(opt); });
+    elementos.nacionalidadSelect.value = NACIONALIDAD_POR_DEFECTO;
+    
+    elementos.parentescoSelect.innerHTML = '<option value="" disabled selected>Seleccionar parentesco</option>';
+    PARENTESCOS.forEach(p => { const opt = document.createElement('option'); opt.value = p; opt.textContent = p; elementos.parentescoSelect.appendChild(opt); });
+    
+    ['diaNacimiento', 'nuevoDia', 'retiradoDia'].forEach(id => {
+        const sel = document.getElementById(id);
+        if(sel) { sel.innerHTML = '<option value="">Día</option>'; for(let i=1; i<=31; i++) { const opt = document.createElement('option'); opt.value = String(i).padStart(2, '0'); opt.textContent = String(i).padStart(2, '0'); sel.appendChild(opt); } }
+    });
+    ['mesNacimiento', 'nuevoMes', 'retiradoMes'].forEach(id => {
+        const sel = document.getElementById(id);
+        if(sel) { sel.innerHTML = '<option value="">Mes</option>'; ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'].forEach((m, i) => { const opt = document.createElement('option'); opt.value = i+1; opt.textContent = m; sel.appendChild(opt); }); }
+    });
+    ['anoNacimiento', 'nuevoAnio', 'retiradoAnio'].forEach(id => {
+        const sel = document.getElementById(id);
+        if(sel) { sel.innerHTML = '<option value="">Año</option>'; const actual = new Date().getFullYear(); for(let i=actual; i>=1900; i--) { const opt = document.createElement('option'); opt.value = i; opt.textContent = i; sel.appendChild(opt); } }
+    });
 
-                const medicamentos = [];
-                document.querySelectorAll('#checklistMedicamentos input:checked').forEach(cb => {
-                    if (cb.value !== 'OTRA') medicamentos.push(cb.value);
-                });
-                const otroMed = document.getElementById('medicamentosOtra')?.value.trim();
-                if (otroMed) medicamentos.push(otroMed);
+    elementos.diaNacimiento.addEventListener('change', calcularEdad);
+    elementos.mesNacimiento.addEventListener('change', calcularEdad);
+    elementos.anoNacimiento.addEventListener('change', calcularEdad);
+    
+    // INICIALIZAR CARGA DESDE FIREBASE
+    cargarRegistrosDesdeFirebase();
+    
+    elementos.btnGuardar.addEventListener('click', guardarRegistro);
+    document.getElementById('btnVerHistorial')?.addEventListener('click', () => { document.getElementById('seccionFormulario').style.display = 'none'; document.getElementById('seccionTabla').style.display = 'block'; renderizarTabla(); });
+    document.getElementById('btnVolverFormulario')?.addEventListener('click', () => { document.getElementById('seccionTabla').style.display = 'none'; document.getElementById('seccionFormulario').style.display = 'block'; });
+    document.getElementById('btnCancelarFormulario')?.addEventListener('click', limpiarFormulario);
+    
+    elementos.btnOrdenarAZ.addEventListener('click', function() {
+        ordenAZActivo = !ordenAZActivo;
+        renderizarTabla();
+        this.textContent = ordenAZActivo ? '✅ Ordenado A-Z' : '🔤 Ordenar A-Z (Nombre)';
+    });
 
-                // 4. Construir el objeto final
-                const datosEstudiante = {
-                    docenteUid: window.auth?.currentUser?.uid || 'anonimo',
-                    grado, seccion, tanda,
-                    orden: document.getElementById('orden')?.value || '',
-                    idEstudiante: document.getElementById('idEstudiante')?.value || '',
-                    nombre: nombre,
-                    apellido: apellido,
-                    nacionalidad: document.getElementById('nacionalidad')?.value || '',
-                    parentescoEstudiante: document.getElementById('parentescoEstudiante')?.value || '',
-                    sexo,
-                    fechaNacimiento,
-                    edad: document.getElementById('edad')?.value || '',
-                    libro: document.getElementById('libro')?.value || '',
-                    folio: document.getElementById('folio')?.value || '',
-                    direccionEstudiante: document.getElementById('direccionEstudiante')?.value || '',
-                    provincia: document.getElementById('provincia')?.value || '',
-                    municipio: document.getElementById('municipio')?.value || '',
-                    barrio: document.getElementById('barrio')?.value || '',
-                    telefono: document.getElementById('telefono')?.value || '',
-                    fechaNuevoInscrito,
-                    fechaRetirado,
-                    condicion,
-                    preprimario,
-                    neae: document.getElementById('neae')?.value || '',
-                    enfermedades,
-                    medicamentos,
-                    tutorTipo: document.getElementById('tutorTipo')?.value || '',
-                    tutorCedula: document.getElementById('tutorCedula')?.value || '',
-                    tutorDireccion: document.getElementById('tutorDireccion')?.value || '',
-                    tutorTelefono: document.getElementById('tutorTelefono')?.value || '',
-                    tutorEscolaridad: document.getElementById('tutorEscolaridad')?.value || '',
-                    tutorOcupacion: document.getElementById('tutorOcupacion')?.value || '',
-                    emergenciaNombre: document.getElementById('emergenciaNombre')?.value || '',
-                    emergenciaTelefono: document.getElementById('emergenciaTelefono')?.value || '',
-                    fechaRegistro: new Date().toISOString()
+    // Inicializar foto
+    const inputFoto = document.getElementById('inputFoto');
+    if (inputFoto) {
+        inputFoto.addEventListener('change', function(e) {
+            if (e.target.files[0]) {
+                archivoFotoSeleccionado = e.target.files[0];
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    const img = document.getElementById('fotoImagen');
+                    if (img) { img.src = ev.target.result; img.style.display = 'block'; img.classList.add('mostrar'); }
+                    const ph = document.querySelector('.foto-placeholder');
+                    if (ph) ph.style.display = 'none';
                 };
-
-                console.log("📤 Enviando a Firebase:", datosEstudiante);
-
-                // ✅ ==========================================
-                // ✅ AQUÍ ESTÁ LA LÍNEA QUE NECESITABAS UBICAR
-                // ✅ Usa las variables globales (window) definidas en el <head>
-                // ✅ ==========================================
-                const docRef = await window.addDoc(window.collection(window.db, "estudiantes"), datosEstudiante);
-                
-                console.log("✅ Guardado exitosamente con ID:", docRef.id);
-
-                if (typeof window.mostrarToastFormulario === 'function') {
-                    window.mostrarToastFormulario('✅ Estudiante guardado en la nube (ID: ' + docRef.id.substring(0, 8) + '...)');
-                } else {
-                    alert('✅ Estudiante guardado correctamente en la nube.');
-                }
-
-                // 5. Limpiar formulario después del éxito
-                document.getElementById('registroForm').reset();
-                if (typeof FormularioSigerd !== 'undefined') {
-                    FormularioSigerd.limpiarFormulario(); // Limpia también la lógica interna del JS principal
-                }
-                if (window.fotoSistema) window.fotoSistema.eliminarFoto();
-
-            } catch (error) {
-                console.error("❌ Error crítico al guardar en Firebase:", error);
-                if (typeof window.mostrarToastFormulario === 'function') {
-                    window.mostrarToastFormulario('❌ Error al guardar: ' + error.message);
-                } else {
-                    alert('❌ Error al guardar: ' + error.message);
-                }
+                reader.readAsDataURL(e.target.files[0]);
             }
         });
     }
+    document.getElementById('btnEliminarFoto')?.addEventListener('click', () => {
+        archivoFotoSeleccionado = null;
+        const img = document.getElementById('fotoImagen');
+        if (img) { img.src = ''; img.style.display = 'none'; img.classList.remove('mostrar'); }
+        const ph = document.querySelector('.foto-placeholder');
+        if (ph) ph.style.display = 'block';
+        if (inputFoto) inputFoto.value = '';
+    });
+}
+
+function calcularEdad() {
+    const d = elementos.diaNacimiento.value, m = elementos.mesNacimiento.value, a = elementos.anoNacimiento.value;
+    if (!d || !m || !a) { elementos.edadInput.value = ''; return; }
+    const fechaNac = new Date(parseInt(a, 10), parseInt(m, 10) - 1, parseInt(d, 10));
+    const hoy = new Date();
+    let edad = hoy.getFullYear() - fechaNac.getFullYear();
+    const mesActual = hoy.getMonth(), diaActual = hoy.getDate();
+    if (mesActual < fechaNac.getMonth() || (mesActual === fechaNac.getMonth() && diaActual < fechaNac.getDate())) edad--;
+    elementos.edadInput.value = edad + ' años';
+}
+
+return {
+    inicializar: inicializarFormulario,
+    limpiarFormulario: limpiarFormulario,
+    obtenerRegistros: () => registros
+};
+})();
+
+document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(() => { if (typeof FormularioSigerd !== 'undefined') FormularioSigerd.inicializar(); }, 100);
 });
 </script>
 
