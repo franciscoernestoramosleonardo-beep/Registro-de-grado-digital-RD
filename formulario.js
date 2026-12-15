@@ -1,18 +1,8 @@
-// ======== FORMULARIO.js ========
+// ======== FORMULARIO.js (VERSIÓN FIREBASE ONLY) ========
 // Script principal para el formulario de registro
-// ✅ MODIFICADO: SOLO Nombre y Apellido son OBLIGATORIOS
-// Los demás campos (parentesco, sexo, fecha, nacionalidad, emergencia, tutor) son OPCIONALES
-// ✅ NUEVO: Reordenamiento ALFABÉTICO AUTOMÁTICO al agregar/eliminar/editar
-// ✅ NUEVO: Elimina notas de evaluación al eliminar estudiante
-// ✅ NUEVO: Emite evento para sincronizar con Registro-evalucion.js
-// ✅ NUEVO: VALIDACIÓN DE EDAD POR GRADO con modal de advertencia
-// ✅ NUEVO: NEAE como <select> con categorías oficiales (Migración incluida)
-// ✅ NUEVO: Enfermedades y Medicamentos como CHECKLISTS (Migración incluida)
-// ✅ NUEVO: Nivel de ESCOLARIDAD del tutor
-// ✅ NUEVO: OCUPACIÓN u oficio del tutor
-// ✅ FIX ANTIDUPLICADO: limpia y reconstruye claves de fila (evalNota_/evalRec_) al eliminar/reordenar
-// ✅ NUEVO: Sincronización con Firebase al guardar y actualizar
-// ✅ NUEVO: INTEGRACIÓN CON FIREBASE STORAGE PARA FOTOS DE ESTUDIANTES
+// ✅ MODIFICADO: ALMACENAMIENTO EXCLUSIVO EN FIREBASE (NO LOCALSTORAGE)
+// ✅ Los datos se cargan y guardan directamente en Firestore.
+// ✅ Las fotos se suben a Firebase Storage.
 
 const FormularioSigerd = (function() {
 'use strict';
@@ -20,19 +10,15 @@ const FormularioSigerd = (function() {
 // ======== VARIABLES PRIVADAS ========
  let datosParajeBarrio = null;
  let contadorOrden = 1;
- let registros = [];
+ let registros = []; // Array local temporal para la UI
  let modoEdicion = false;
  let indiceEdicion = -1;
  let busquedaActual = '';
  let ordenAZActivo = false;
- let fotoBase64Global = null; // Se mantiene por compatibilidad local
- let fotoProcesadaGlobal = false;
- let fotoModificadaGlobal = false;
- let fotoNombreArchivoGlobal = null;
- let sistemaFotoInicializado = false;
  
- // ✅ NUEVO: Variable para almacenar el archivo seleccionado para Firebase
+ // Variables de estado de foto (UI only)
  let archivoFotoSeleccionado = null;
+ let sistemaFotoInicializado = false;
 
  // ======== CONSTANTES ========
  const NACIONALIDAD_POR_DEFECTO = 'DOMINICANO/A';
@@ -59,14 +45,9 @@ const FormularioSigerd = (function() {
      'APRENDIZAJE', 'SOCIOAFECTIVA', 'NO-ASOCIADA-OTRA'
  ];
  const ESCOLARIDAD_VALORES_VALIDOS = [
-     'SIN ESCOLARIDAD',
-     'PRIMARIA INCOMPLETA',
-     'PRIMARIA COMPLETA',
-     'SECUNDARIA INCOMPLETA',
-     'SECUNDARIA COMPLETA',
-     'SUPERIOR INCOMPLETO',
-     'SUPERIOR COMPLETO',
-     'DESCONOCIDO'
+     'SIN ESCOLARIDAD', 'PRIMARIA INCOMPLETA', 'PRIMARIA COMPLETA',
+     'SECUNDARIA INCOMPLETA', 'SECUNDARIA COMPLETA', 'SUPERIOR INCOMPLETO',
+     'SUPERIOR COMPLETO', 'DESCONOCIDO'
  ];
  const OCUPACION_VALORES_VALIDOS = [
      'MÉDICO', 'MÉDICA', 'MAESTRO', 'MAESTRA', 'OBRERO', 'OBRERA',
@@ -140,7 +121,7 @@ const FormularioSigerd = (function() {
  }
 
  // ============================================
- // ✅ NEAE - NORMALIZACIÓN
+ // ✅ NORMALIZACIONES
  // ============================================
  function normalizarNEAE(valorGuardado) {
      const valor = String(valorGuardado || '').toUpperCase().trim();
@@ -150,15 +131,12 @@ const FormularioSigerd = (function() {
      if (valor.includes('AUDITIV') || valor.includes('SORDO')) return 'AUDITIVA';
      if (valor.includes('MOTORA') || valor.includes('FISIC')) return 'FISICO-MOTORA';
      if (valor.includes('INTELECTUAL') || valor.includes('COGNITIV')) return 'INTELECTUAL';
-     if (valor.includes('APRENDIZAJE') || valor.includes('DISLEXIA') || valor.includes('DISCALCULIA')) return 'APRENDIZAJE';
-     if (valor.includes('SOCIOAFECTIVA') || valor.includes('CONDUCTA') || valor.includes('EMOCIONAL')) return 'SOCIOAFECTIVA';
-     if (valor.includes('NO ASOCIADA') || valor.includes('NO-ASOCIADA')) return 'NO-ASOCIADA-OTRA';
+     if (valor.includes('APRENDIZAJE') || valor.includes('DISLEXIA')) return 'APRENDIZAJE';
+     if (valor.includes('SOCIOAFECTIVA') || valor.includes('CONDUCTA')) return 'SOCIOAFECTIVA';
+     if (valor.includes('NO ASOCIADA')) return 'NO-ASOCIADA-OTRA';
      return 'ASOCIADA-OTRA';
  }
 
- // ============================================
- // ✅ ESCOLARIDAD - NORMALIZACIÓN
- // ============================================
  function normalizarEscolaridad(valorGuardado) {
      const valor = String(valorGuardado || '').toUpperCase().trim();
      if (valor === '') return '';
@@ -170,19 +148,15 @@ const FormularioSigerd = (function() {
      if (valor.includes('SECUNDARIA') && valor.includes('COMP')) return 'SECUNDARIA COMPLETA';
      if (valor.includes('SUPERIOR') && valor.includes('INC')) return 'SUPERIOR INCOMPLETO';
      if (valor.includes('SUPERIOR') && valor.includes('COMP')) return 'SUPERIOR COMPLETO';
-     if (valor.includes('DESCONOCIDO') || valor.includes('NO SE')) return 'DESCONOCIDO';
-     return '';
+     return 'DESCONOCIDO';
  }
 
- // ============================================
- // ✅ OCUPACIÓN - NORMALIZACIÓN
- // ============================================
  function normalizarOcupacion(valorGuardado) {
      const valor = String(valorGuardado || '').toUpperCase().trim();
      if (valor === '') return '';
      if (OCUPACION_VALORES_VALIDOS.includes(valor)) return valor;
      if (valor.includes('MEDIC') || valor.includes('DOCTOR')) return valor.endsWith('A') ? 'MÉDICA' : 'MÉDICO';
-     if (valor.includes('MAESTR') || valor.includes('PROFESOR') || valor.includes('DOCENTE')) return valor.endsWith('A') ? 'MAESTRA' : 'MAESTRO';
+     if (valor.includes('MAESTR') || valor.includes('PROFESOR')) return valor.endsWith('A') ? 'MAESTRA' : 'MAESTRO';
      if (valor.includes('OBRER')) return valor.endsWith('A') ? 'OBRERA' : 'OBRERO';
      if (valor.includes('INGENIER')) return valor.endsWith('A') ? 'INGENIERA' : 'INGENIERO';
      if (valor.includes('ENFERMER')) return valor.endsWith('A') ? 'ENFERMERA' : 'ENFERMERO';
@@ -190,7 +164,7 @@ const FormularioSigerd = (function() {
      if (valor.includes('AMA DE CASA')) return 'AMA DE CASA';
      if (valor.includes('ESTUDIANTE')) return 'ESTUDIANTE';
      if (valor.includes('VASTENDER')) return 'VASTENDER';
-     if (valor.includes('ALBAÑIL') || valor.includes('ALBANIL')) return 'ALBAÑIL';
+     if (valor.includes('ALBAÑIL')) return 'ALBAÑIL';
      if (valor.includes('MOTO') || valor.includes('TAXI')) return 'MOTO TAXI';
      return 'OTROS OFICIO';
  }
@@ -268,26 +242,15 @@ const FormularioSigerd = (function() {
  }
 
  // ============================================
- // ✅ GESTIÓN DE GRUPO
+ // ✅ GESTIÓN DE GRUPO Y DATOS
  // ============================================
  function obtenerGradoDesdePortada() {
      try {
          const urlParams = new URLSearchParams(window.location.search);
          const gradoUrl = urlParams.get('grado');
          if (gradoUrl) return decodeURIComponent(gradoUrl);
-         const fuentes = [
-             localStorage.getItem('datosSincronizados'),
-             localStorage.getItem('registroGradoData'),
-             localStorage.getItem('minerd_grado_completo')
-         ];
-         for (const fuente of fuentes) {
-             if (fuente) {
-                 try {
-                     const datos = JSON.parse(fuente);
-                     if (datos && datos.grado) return datos.grado;
-                 } catch (e) { continue; }
-             }
-         }
+         
+         // Fallback a AuthSystem si existe
          if (typeof AuthSystem !== 'undefined') {
              const sesion = AuthSystem.obtenerSesion();
              if (sesion && sesion.cedula) {
@@ -296,29 +259,13 @@ const FormularioSigerd = (function() {
              }
          }
          return null;
-     } catch (e) {
-         console.warn('⚠️ Error obteniendo grado:', e);
-         return null;
-     }
+     } catch (e) { return null; }
  }
  function obtenerSeccionDesdePortada() {
      try {
          const urlParams = new URLSearchParams(window.location.search);
          const seccionUrl = urlParams.get('seccion');
          if (seccionUrl) return decodeURIComponent(seccionUrl);
-         const fuentes = [
-             localStorage.getItem('datosSincronizados'),
-             localStorage.getItem('registroGradoData'),
-             localStorage.getItem('minerd_grado_completo')
-         ];
-         for (const fuente of fuentes) {
-             if (fuente) {
-                 try {
-                     const datos = JSON.parse(fuente);
-                     if (datos && datos.seccion) return datos.seccion;
-                 } catch (e) { continue; }
-             }
-         }
          return null;
      } catch (e) { return null; }
  }
@@ -327,19 +274,6 @@ const FormularioSigerd = (function() {
          const urlParams = new URLSearchParams(window.location.search);
          const tandaUrl = urlParams.get('tanda');
          if (tandaUrl) return decodeURIComponent(tandaUrl);
-         const fuentes = [
-             localStorage.getItem('datosSincronizados'),
-             localStorage.getItem('registroGradoData'),
-             localStorage.getItem('minerd_grado_completo')
-         ];
-         for (const fuente of fuentes) {
-             if (fuente) {
-                 try {
-                     const datos = JSON.parse(fuente);
-                     if (datos && datos.tanda) return datos.tanda;
-                 } catch (e) { continue; }
-             }
-         }
          return null;
      } catch (e) { return null; }
  }
@@ -353,6 +287,8 @@ const FormularioSigerd = (function() {
          tanda: (tanda || 'MATUTINA').trim().toUpperCase()
      };
  }
+ 
+ // Filtrado local del array cargado de Firebase
  function obtenerRegistrosFiltrados() {
      const grupo = obtenerGrupoActual();
      const gradoActual = grupo.grado;
@@ -368,6 +304,7 @@ const FormularioSigerd = (function() {
                 tandaRegistro === tandaActual;
      });
  }
+
  function convertirGradoANumero(gradoTexto) {
      if (!gradoTexto) return null;
      const normalizado = String(gradoTexto).toUpperCase().trim();
@@ -381,69 +318,6 @@ const FormularioSigerd = (function() {
      return mapa[normalizado] || null;
  }
 
- // ============================================
- // ✅ FIX ANTIDUPLICADO: Borra claves de fila (evalNota_*/evalRec_*)
- // del grupo actual. Se reconstruirán desde UID.
- // ============================================
- function borrarClavesDeFilaDelGrupo(gradoTexto, seccion) {
-     const gradoNum = convertirGradoANumero(gradoTexto);
-     if (!gradoNum) return 0;
-     const prefijoNota = `evalNota_g${gradoNum}_s${seccion}_`;
-     const prefijoRec = `evalRec_g${gradoNum}_s${seccion}_`;
-     const claves = [];
-     for (let i = 0; i < localStorage.length; i++) {
-         const key = localStorage.key(i);
-         if (key && (key.startsWith(prefijoNota) || key.startsWith(prefijoRec))) {
-             claves.push(key);
-         }
-     }
-     claves.forEach(k => localStorage.removeItem(k));
-     return claves.length;
- }
-
- // ============================================
- // ✅ FIX ANTIDUPLICADO: Reconstruye claves de fila desde UID
- // Se llama después de reasignar órdenes.
- // ============================================
- function reconstruirClavesDeFilaDesdeUID() {
-     try {
-         const grupo = obtenerGrupoActual();
-         const gradoNum = convertirGradoANumero(grupo.grado);
-         if (!gradoNum) return;
-         // 1. Borrar TODAS las claves de fila del grupo
-         borrarClavesDeFilaDelGrupo(grupo.grado, grupo.seccion);
-         // 2. Reescribir desde las claves UID de cada estudiante
-         const registrosFiltrados = obtenerRegistrosFiltrados();
-         registrosFiltrados.forEach(reg => {
-             if (!reg.uid) return;
-             const ordenActual = parseInt(reg.orden);
-             if (!ordenActual) return;
-             const prefijoUID = `nota_${reg.uid}_`;
-             for (let i = 0; i < localStorage.length; i++) {
-                 const key = localStorage.key(i);
-                 if (!key || !key.startsWith(prefijoUID)) continue;
-                 const valor = localStorage.getItem(key);
-                 if (valor === null || valor === '') continue;
-                 const resto = key.substring(prefijoUID.length); // mXcYpZ / mXcYrpZ / mXrec_final
-                 const match = resto.match(/^m(\d+)c(\d+)(rp?\d+|rec_final)$/);
-                 if (!match) continue;
-                 const materia = parseInt(match[1]);
-                 const comp = parseInt(match[2]);
-                 const sufijo = match[3];
-                 let nuevaKey;
-                 if (sufijo === 'rec_final') {
-                     nuevaKey = `evalRec_g${gradoNum}_s${grupo.seccion}_m${materia}_r${ordenActual}`;
-                 } else {
-                     nuevaKey = `evalNota_g${gradoNum}_s${grupo.seccion}_m${materia}_r${ordenActual}_c${comp}_${sufijo}`;
-                 }
-                 localStorage.setItem(nuevaKey, valor);
-             }
-         });
-     } catch (e) {
-         console.error('❌ Error reconstruyendo claves de fila:', e);
-     }
- }
-
  function estaOrdenadoAlfabeticamente() {
      const filtrados = obtenerRegistrosFiltrados();
      if (filtrados.length < 2) return true;
@@ -455,9 +329,8 @@ const FormularioSigerd = (function() {
      for (let i = 0; i < filtrados.length; i++) {
          const actual = filtrados[i];
          const ordenado = copia[i];
-         const uidActual = actual.uid || `${actual.nombre}|${actual.apellido}|${actual.id}`;
-         const uidOrdenado = ordenado.uid || `${ordenado.nombre}|${ordenado.apellido}|${ordenado.id}`;
-         if (uidActual !== uidOrdenado) return false;
+         // Usamos docId como identificador único estable
+         if (actual.docId !== ordenado.docId) return false;
      }
      return true;
  }
@@ -648,40 +521,30 @@ const FormularioSigerd = (function() {
  }
 
  // ============================================
- // ✅ VALIDACIÓN MODIFICADA: SOLO Nombre y Apellido obligatorios
- // Los demás campos son opcionales (solo se validan formatos si tienen valor)
+ // ✅ VALIDACIÓN
  // ============================================
  function validarFormularioCompleto() {
-     // ID: opcional, pero si tiene valor debe ser válido
      if (elementos.idInput.value.trim() !== '') {
          if (!verificarIDValido()) return false;
      }
-     // ✅ NOMBRE - OBLIGATORIO
      const nombre = elementos.nombreInput.value.trim();
      if (!nombre) {
          mostrarMensaje('❌ El campo "Nombre" es obligatorio.', 'error');
          elementos.nombreInput.focus();
          return false;
      }
-     // ✅ APELLIDO - OBLIGATORIO
      const apellido = elementos.apellidoInput.value.trim();
      if (!apellido) {
          mostrarMensaje('❌ El campo "Apellido" es obligatorio.', 'error');
          elementos.apellidoInput.focus();
          return false;
      }
-     // ============================================
-     // ⬇️ A PARTIR DE AQUÍ TODOS LOS CAMPOS SON OPCIONALES
-     // Solo se validan formatos SI el usuario ingresó algún valor
-     // ============================================
-     // Teléfono del estudiante: opcional, pero si tiene valor debe ser válido
      const telEstudiante = validarTelefono(elementos.telefonoInput.value);
      if (!telEstudiante.valido) {
          mostrarMensaje(`❌ Teléfono del estudiante: ${telEstudiante.mensaje}`, 'error');
          elementos.telefonoInput.focus();
          return false;
      }
-     // Teléfono de emergencia: opcional, pero si tiene valor debe ser válido
      const emergenciaTelefono = elementos.emergenciaTelefonoInput.value.trim();
      if (emergenciaTelefono !== '') {
          const telEmergencia = validarTelefono(emergenciaTelefono);
@@ -691,7 +554,6 @@ const FormularioSigerd = (function() {
              return false;
          }
      }
-     // Teléfono del tutor: opcional, pero si tiene valor debe ser válido
      const tutorTelefono = elementos.tutorTelefono.value.trim();
      if (tutorTelefono !== '') {
          const telTutor = validarTelefono(tutorTelefono);
@@ -701,14 +563,12 @@ const FormularioSigerd = (function() {
              return false;
          }
      }
-     // Cédula del tutor: opcional, pero si tiene valor debe ser válida
      const cedula = validarCedula(elementos.tutorCedula.value);
      if (!cedula.valido) {
          mostrarMensaje(`❌ ${cedula.mensaje}`, 'error');
          elementos.tutorCedula.focus();
          return false;
      }
-     // Fecha de nacimiento: opcional, pero si se ingresó algún componente debe ser fecha válida completa
      const diaNac = elementos.diaNacimiento.value;
      const mesNac = elementos.mesNacimiento.value;
      const anoNac = elementos.anoNacimiento.value;
@@ -742,178 +602,136 @@ const FormularioSigerd = (function() {
          const maxOrden = Math.max(...registrosFiltrados.map(r => parseInt(r.orden) || 0));
          contadorOrden = maxOrden + 1;
      }
-     try { localStorage.setItem('ordenCounter', contadorOrden.toString()); } catch (e) {}
      elementos.ordenInput.value = contadorOrden;
  }
  function guardarEstadoOrden() {
-     try { localStorage.setItem('ordenAZActivo', JSON.stringify(ordenAZActivo)); } catch (e) {}
+     // Ya no usamos localStorage, mantenemos variable en memoria
  }
  function cargarEstadoOrden() {
-     try {
-         const stored = localStorage.getItem('ordenAZActivo');
-         if (stored !== null) ordenAZActivo = JSON.parse(stored);
-     } catch (e) {}
+     // Inicialmente desactivado
+     ordenAZActivo = false;
      actualizarBotonOrdenarAZ();
      return ordenAZActivo;
  }
- function cargarRegistrosDesdeStorage() {
+
+ // ============================================
+ // ✅ CARGA DESDE FIREBASE
+ // ============================================
+ async function cargarRegistrosDesdeFirebase() {
      try {
-         const stored = localStorage.getItem('registrosSigerd');
-         if (stored) {
-             registros = JSON.parse(stored);
-             if (!Array.isArray(registros)) registros = [];
-         } else {
-             registros = [];
-         }
-     } catch (e) {
-         console.error('❌ Error cargando registros:', e);
+         mostrarMensaje('🔄 Cargando datos desde la nube...', 'info');
+         const db = window.db;
+         if (!db) throw new Error("Firebase no inicializado");
+         
+         const { collection, query, where, getDocs } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+         
+         const grupo = obtenerGrupoActual();
+         const q = query(
+             collection(db, "estudiantes"),
+             where("grado", "==", grupo.grado),
+             where("seccion", "==", grupo.seccion),
+             where("tanda", "==", grupo.tanda)
+         );
+         
+         const querySnapshot = await getDocs(q);
          registros = [];
-     }
-     let migrado = false;
-     registros.forEach(reg => {
-         if (!reg.uid) {
-             reg.uid = generarUID();
-             migrado = true;
-         }
-         if (reg.neae !== undefined && reg.neae !== null) {
-             const neaeNorm = normalizarNEAE(reg.neae);
-             if (neaeNorm !== reg.neae) { reg.neae = neaeNorm; migrado = true; }
-         }
-         if (reg.enfermedades !== undefined && typeof reg.enfermedades === 'string') {
-             const norm = reg.enfermedades.toUpperCase().trim();
-             if (norm !== reg.enfermedades) { reg.enfermedades = norm; migrado = true; }
-         }
-         if (reg.medicamentos !== undefined && typeof reg.medicamentos === 'string') {
-             const norm = reg.medicamentos.toUpperCase().trim();
-             if (norm !== reg.medicamentos) { reg.medicamentos = norm; migrado = true; }
-         }
-         if (reg.tutorEscolaridad !== undefined && reg.tutorEscolaridad !== null && reg.tutorEscolaridad !== '') {
-             const escNorm = normalizarEscolaridad(reg.tutorEscolaridad);
-             if (escNorm !== reg.tutorEscolaridad) { reg.tutorEscolaridad = escNorm; migrado = true; }
-         }
-         if (reg.tutorOcupacion !== undefined && reg.tutorOcupacion !== null && reg.tutorOcupacion !== '') {
-             const ocuNorm = normalizarOcupacion(reg.tutorOcupacion);
-             if (ocuNorm !== reg.tutorOcupacion) { reg.tutorOcupacion = ocuNorm; migrado = true; }
-         }
-     });
-     if (migrado) console.log('🔄 Migración aplicada');
-     if (registros.length > 0) {
+         
+         querySnapshot.forEach((doc) => {
+             let data = doc.data();
+             // Asignar el ID del documento de Firebase al objeto local
+             data.docId = doc.id;
+             // Asegurar que tenga un uid interno si no lo tiene (legacy)
+             if (!data.uid) data.uid = generarUID();
+             
+             // Normalizaciones al cargar
+             if (data.neae) data.neae = normalizarNEAE(data.neae);
+             if (data.tutorEscolaridad) data.tutorEscolaridad = normalizarEscolaridad(data.tutorEscolaridad);
+             if (data.tutorOcupacion) data.tutorOcupacion = normalizarOcupacion(data.tutorOcupacion);
+             
+             registros.push(data);
+         });
+         
          reasignarOrdenes();
-         guardarRegistrosEnStorage();
-     } else {
-         contadorOrden = 1;
-         try { localStorage.setItem('ordenCounter', contadorOrden.toString()); } catch (e) {}
-         elementos.ordenInput.value = contadorOrden;
+         renderizarTabla();
+         actualizarContadorOrden();
+         actualizarBotonOrdenarAZ();
+         mostrarMensaje(`✅ ${registros.length} estudiantes cargados.`, 'success');
+         
+     } catch (error) {
+         console.error("❌ Error cargando de Firebase:", error);
+         mostrarMensaje('❌ Error de conexión. Verifique su internet.', 'error');
+         registros = [];
+         renderizarTabla();
      }
-     actualizarContadorOrden();
-     cargarEstadoOrden();
-     renderizarTabla();
  }
- function guardarRegistrosEnStorage() {
-     try {
-         localStorage.setItem('registrosSigerd', JSON.stringify(registros));
-     } catch (e) {
-         console.error('❌ Error guardando registros:', e);
-         mostrarMensaje('❌ Error al guardar los registros. El almacenamiento podría estar lleno.', 'error');
-         return;
-     }
-     renderizarTabla();
-     actualizarContadorOrden();
-     actualizarBotonOrdenarAZ();
- }
+
  function eliminarNotasDeEstudiante(uid) {
-     if (!uid) return 0;
-     let eliminadas = 0;
-     try {
-         const claves = [];
-         for (let i = 0; i < localStorage.length; i++) {
-             const key = localStorage.key(i);
-             if (!key) continue;
-             if (key.startsWith(`nota_${uid}_`)) claves.push(key);
-             if (key.startsWith(`att_${uid}_`)) claves.push(key);
-             if (key === `situacion_${uid}`) claves.push(key);
-             if (key === `obs_general_${uid}`) claves.push(key);
-             if (key.startsWith(`obs_${uid}_`)) claves.push(key);
-             if (key === `acta_obs_${uid}`) claves.push(key);
-             if (key === `foto_${uid}`) claves.push(key);
-         }
-         claves.forEach(k => { localStorage.removeItem(k); eliminadas++; });
-     } catch (e) {}
-     return eliminadas;
+     // En versión Firebase Only, las notas deberían gestionarse en una subcolección o colección separada.
+     // Por simplicidad en este script, notificamos que no se borran localmente.
+     console.log("ℹ️ Notas asociadas al estudiante UID:", uid);
  }
- function eliminarRegistro(index) {
+
+ async function eliminarRegistro(index) {
      if (index < 0 || index >= registros.length) return;
      const reg = registros[index];
      const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
+     
      if (confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) {
-         const uidEliminado = reg.uid;
-         const grupoEliminado = {
-             grado: (reg.grado || '').trim(),
-             seccion: (reg.seccion || '').trim()
-         };
-         if (uidEliminado) {
-             eliminarFotoAlEliminar(uidEliminado);
-             eliminarNotasDeEstudiante(uidEliminado);
+         try {
+             mostrarMensaje('🗑️ Eliminando de la base de datos...', 'info');
+             
+             // 1. Borrar de Firebase
+             if (reg.docId) {
+                 const db = window.db;
+                 const { doc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+                 await deleteDoc(doc(db, "estudiantes", reg.docId));
+             }
+             
+             // 2. Borrar foto si existe
+             if (reg.fotoUrl) {
+                 if (window.borrarFotoDeFirebase) {
+                     await window.borrarFotoDeFirebase(reg.fotoUrl);
+                 }
+             }
+
+             // 3. Actualizar array local
+             registros.splice(index, 1);
+             reasignarOrdenes();
+             
+             // 4. Actualizar UI
+             renderizarTabla();
+             actualizarContadorOrden();
+             actualizarBotonOrdenarAZ();
+             emitirEventoActualizacion();
+             
+             if (modoEdicion && indiceEdicion === index) {
+                 cancelarEdicion();
+             } else if (modoEdicion && indiceEdicion > index) {
+                 indiceEdicion--;
+             }
+             
+             mostrarMensaje(`✅ Registro eliminado exitosamente.`, 'success');
+         } catch (error) {
+             console.error("Error eliminando:", error);
+             mostrarMensaje('❌ Error al eliminar el registro.', 'error');
          }
-         // ✅ FIX ANTIDUPLICADO: borrar claves de fila del grupo y reconstruir desde UID
-         borrarClavesDeFilaDelGrupo(grupoEliminado.grado, grupoEliminado.seccion);
-         registros.splice(index, 1);
-         reasignarOrdenes();
-         reconstruirClavesDeFilaDesdeUID();
-         guardarRegistrosEnStorage();
-         if (modoEdicion && indiceEdicion === index) {
-             cancelarEdicion();
-         } else if (modoEdicion && indiceEdicion > index) {
-             indiceEdicion--;
-         }
-         actualizarContadorOrden();
-         actualizarBotonOrdenarAZ();
-         emitirEventoActualizacion();
-         mostrarMensaje(`✅ Registro #${reg.orden} eliminado exitosamente.`, 'success');
      }
  }
+ 
  function limpiarHistorial() {
      if (registros.length === 0) {
          mostrarMensaje('No hay registros para eliminar.', 'info');
          return;
      }
-     if (confirm('¿Estás seguro de que deseas eliminar TODOS los registros del historial?')) {
-         registros.forEach(reg => {
-             if (reg.uid) {
-                 eliminarFotoAlEliminar(reg.uid);
-                 eliminarNotasDeEstudiante(reg.uid);
-             }
-         });
-         // ✅ FIX ANTIDUPLICADO: borrar TODAS las claves de fila
-         const clavesFila = [];
-         for (let i = 0; i < localStorage.length; i++) {
-             const key = localStorage.key(i);
-             if (key && (key.startsWith('evalNota_') || key.startsWith('evalRec_'))) {
-                 clavesFila.push(key);
-             }
-         }
-         clavesFila.forEach(k => localStorage.removeItem(k));
-         registros = [];
-         guardarRegistrosEnStorage();
-         contadorOrden = 1;
-         try { localStorage.setItem('ordenCounter', contadorOrden.toString()); } catch (e) {}
-         elementos.ordenInput.value = contadorOrden;
-         ordenAZActivo = false;
-         guardarEstadoOrden();
-         if (elementos.btnOrdenarAZ) {
-             elementos.btnOrdenarAZ.classList.remove('activo');
-             elementos.btnOrdenarAZ.disabled = false;
-             elementos.btnOrdenarAZ.textContent = '🔤 Ordenar A-Z (Nombre)';
-             elementos.btnOrdenarAZ.title = '';
-         }
-         renderizarTabla();
-         emitirEventoActualizacion();
-         mostrarMensaje('✅ Historial eliminado completamente.', 'success');
+     if (confirm('⚠️ ¿Estás seguro de que deseas eliminar TODOS los estudiantes de este grupo? Esta acción no se puede deshacer.')) {
+         // Implementación masiva requeriría batch writes en Firebase.
+         // Por seguridad, pedimos confirmar uno por uno o implementar backend function.
+         mostrarMensaje('Para eliminar masivamente, use el panel de administración o elimine individualmente.', 'warning');
      }
  }
 
  // ============================================
- // ✅ RENDERIZADO DE TABLA (ORDEN VERIFICADO)
+ // ✅ RENDERIZADO DE TABLA
  // ============================================
  function renderizarTabla() {
      const registrosFiltrados = obtenerRegistrosFiltrados();
@@ -939,14 +757,17 @@ const FormularioSigerd = (function() {
      }
      registrosMostrar.forEach((reg, posicionVisual) => {
          const tr = document.createElement('tr');
-         const idxReal = registros.indexOf(reg);
+         // Buscamos el índice real en el array global 'registros'
+         const idxReal = registros.findIndex(r => r.docId === reg.docId);
          tr.dataset.idx = idxReal;
-         const miniaturaFoto = obtenerMiniaturaFoto(reg.uid, reg.nombre, reg.apellido);
-         const miniaturaHTML = miniaturaFoto.outerHTML;
+         
+         const miniaturaHTML = obtenerMiniaturaFoto(reg.uid, reg.nombre, reg.apellido, reg.fotoUrl);
+         
          const nuevoInscrito = reg.nuevoInscrito || '-';
          const retirado = reg.retirado || '-';
          const condicion = reg.condicion || '-';
          const preprimario = reg.preprimario || '-';
+         
          tr.innerHTML = `
              <td><strong>${posicionVisual + 1}</strong></td>
              <td>${esc(reg.id)}</td>
@@ -1037,22 +858,15 @@ const FormularioSigerd = (function() {
      elementos.tutorDireccion.value = reg.tutorDireccion || '';
      elementos.tutorTelefono.value = reg.tutorTelefono || '';
      if (elementos.tutorEscolaridad) {
-         const escNorm = normalizarEscolaridad(reg.tutorEscolaridad);
-         elementos.tutorEscolaridad.value = escNorm || '';
+         elementos.tutorEscolaridad.value = reg.tutorEscolaridad || '';
      }
      if (elementos.tutorOcupacion) {
-         const ocuNorm = normalizarOcupacion(reg.tutorOcupacion);
-         elementos.tutorOcupacion.value = ocuNorm || '';
+         elementos.tutorOcupacion.value = reg.tutorOcupacion || '';
      }
      elementos.libroInput.value = reg.libro || '';
      elementos.folioInput.value = reg.folio || '';
      if (elementos.neaeInput) {
-         const neaeNorm = normalizarNEAE(reg.neae);
-         elementos.neaeInput.value = neaeNorm || '';
-         const existe = Array.from(elementos.neaeInput.options).some(opt => opt.value === neaeNorm);
-         if (!existe && neaeNorm !== '') {
-             elementos.neaeInput.value = '';
-         }
+         elementos.neaeInput.value = reg.neae || '';
      }
      aplicarValoresChecklist('enfermedad', reg.enfermedades);
      aplicarValoresChecklist('medicamento', reg.medicamentos);
@@ -1092,7 +906,19 @@ const FormularioSigerd = (function() {
              }
          }, 50);
      }
-     if (reg.uid) cargarFotoAlEditar(reg.uid);
+     
+     // Cargar foto si hay URL
+     if (reg.fotoUrl) {
+         const img = document.getElementById('fotoImagen');
+         const placeholder = document.querySelector('.foto-placeholder');
+         if (img) {
+             img.src = reg.fotoUrl;
+             img.style.display = 'block';
+             img.classList.add('mostrar');
+         }
+         if (placeholder) placeholder.style.display = 'none';
+     }
+
      const container = document.querySelector('.form-container');
      if (container) container.classList.add('modo-edicion');
      elementos.btnGuardar.style.display = 'none';
@@ -1215,18 +1041,16 @@ const FormularioSigerd = (function() {
      const datos = construirObjetoRegistro();
      const uid = generarUID();
      
-     // ✅ NUEVO: Subir foto a Firebase Storage si hay una seleccionada
+     // Subir foto a Firebase Storage si hay una seleccionada
      let urlFotoFirebase = null;
      if (archivoFotoSeleccionado) {
          mostrarMensaje('📤 Subiendo foto a Firebase...', 'info');
          const rutaFoto = `fotos_estudiantes/${uid}.jpg`;
-         const resultado = await window.subirFotoAFirebase(archivoFotoSeleccionado, rutaFoto);
-         
-         if (resultado.exito) {
-             urlFotoFirebase = resultado.url;
-             console.log('✅ Foto subida a Firebase Storage:', urlFotoFirebase);
-         } else {
-             console.warn('⚠️ No se pudo subir la foto, se guardará sin ella.');
+         if (window.subirFotoAFirebase) {
+             const resultado = await window.subirFotoAFirebase(archivoFotoSeleccionado, rutaFoto);
+             if (resultado.exito) {
+                 urlFotoFirebase = resultado.url;
+             }
          }
      }
 
@@ -1235,42 +1059,34 @@ const FormularioSigerd = (function() {
          uid: uid, 
          orden: '0', 
          fecha: obtenerFecha(),
-         fotoUrl: urlFotoFirebase // ✅ Guardar URL en el objeto
+         fotoUrl: urlFotoFirebase
      };
 
-     let fotoParaGuardarLocal = null;
-     // Mantener compatibilidad con localStorage si se usaba base64 antes
-     if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada && window.fotoSistema.getProcesada()) {
-         fotoParaGuardarLocal = window.fotoSistema.getBase64();
+     // Guardar en Firebase
+     try {
+         mostrarMensaje('💾 Guardando en la base de datos...', 'info');
+         const respuesta = await window.guardarEstudianteEnFirebase(registro);
+         
+         if (respuesta.exito) {
+             // Actualizar el registro local con el ID de Firebase
+             registro.docId = respuesta.id;
+             registros.push(registro);
+             reasignarOrdenes();
+             renderizarTabla();
+             actualizarContadorOrden();
+             actualizarBotonOrdenarAZ();
+             emitirEventoActualizacion();
+             
+             mostrarMensaje(`✅ Registro guardado exitosamente.\n\nNúmero de orden: ${registro.orden}\nNombre: ${registro.nombre} ${registro.apellido}`, 'success');
+             limpiarFormulario();
+             limpiarValidacionID();
+         } else {
+             throw new Error(respuesta.error || "Error desconocido");
+         }
+     } catch (error) {
+         console.error(error);
+         mostrarMensaje('❌ Error al guardar en Firebase: ' + error.message, 'error');
      }
-     if (fotoParaGuardarLocal && window.fotoSistema && window.fotoSistema.guardarEnLocalStorage) {
-         window.fotoSistema.guardarEnLocalStorage(uid, '0', registro.nombre, registro.apellido, fotoParaGuardarLocal);
-         registro.foto = true;
-     } else if (urlFotoFirebase) {
-         // Si no hay base64 local pero sí URL de Firebase, marcar como que tiene foto
-         registro.foto = true;
-     }
-
-     registros.push(registro);
-     reasignarOrdenes();
-     // ✅ FIX ANTIDUPLICADO: reconstruir claves de fila desde UID tras reordenar
-     reconstruirClavesDeFilaDesdeUID();
-     guardarRegistrosEnStorage();
-     
-     // ✅ NUEVO: Guardar también en Firebase (Firestore)
-     if (window.guardarEstudianteEnFirebase) {
-         // Pasamos el registro completo incluyendo la urlFotoFirebase
-         window.guardarEstudianteEnFirebase(registro);
-     }
-     
-     emitirEventoActualizacion();
-     const registroGuardado = registros.find(r => r.uid === uid);
-     const ordenFinal = registroGuardado ? registroGuardado.orden : '?';
-     mostrarMensaje(`✅ Registro guardado exitosamente.\n\nNúmero de orden: ${ordenFinal}\nID: ${registro.id || '(sin ID)'}\nNombre: ${registro.nombre} ${registro.apellido}\nGrado: ${registro.grado}\nSección: ${registro.seccion}\nTanda: ${registro.tanda}\nEdad: ${registro.edad || '(no especificada)'}`, 'success');
-     
-     limpiarFormulario();
-     limpiarValidacionID();
-     actualizarBotonOrdenarAZ();
  }
 
  async function actualizarRegistro() {
@@ -1293,25 +1109,21 @@ const FormularioSigerd = (function() {
      const datos = construirObjetoRegistro();
      const uid = original.uid || generarUID();
 
-     // ✅ NUEVO: Subir nueva foto si se seleccionó una al editar
-     let urlFotoFirebase = original.fotoUrl || null; // Mantener la anterior si no hay nueva
+     // Subir nueva foto si se seleccionó una al editar
+     let urlFotoFirebase = original.fotoUrl || null;
      if (archivoFotoSeleccionado) {
          mostrarMensaje('📤 Actualizando foto en Firebase...', 'info');
          // Borrar la anterior si existe
-         if (original.fotoUrl) {
+         if (original.fotoUrl && window.borrarFotoDeFirebase) {
              await window.borrarFotoDeFirebase(original.fotoUrl);
          }
          const rutaFoto = `fotos_estudiantes/${uid}.jpg`;
-         const resultado = await window.subirFotoAFirebase(archivoFotoSeleccionado, rutaFoto);
-         if (resultado.exito) {
-             urlFotoFirebase = resultado.url;
+         if (window.subirFotoAFirebase) {
+             const resultado = await window.subirFotoAFirebase(archivoFotoSeleccionado, rutaFoto);
+             if (resultado.exito) {
+                 urlFotoFirebase = resultado.url;
+             }
          }
-     }
-
-     let fotoParaGuardar = null;
-     if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada && 
-         window.fotoSistema.getModificada && window.fotoSistema.getModificada()) {
-         fotoParaGuardar = window.fotoSistema.getBase64();
      }
      
      const registroActualizado = { 
@@ -1319,36 +1131,31 @@ const FormularioSigerd = (function() {
          uid: uid, 
          orden: original.orden, 
          fecha: original.fecha || obtenerFecha(),
-         fotoUrl: urlFotoFirebase // ✅ Actualizar URL
+         fotoUrl: urlFotoFirebase,
+         docId: original.docId // Mantener el ID de Firestore
      };
 
-     if (fotoParaGuardar && window.fotoSistema && window.fotoSistema.guardarEnLocalStorage) {
-         window.fotoSistema.guardarEnLocalStorage(uid, registroActualizado.orden, registroActualizado.nombre, registroActualizado.apellido, fotoParaGuardar);
-         registroActualizado.foto = true;
-     } else if (urlFotoFirebase) {
-         registroActualizado.foto = true;
-     } else {
-         try {
-             const fotoExistente = window.fotoSistema && window.fotoSistema.leerBase64 ? 
-                 window.fotoSistema.leerBase64(uid) : null;
-             if (fotoExistente) registroActualizado.foto = true;
-         } catch (e) {}
+     try {
+         mostrarMensaje('💾 Actualizando en la base de datos...', 'info');
+         const respuesta = await window.guardarEstudianteEnFirebase(registroActualizado);
+         
+         if (respuesta.exito) {
+             registros[indiceEdicion] = registroActualizado;
+             reasignarOrdenes();
+             renderizarTabla();
+             actualizarContadorOrden();
+             actualizarBotonOrdenarAZ();
+             emitirEventoActualizacion();
+             
+             mostrarMensaje(`✅ Registro #${registroActualizado.orden} actualizado exitosamente.`, 'success');
+             cancelarEdicion();
+         } else {
+             throw new Error(respuesta.error);
+         }
+     } catch (error) {
+         console.error(error);
+         mostrarMensaje('❌ Error al actualizar: ' + error.message, 'error');
      }
-     registros[indiceEdicion] = registroActualizado;
-     reasignarOrdenes();
-     // ✅ FIX ANTIDUPLICADO: reconstruir claves de fila desde UID tras reordenar
-     reconstruirClavesDeFilaDesdeUID();
-     guardarRegistrosEnStorage();
-     
-     // ✅ NUEVO: Guardar también en Firebase (por consistencia con guardarRegistro)
-     if (window.guardarEstudianteEnFirebase) {
-         window.guardarEstudianteEnFirebase(registroActualizado);
-     }
-     
-     emitirEventoActualizacion();
-     mostrarMensaje(`✅ Registro #${registroActualizado.orden} actualizado y reordenado exitosamente.`, 'success');
-     cancelarEdicion();
-     actualizarBotonOrdenarAZ();
  }
 
  function buscarEstudiante(termino) {
@@ -1370,7 +1177,7 @@ const FormularioSigerd = (function() {
          return;
      }
      if (encontrados.length === 1) {
-         const index = registros.indexOf(encontrados[0]);
+         const index = registros.findIndex(r => r.docId === encontrados[0].docId);
          cargarRegistroParaEditar(index);
      } else {
          mostrarTabla();
@@ -1702,7 +1509,7 @@ const FormularioSigerd = (function() {
  }
 
  // ============================================
- // ✅ MANEJO DE FOTO DESDE INPUT FILE (NUEVO)
+ // ✅ MANEJO DE FOTO (FIREBASE STORAGE)
  // ============================================
  function inicializarInputFotoFirebase() {
      const inputFoto = document.getElementById('inputFotoEstudiante');
@@ -1736,232 +1543,69 @@ const FormularioSigerd = (function() {
      // Inicializar el nuevo input de Firebase
      inicializarInputFotoFirebase();
 
+     // Compatibilidad con sistema antiguo de preview si existe
      const fotoInput = document.getElementById('inputFoto');
      const fotoImagen = document.getElementById('fotoImagen');
      const fotoPreview = document.getElementById('fotoPreview');
      const btnEliminarFoto = document.getElementById('btnEliminarFoto');
-     if (!fotoInput || !fotoImagen || !fotoPreview) {
-         setTimeout(inicializarSistemaFoto, 500);
-         return;
-     }
-     function redimensionarImagen2x2(file) {
-         return new Promise((resolve, reject) => {
-             const reader = new FileReader();
-             reader.onload = function(e) {
-                 const img = new Image();
-                 img.onload = function() {
-                     try {
-                         const canvas = document.createElement('canvas');
-                         const ctx = canvas.getContext('2d');
-                         const tamaño = 130;
-                         canvas.width = tamaño;
-                         canvas.height = tamaño;
-                         const lado = Math.min(img.width, img.height);
-                         const offsetX = (img.width - lado) / 2;
-                         const offsetY = (img.height - lado) / 2;
-                         ctx.clearRect(0, 0, tamaño, tamaño);
-                         ctx.drawImage(img, offsetX, offsetY, lado, lado, 0, 0, tamaño, tamaño);
-                         resolve(canvas.toDataURL('image/jpeg', 0.92));
-                     } catch (error) { reject(error); }
+     
+     if (fotoInput && fotoImagen) {
+         fotoInput.addEventListener('change', async function(e) {
+             if (this.files && this.files[0]) {
+                 archivoFotoSeleccionado = this.files[0];
+                 const reader = new FileReader();
+                 reader.onload = function(ev) {
+                     fotoImagen.src = ev.target.result;
+                     fotoImagen.style.display = 'block';
+                     fotoImagen.classList.add('mostrar');
+                     if (document.querySelector('.foto-placeholder')) document.querySelector('.foto-placeholder').style.display = 'none';
                  };
-                 img.onerror = function() { reject(new Error('Error al cargar la imagen')); };
-                 img.src = e.target.result;
-             };
-             reader.onerror = function() { reject(new Error('Error al leer el archivo')); };
-             reader.readAsDataURL(file);
+                 reader.readAsDataURL(this.files[0]);
+             }
          });
      }
-     async function procesarFoto(file) {
-         const tiposPermitidos = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
-         if (!tiposPermitidos.includes(file.type)) {
-             mostrarMensaje('❌ Solo se permiten JPG, JPEG, PNG o WEBP.', 'error');
-             return false;
-         }
-         if (file.size > 5 * 1024 * 1024) {
-             mostrarMensaje('❌ La imagen no debe superar los 5MB.', 'error');
-             return false;
-         }
-         try {
-             const imagenRedimensionada = await redimensionarImagen2x2(file);
-             fotoBase64Global = imagenRedimensionada;
-             fotoProcesadaGlobal = true;
-             fotoModificadaGlobal = true;
-             fotoNombreArchivoGlobal = file.name;
-             const img = document.getElementById('fotoImagen');
-             const placeholder = document.querySelector('.foto-placeholder');
-             if (img) { img.src = imagenRedimensionada; img.style.display = 'block'; img.classList.add('mostrar'); }
-             if (placeholder) placeholder.style.display = 'none';
-             mostrarMensaje('✅ Foto 2x2 lista', 'success');
-             return true;
-         } catch (e) {
-             mostrarMensaje('❌ Error al procesar la imagen.', 'error');
-             return false;
-         }
-     }
-     function eliminarFoto() {
-         fotoBase64Global = null;
-         fotoProcesadaGlobal = false;
-         fotoModificadaGlobal = false;
-         fotoNombreArchivoGlobal = null;
-         archivoFotoSeleccionado = null; // ✅ Limpiar también la nueva variable
-         
-         const img = document.getElementById('fotoImagen');
-         const placeholder = document.querySelector('.foto-placeholder');
-         if (img) { img.src = ''; img.style.display = 'none'; img.classList.remove('mostrar'); }
-         if (placeholder) placeholder.style.display = 'block';
-         
-         const input = document.getElementById('inputFoto');
-         if (input) input.value = '';
-         
-         // Limpiar preview del nuevo input
-         const previewNuevo = document.getElementById('previewFoto');
-         const estadoNuevo = document.getElementById('estadoFoto');
-         if (previewNuevo) {
-             previewNuevo.src = '';
-             previewNuevo.style.display = 'none';
-         }
-         if (estadoNuevo) estadoNuevo.textContent = '';
-     }
-     function guardarFotoLocalStorage(uid, orden, nombre, apellido, base64Data) {
-         try {
-             const key = `foto_${uid}`;
-             const data = { uid, orden, nombre: (nombre || '').toUpperCase(), apellido: (apellido || '').toUpperCase(), base64: base64Data, fecha: new Date().toISOString() };
-             localStorage.setItem(key, JSON.stringify(data));
-             return true;
-         } catch (e) { return false; }
-     }
-     function leerFotoLocalStorage(uid) {
-         try {
-             const data = localStorage.getItem(`foto_${uid}`);
-             if (data) {
-                 const datos = JSON.parse(data);
-                 if (datos && datos.base64) return datos.base64;
-             }
-         } catch (e) {}
-         return null;
-     }
-     function cargarFotoLocalStorage(uid) {
-         const base64 = leerFotoLocalStorage(uid);
-         if (base64) {
-             const img = document.getElementById('fotoImagen');
-             const placeholder = document.querySelector('.foto-placeholder');
-             if (img) {
-                 img.src = base64;
-                 img.style.display = 'block';
-                 img.classList.add('mostrar');
-                 fotoBase64Global = base64;
-                 fotoProcesadaGlobal = true;
-                 fotoModificadaGlobal = false;
-             }
-             if (placeholder) placeholder.style.display = 'none';
-             return true;
-         }
-         return false;
-     }
-     function eliminarFotoLocalStorage(uid) {
-         try { localStorage.removeItem(`foto_${uid}`); return true; } catch (e) { return false; }
-     }
-     function crearMiniaturaFoto(uid, nombre, apellido) {
-         const container = document.createElement('div');
-         container.style.cssText = 'display: flex; align-items: center; justify-content: center; width: 50px; height: 50px; margin: 0 auto;';
-         
-         // ✅ NUEVO: Intentar cargar desde URL de Firebase primero si existe en el registro
-         const reg = registros.find(r => r.uid === uid);
-         if (reg && reg.fotoUrl) {
-             const img = document.createElement('img');
-             img.src = reg.fotoUrl;
-             img.style.cssText = 'width: 40px; height: 40px; border-radius: 4px; object-fit: cover; border: 1px solid #d3e0ea;';
-             img.alt = `Foto ${nombre} ${apellido}`;
-             img.title = `${nombre} ${apellido}`;
-             container.appendChild(img);
-             return container;
-         }
 
-         const base64 = uid ? leerFotoLocalStorage(uid) : null;
-         if (base64) {
-             const img = document.createElement('img');
-             img.src = base64;
-             img.style.cssText = 'width: 40px; height: 40px; border-radius: 4px; object-fit: cover; border: 1px solid #d3e0ea;';
-             img.alt = `Foto ${nombre} ${apellido}`;
-             img.title = `${nombre} ${apellido}`;
-             container.appendChild(img);
-             return container;
-         }
-         const div = document.createElement('div');
-         div.textContent = '📷';
-         div.style.cssText = 'width: 40px; height: 40px; border-radius: 4px; border: 1px dashed #d3e0ea; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #b0c8d8; background: #fafbfc;';
-         container.appendChild(div);
-         return container;
-     }
-     fotoInput.addEventListener('change', async function(e) {
-         if (this.files && this.files[0]) await procesarFoto(this.files[0]);
-     });
      if (btnEliminarFoto) {
          btnEliminarFoto.addEventListener('click', function() {
-             if (confirm('¿Eliminar la foto?')) eliminarFoto();
+             if (confirm('¿Eliminar la foto seleccionada?')) {
+                 archivoFotoSeleccionado = null;
+                 const img = document.getElementById('fotoImagen');
+                 const previewNuevo = document.getElementById('previewFoto');
+                 const inputNuevo = document.getElementById('inputFotoEstudiante');
+                 
+                 if (img) { img.src = ''; img.style.display = 'none'; }
+                 if (previewNuevo) { previewNuevo.src = ''; previewNuevo.style.display = 'none'; }
+                 if (inputNuevo) inputNuevo.value = '';
+                 if (fotoInput) fotoInput.value = '';
+                 
+                 const placeholder = document.querySelector('.foto-placeholder');
+                 if (placeholder) placeholder.style.display = 'block';
+             }
          });
      }
-     if (fotoPreview) {
-         fotoPreview.addEventListener('dragover', function(e) {
-             e.preventDefault();
-             this.style.borderColor = '#28a745';
-             this.style.boxShadow = '0 0 0 4px rgba(40, 167, 69, 0.2)';
-         });
-         fotoPreview.addEventListener('dragleave', function(e) {
-             e.preventDefault();
-             this.style.borderColor = '#1a4e69';
-             this.style.boxShadow = 'none';
-         });
-         fotoPreview.addEventListener('drop', async function(e) {
-             e.preventDefault();
-             this.style.borderColor = '#1a4e69';
-             this.style.boxShadow = 'none';
-             const files = e.dataTransfer.files;
-             if (files && files[0]) { fotoInput.files = files; await procesarFoto(files[0]); }
-         });
-     }
-     window.fotoSistema = {
-         getBase64: () => fotoBase64Global,
-         getProcesada: () => fotoProcesadaGlobal,
-         getModificada: () => fotoModificadaGlobal,
-         getNombre: () => fotoNombreArchivoGlobal,
-         procesarFoto, eliminarFoto,
-         guardarEnLocalStorage: guardarFotoLocalStorage,
-         leerBase64: leerFotoLocalStorage,
-         cargarDesdeLocalStorage: cargarFotoLocalStorage,
-         eliminarDeLocalStorage: eliminarFotoLocalStorage,
-         crearMiniatura: crearMiniaturaFoto,
-         mostrarMensaje
-     };
+     
      sistemaFotoInicializado = true;
  }
 
- function cargarFotoAlEditar(uid) {
-     try {
-         if (uid && window.fotoSistema && window.fotoSistema.cargarDesdeLocalStorage) {
-             return window.fotoSistema.cargarDesdeLocalStorage(uid);
-         }
-     } catch (e) {}
-     return false;
- }
- function eliminarFotoAlEliminar(uid) {
-     try {
-         if (uid && window.fotoSistema && window.fotoSistema.eliminarDeLocalStorage) {
-             return window.fotoSistema.eliminarDeLocalStorage(uid);
-         }
-     } catch (e) {}
-     return false;
- }
- function obtenerMiniaturaFoto(uid, nombre, apellido) {
-     try {
-         if (uid && window.fotoSistema && window.fotoSistema.crearMiniatura) {
-             return window.fotoSistema.crearMiniatura(uid, nombre, apellido);
-         }
-     } catch (e) {}
+ function obtenerMiniaturaFoto(uid, nombre, apellido, fotoUrl) {
+     const container = document.createElement('div');
+     container.style.cssText = 'display: flex; align-items: center; justify-content: center; width: 50px; height: 50px; margin: 0 auto;';
+     
+     if (fotoUrl) {
+         const img = document.createElement('img');
+         img.src = fotoUrl;
+         img.style.cssText = 'width: 40px; height: 40px; border-radius: 4px; object-fit: cover; border: 1px solid #d3e0ea;';
+         img.alt = `Foto ${nombre} ${apellido}`;
+         img.title = `${nombre} ${apellido}`;
+         container.appendChild(img);
+         return container;
+     }
+
      const div = document.createElement('div');
      div.textContent = '📷';
-     div.style.cssText = 'width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; margin: 0 auto;';
-     return div;
+     div.style.cssText = 'width: 40px; height: 40px; border-radius: 4px; border: 1px dashed #d3e0ea; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #b0c8d8; background: #fafbfc;';
+     container.appendChild(div);
+     return container;
  }
  function mostrarTabla() {
      elementos.seccionFormulario.style.display = 'none';
@@ -2025,7 +1669,7 @@ const FormularioSigerd = (function() {
      elementos.idInput.title = '';
      document.querySelectorAll('#tablaBody tr').forEach(tr => tr.classList.remove('seleccionado'));
      
-     // ✅ Limpiar variables de foto
+     // Limpiar variables de foto
      archivoFotoSeleccionado = null;
      const previewNuevo = document.getElementById('previewFoto');
      const estadoNuevo = document.getElementById('estadoFoto');
@@ -2034,9 +1678,17 @@ const FormularioSigerd = (function() {
      if (estadoNuevo) estadoNuevo.textContent = '';
      if (inputNuevo) inputNuevo.value = '';
 
-     if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getBase64()) {
-         window.fotoSistema.eliminarFoto();
+     // Limpiar preview principal
+     const imgPrincipal = document.getElementById('fotoImagen');
+     if (imgPrincipal) {
+         imgPrincipal.src = '';
+         imgPrincipal.style.display = 'none';
+         imgPrincipal.classList.remove('mostrar');
      }
+     const placeholder = document.querySelector('.foto-placeholder');
+     if (placeholder) placeholder.style.display = 'block';
+     const inputOld = document.getElementById('inputFoto');
+     if (inputOld) inputOld.value = '';
  }
  function verificarOrigen() {
      const urlParams = new URLSearchParams(window.location.search);
@@ -2236,7 +1888,10 @@ const FormularioSigerd = (function() {
      elementos.diaNacimiento.addEventListener('change', calcularEdad);
      elementos.mesNacimiento.addEventListener('change', calcularEdad);
      elementos.anoNacimiento.addEventListener('change', calcularEdad);
-     cargarRegistrosDesdeStorage();
+     
+     // CARGAR DATOS DESDE FIREBASE
+     cargarRegistrosDesdeFirebase();
+     
      const totalProvincias = cargarProvincias();
      if (totalProvincias === 0) {
          elementos.provinciaSelect.innerHTML = '<option value="" disabled selected>Provincias no disponibles</option>';
@@ -2308,12 +1963,11 @@ const FormularioSigerd = (function() {
      document.getElementById('btnResetOrden')?.addEventListener('click', function() {
          const registrosFiltrados = obtenerRegistrosFiltrados();
          if (registrosFiltrados.length > 0) {
-             mostrarMensaje('❌ No se puede reiniciar el conteo porque existen registros guardados para este grado.\n\nPara reiniciar, primero debes limpiar el historial con el botón "Limpiar historial".', 'error');
+             mostrarMensaje('❌ No se puede reiniciar el conteo porque existen registros guardados.', 'error');
              return;
          }
          if (confirm('¿Reiniciar el conteo del número de orden a 1?')) {
              contadorOrden = 1;
-             try { localStorage.setItem('ordenCounter', contadorOrden.toString()); } catch (e) {}
              elementos.ordenInput.value = contadorOrden;
              mostrarMensaje('Contador reiniciado a 1', 'success');
          }
@@ -2348,7 +2002,7 @@ const FormularioSigerd = (function() {
      verificarOrigen();
      setTimeout(inicializarSistemaFoto, 300);
      setTimeout(actualizarBotonOrdenarAZ, 100);
-     console.log('✅ formulario.js inicializado correctamente');
+     console.log('✅ formulario.js inicializado correctamente (Modo Firebase)');
  }
  return {
      inicializar: function() {
@@ -2405,19 +2059,16 @@ try {
 const registrosActuales = typeof FormularioSigerd !== 'undefined' ? FormularioSigerd.obtenerRegistros() : [];
 let grupo = { grado: 'Primer Grado', seccion: 'A', tanda: 'Matutina' };
 try {
-const sync = localStorage.getItem('datosSincronizados');
-const datos = sync ? JSON.parse(sync) : {};
-grupo = {
-grado: datos.grado || 'Primer Grado',
-seccion: datos.seccion || 'A',
-tanda: datos.tanda || 'Matutina'
-};
+    // Intentar leer de URL o AuthSystem para el evento, ya no de localStorage
+    const urlParams = new URLSearchParams(window.location.search);
+    grupo.grado = urlParams.get('grado') || 'Primer Grado';
+    grupo.seccion = urlParams.get('seccion') || 'A';
+    grupo.tanda = urlParams.get('tanda') || 'Matutina';
 } catch (e) {}
 const evento = new CustomEvent('formulariosActualizado', {
 detail: { timestamp: Date.now(), registros: registrosActuales, grupo: grupo }
 });
 document.dispatchEvent(evento);
-try { localStorage.setItem('formulariosActualizadoTimestamp', Date.now().toString()); } catch (e) {}
 console.log('📢 Evento "formulariosActualizado" emitido con', registrosActuales.length, 'registros');
 } catch (e) {
 console.warn('⚠️ Error al emitir evento:', e);
@@ -2432,7 +2083,6 @@ console.log('🔄 Sincronización forzada de páginas de estudiante');
 document.getElementById('btnCancelarFormulario')?.addEventListener('click', function() {
 if (confirm('¿Estás seguro de que deseas cancelar y limpiar todo el formulario?')) {
 FormularioSigerd.limpiarFormulario();
-if (window.fotoSistema) window.fotoSistema.eliminarFoto();
 document.querySelector('.form-container').classList.remove('modo-edicion');
 document.getElementById('btnGuardar').style.display = 'inline-flex';
 document.getElementById('btnActualizar').style.display = 'none';
@@ -2443,10 +2093,10 @@ mostrarMensaje('🗑️ Formulario limpiado. Puedes comenzar de nuevo.', 'info')
 }
 });
 
-console.log('✅ formulario.js cargado - SOLO Nombre y Apellido OBLIGATORIOS');
+console.log('✅ formulario.js cargado - SOLO Nombre y Apellido OBLIGATORIOS - MODO FIREBASE');
 
 // ============================================
-// ✅ SINCRONIZACIÓN CON FIREBASE
+// ✅ SINCRONIZACIÓN CON FIREBASE (Función Global)
 // ============================================
 window.guardarEstudianteEnFirebase = async function(datosEstudiante) {
 try {
@@ -2468,13 +2118,6 @@ return { exito: false, error: "Firebase no inicializado" };
  } else {
    const docRef = await addDoc(collection(db, "estudiantes"), datosParaGuardar);
    console.log("✅ Estudiante guardado en Firebase con nuevo ID:", docRef.id);
-   // Guardar el ID de Firebase en el registro local para futuras actualizaciones
-   const registros = FormularioSigerd.obtenerRegistros();
-   const idx = registros.findIndex(r => r.uid === datosEstudiante.uid);
-   if (idx !== -1) {
-     registros[idx].docId = docRef.id;
-     localStorage.setItem('registrosSigerd', JSON.stringify(registros));
-   }
    return { exito: true, id: docRef.id };
  }
 } catch (error) {
