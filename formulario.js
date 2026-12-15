@@ -1,8 +1,9 @@
-// ======== FORMULARIO.js (VERSIÓN FIREBASE ONLY) ========
+// ======== FORMULARIO.js (VERSIÓN FIREBASE ONLY - ID PERSONALIZADO Y TIEMPO REAL) ========
 // Script principal para el formulario de registro
 // ✅ MODIFICADO: ALMACENAMIENTO EXCLUSIVO EN FIREBASE (NO LOCALSTORAGE)
-// ✅ Los datos se cargan y guardan directamente en Firestore.
-// ✅ Las fotos se suben a Firebase Storage.
+// ✅ ID personalizado: Nombre-Apellido-Fecha (ej: JUAN-PEREZ-20261215)
+// ✅ Carga en TIEMPO REAL con onSnapshot
+// ✅ Compatible con documentos antiguos (no filtra por cedulaDocente)
 
 const FormularioSigerd = (function() {
 'use strict';
@@ -82,6 +83,17 @@ const FormularioSigerd = (function() {
  function generarUID() {
      return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
  }
+ 
+ // ✅ NUEVO: Genera ID personalizado Nombre-Apellido-FechaActual
+ function generarIdEstudiante(nombre, apellido) {
+     const clean = (str) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9\s]/g, "").trim().replace(/\s+/g, "-").toUpperCase();
+     const nom = clean(nombre || "SIN-NOMBRE");
+     const ape = clean(apellido || "SIN-APELLIDO");
+     const hoy = new Date();
+     const fecha = `${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, '0')}${String(hoy.getDate()).padStart(2, '0')}`;
+     return `${nom}-${ape}-${fecha}`;
+ }
+
  function esFechaValida(dia, mes, ano) {
      const d = parseInt(dia, 10);
      const m = parseInt(mes, 10);
@@ -250,7 +262,6 @@ const FormularioSigerd = (function() {
          const gradoUrl = urlParams.get('grado');
          if (gradoUrl) return decodeURIComponent(gradoUrl);
          
-         // Fallback a AuthSystem si existe
          if (typeof AuthSystem !== 'undefined') {
              const sesion = AuthSystem.obtenerSesion();
              if (sesion && sesion.cedula) {
@@ -288,7 +299,6 @@ const FormularioSigerd = (function() {
      };
  }
  
- // Filtrado local del array cargado de Firebase
  function obtenerRegistrosFiltrados() {
      const grupo = obtenerGrupoActual();
      const gradoActual = grupo.grado;
@@ -329,7 +339,6 @@ const FormularioSigerd = (function() {
      for (let i = 0; i < filtrados.length; i++) {
          const actual = filtrados[i];
          const ordenado = copia[i];
-         // Usamos docId como identificador único estable
          if (actual.docId !== ordenado.docId) return false;
      }
      return true;
@@ -605,27 +614,29 @@ const FormularioSigerd = (function() {
      elementos.ordenInput.value = contadorOrden;
  }
  function guardarEstadoOrden() {
-     // Ya no usamos localStorage, mantenemos variable en memoria
+     ordenAZActivo = false; // Mantenemos variable en memoria
  }
  function cargarEstadoOrden() {
-     // Inicialmente desactivado
      ordenAZActivo = false;
      actualizarBotonOrdenarAZ();
      return ordenAZActivo;
  }
 
  // ============================================
- // ✅ CARGA DESDE FIREBASE
+ // ✅ CARGA DESDE FIREBASE (TIEMPO REAL)
  // ============================================
  async function cargarRegistrosDesdeFirebase() {
      try {
-         mostrarMensaje('🔄 Cargando datos desde la nube...', 'info');
+         mostrarMensaje('🔄 Conectando a la base de datos en tiempo real...', 'info');
          const db = window.db;
          if (!db) throw new Error("Firebase no inicializado");
          
-         const { collection, query, where, getDocs } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+         const { collection, query, where, onSnapshot } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
          
          const grupo = obtenerGrupoActual();
+         
+         // Filtra por grado, sección y tanda. 
+         // NOTA: No se filtra por cedulaDocente para asegurar que documentos antiguos sin este campo se muestren igual.
          const q = query(
              collection(db, "estudiantes"),
              where("grado", "==", grupo.grado),
@@ -633,29 +644,38 @@ const FormularioSigerd = (function() {
              where("tanda", "==", grupo.tanda)
          );
          
-         const querySnapshot = await getDocs(q);
-         registros = [];
-         
-         querySnapshot.forEach((doc) => {
-             let data = doc.data();
-             // Asignar el ID del documento de Firebase al objeto local
-             data.docId = doc.id;
-             // Asegurar que tenga un uid interno si no lo tiene (legacy)
-             if (!data.uid) data.uid = generarUID();
+         // ✅ onSnapshot para TIEMPO REAL en cualquier navegador
+         onSnapshot(q, (querySnapshot) => {
+             registros = [];
+             querySnapshot.forEach((docSnapshot) => {
+                 let data = docSnapshot.data();
+                 
+                 // ✅ Asegúrate de que al leer cada documento, guardes correctamente el doc.id en el campo docId
+                 data.docId = docSnapshot.id;
+                 
+                 if (!data.uid) data.uid = generarUID();
+                 
+                 // Normalizaciones al cargar
+                 if (data.neae) data.neae = normalizarNEAE(data.neae);
+                 if (data.tutorEscolaridad) data.tutorEscolaridad = normalizarEscolaridad(data.tutorEscolaridad);
+                 if (data.tutorOcupacion) data.tutorOcupacion = normalizarOcupacion(data.tutorOcupacion);
+                 
+                 registros.push(data);
+             });
              
-             // Normalizaciones al cargar
-             if (data.neae) data.neae = normalizarNEAE(data.neae);
-             if (data.tutorEscolaridad) data.tutorEscolaridad = normalizarEscolaridad(data.tutorEscolaridad);
-             if (data.tutorOcupacion) data.tutorOcupacion = normalizarOcupacion(data.tutorOcupacion);
+             reasignarOrdenes();
+             renderizarTabla();
+             actualizarContadorOrden();
+             actualizarBotonOrdenarAZ();
              
-             registros.push(data);
+             if (!window.firebaseLoaded) {
+                 window.firebaseLoaded = true;
+                 mostrarMensaje(`✅ ${registros.length} estudiantes cargados en tiempo real.`, 'success');
+             }
+         }, (error) => {
+             console.error("❌ Error escuchando cambios en Firebase:", error);
+             mostrarMensaje('❌ Error de conexión en tiempo real.', 'error');
          });
-         
-         reasignarOrdenes();
-         renderizarTabla();
-         actualizarContadorOrden();
-         actualizarBotonOrdenarAZ();
-         mostrarMensaje(`✅ ${registros.length} estudiantes cargados.`, 'success');
          
      } catch (error) {
          console.error("❌ Error cargando de Firebase:", error);
@@ -666,8 +686,6 @@ const FormularioSigerd = (function() {
  }
 
  function eliminarNotasDeEstudiante(uid) {
-     // En versión Firebase Only, las notas deberían gestionarse en una subcolección o colección separada.
-     // Por simplicidad en este script, notificamos que no se borran localmente.
      console.log("ℹ️ Notas asociadas al estudiante UID:", uid);
  }
 
@@ -680,7 +698,7 @@ const FormularioSigerd = (function() {
          try {
              mostrarMensaje('🗑️ Eliminando de la base de datos...', 'info');
              
-             // 1. Borrar de Firebase
+             // 1. Borrar de Firebase usando docId
              if (reg.docId) {
                  const db = window.db;
                  const { doc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
@@ -688,10 +706,8 @@ const FormularioSigerd = (function() {
              }
              
              // 2. Borrar foto si existe
-             if (reg.fotoUrl) {
-                 if (window.borrarFotoDeFirebase) {
-                     await window.borrarFotoDeFirebase(reg.fotoUrl);
-                 }
+             if (reg.fotoUrl && window.borrarFotoDeFirebase) {
+                 await window.borrarFotoDeFirebase(reg.fotoUrl);
              }
 
              // 3. Actualizar array local
@@ -723,9 +739,7 @@ const FormularioSigerd = (function() {
          mostrarMensaje('No hay registros para eliminar.', 'info');
          return;
      }
-     if (confirm('⚠️ ¿Estás seguro de que deseas eliminar TODOS los estudiantes de este grupo? Esta acción no se puede deshacer.')) {
-         // Implementación masiva requeriría batch writes en Firebase.
-         // Por seguridad, pedimos confirmar uno por uno o implementar backend function.
+     if (confirm('⚠️ ¿Estás seguro de que deseas eliminar TODOS los estudiantes de este grupo?')) {
          mostrarMensaje('Para eliminar masivamente, use el panel de administración o elimine individualmente.', 'warning');
      }
  }
@@ -757,7 +771,6 @@ const FormularioSigerd = (function() {
      }
      registrosMostrar.forEach((reg, posicionVisual) => {
          const tr = document.createElement('tr');
-         // Buscamos el índice real en el array global 'registros'
          const idxReal = registros.findIndex(r => r.docId === reg.docId);
          tr.dataset.idx = idxReal;
          
@@ -857,17 +870,11 @@ const FormularioSigerd = (function() {
      elementos.tutorCedula.value = reg.tutorCedula || '';
      elementos.tutorDireccion.value = reg.tutorDireccion || '';
      elementos.tutorTelefono.value = reg.tutorTelefono || '';
-     if (elementos.tutorEscolaridad) {
-         elementos.tutorEscolaridad.value = reg.tutorEscolaridad || '';
-     }
-     if (elementos.tutorOcupacion) {
-         elementos.tutorOcupacion.value = reg.tutorOcupacion || '';
-     }
+     if (elementos.tutorEscolaridad) elementos.tutorEscolaridad.value = reg.tutorEscolaridad || '';
+     if (elementos.tutorOcupacion) elementos.tutorOcupacion.value = reg.tutorOcupacion || '';
      elementos.libroInput.value = reg.libro || '';
      elementos.folioInput.value = reg.folio || '';
-     if (elementos.neaeInput) {
-         elementos.neaeInput.value = reg.neae || '';
-     }
+     if (elementos.neaeInput) elementos.neaeInput.value = reg.neae || '';
      aplicarValoresChecklist('enfermedad', reg.enfermedades);
      aplicarValoresChecklist('medicamento', reg.medicamentos);
      elementos.emergenciaNombreInput.value = reg.emergenciaNombre || '';
@@ -907,7 +914,6 @@ const FormularioSigerd = (function() {
          }, 50);
      }
      
-     // Cargar foto si hay URL
      if (reg.fotoUrl) {
          const img = document.getElementById('fotoImagen');
          const placeholder = document.querySelector('.foto-placeholder');
@@ -1039,36 +1045,33 @@ const FormularioSigerd = (function() {
      }
 
      const datos = construirObjetoRegistro();
-     const uid = generarUID();
      
-     // Subir foto a Firebase Storage si hay una seleccionada
      let urlFotoFirebase = null;
      if (archivoFotoSeleccionado) {
          mostrarMensaje('📤 Subiendo foto a Firebase...', 'info');
-         const rutaFoto = `fotos_estudiantes/${uid}.jpg`;
+         const rutaFoto = `fotos_estudiantes/${generarUID()}.jpg`;
          if (window.subirFotoAFirebase) {
              const resultado = await window.subirFotoAFirebase(archivoFotoSeleccionado, rutaFoto);
-             if (resultado.exito) {
-                 urlFotoFirebase = resultado.url;
-             }
+             if (resultado.exito) urlFotoFirebase = resultado.url;
          }
      }
 
+     // ✅ Generar ID personalizado y mantener docId en los datos
+     const customId = generarIdEstudiante(datos.nombre, datos.apellido);
      const registro = { 
          ...datos, 
-         uid: uid, 
+         uid: generarUID(), 
          orden: '0', 
          fecha: obtenerFecha(),
-         fotoUrl: urlFotoFirebase
+         fotoUrl: urlFotoFirebase,
+         docId: customId // MANTÉN el campo docId en los datos
      };
 
-     // Guardar en Firebase
      try {
          mostrarMensaje('💾 Guardando en la base de datos...', 'info');
-         const respuesta = await window.guardarEstudianteEnFirebase(registro);
+         const respuesta = await window.guardarEstudianteEnFirebase(registro, customId);
          
          if (respuesta.exito) {
-             // Actualizar el registro local con el ID de Firebase
              registro.docId = respuesta.id;
              registros.push(registro);
              reasignarOrdenes();
@@ -1107,32 +1110,28 @@ const FormularioSigerd = (function() {
      }
      const original = registros[indiceEdicion];
      const datos = construirObjetoRegistro();
-     const uid = original.uid || generarUID();
 
-     // Subir nueva foto si se seleccionó una al editar
      let urlFotoFirebase = original.fotoUrl || null;
      if (archivoFotoSeleccionado) {
          mostrarMensaje('📤 Actualizando foto en Firebase...', 'info');
-         // Borrar la anterior si existe
          if (original.fotoUrl && window.borrarFotoDeFirebase) {
              await window.borrarFotoDeFirebase(original.fotoUrl);
          }
-         const rutaFoto = `fotos_estudiantes/${uid}.jpg`;
+         const rutaFoto = `fotos_estudiantes/${original.uid || generarUID()}.jpg`;
          if (window.subirFotoAFirebase) {
              const resultado = await window.subirFotoAFirebase(archivoFotoSeleccionado, rutaFoto);
-             if (resultado.exito) {
-                 urlFotoFirebase = resultado.url;
-             }
+             if (resultado.exito) urlFotoFirebase = resultado.url;
          }
      }
      
+     // ✅ Incluir _oldDocId para manejar borrado si el nombre cambió y el ID personalizado es diferente
      const registroActualizado = { 
          ...datos, 
-         uid: uid, 
+         uid: original.uid || generarUID(), 
          orden: original.orden, 
          fecha: original.fecha || obtenerFecha(),
          fotoUrl: urlFotoFirebase,
-         docId: original.docId // Mantener el ID de Firestore
+         _oldDocId: original.docId 
      };
 
      try {
@@ -1140,6 +1139,7 @@ const FormularioSigerd = (function() {
          const respuesta = await window.guardarEstudianteEnFirebase(registroActualizado);
          
          if (respuesta.exito) {
+             registroActualizado.docId = respuesta.id;
              registros[indiceEdicion] = registroActualizado;
              reasignarOrdenes();
              renderizarTabla();
@@ -1521,8 +1521,6 @@ const FormularioSigerd = (function() {
              const file = e.target.files[0];
              if (file) {
                  archivoFotoSeleccionado = file;
-                 
-                 // Previsualización local
                  const reader = new FileReader();
                  reader.onload = function(event) {
                      if (preview) {
@@ -1539,14 +1537,10 @@ const FormularioSigerd = (function() {
 
  function inicializarSistemaFoto() {
      if (sistemaFotoInicializado) return;
-     
-     // Inicializar el nuevo input de Firebase
      inicializarInputFotoFirebase();
 
-     // Compatibilidad con sistema antiguo de preview si existe
      const fotoInput = document.getElementById('inputFoto');
      const fotoImagen = document.getElementById('fotoImagen');
-     const fotoPreview = document.getElementById('fotoPreview');
      const btnEliminarFoto = document.getElementById('btnEliminarFoto');
      
      if (fotoInput && fotoImagen) {
@@ -1583,7 +1577,6 @@ const FormularioSigerd = (function() {
              }
          });
      }
-     
      sistemaFotoInicializado = true;
  }
 
@@ -1669,7 +1662,6 @@ const FormularioSigerd = (function() {
      elementos.idInput.title = '';
      document.querySelectorAll('#tablaBody tr').forEach(tr => tr.classList.remove('seleccionado'));
      
-     // Limpiar variables de foto
      archivoFotoSeleccionado = null;
      const previewNuevo = document.getElementById('previewFoto');
      const estadoNuevo = document.getElementById('estadoFoto');
@@ -1678,7 +1670,6 @@ const FormularioSigerd = (function() {
      if (estadoNuevo) estadoNuevo.textContent = '';
      if (inputNuevo) inputNuevo.value = '';
 
-     // Limpiar preview principal
      const imgPrincipal = document.getElementById('fotoImagen');
      if (imgPrincipal) {
          imgPrincipal.src = '';
@@ -1889,7 +1880,7 @@ const FormularioSigerd = (function() {
      elementos.mesNacimiento.addEventListener('change', calcularEdad);
      elementos.anoNacimiento.addEventListener('change', calcularEdad);
      
-     // CARGAR DATOS DESDE FIREBASE
+     // ✅ CARGAR DATOS DESDE FIREBASE EN TIEMPO REAL
      cargarRegistrosDesdeFirebase();
      
      const totalProvincias = cargarProvincias();
@@ -2002,7 +1993,7 @@ const FormularioSigerd = (function() {
      verificarOrigen();
      setTimeout(inicializarSistemaFoto, 300);
      setTimeout(actualizarBotonOrdenarAZ, 100);
-     console.log('✅ formulario.js inicializado correctamente (Modo Firebase)');
+     console.log('✅ formulario.js inicializado correctamente (Modo Firebase - ID Personalizado)');
  }
  return {
      inicializar: function() {
@@ -2059,7 +2050,6 @@ try {
 const registrosActuales = typeof FormularioSigerd !== 'undefined' ? FormularioSigerd.obtenerRegistros() : [];
 let grupo = { grado: 'Primer Grado', seccion: 'A', tanda: 'Matutina' };
 try {
-    // Intentar leer de URL o AuthSystem para el evento, ya no de localStorage
     const urlParams = new URLSearchParams(window.location.search);
     grupo.grado = urlParams.get('grado') || 'Primer Grado';
     grupo.seccion = urlParams.get('seccion') || 'A';
@@ -2093,35 +2083,48 @@ mostrarMensaje('🗑️ Formulario limpiado. Puedes comenzar de nuevo.', 'info')
 }
 });
 
-console.log('✅ formulario.js cargado - SOLO Nombre y Apellido OBLIGATORIOS - MODO FIREBASE');
+console.log('✅ formulario.js cargado - MODO FIREBASE (ID Personalizado + Tiempo Real)');
 
 // ============================================
-// ✅ SINCRONIZACIÓN CON FIREBASE (Función Global)
+// ✅ SINCRONIZACIÓN CON FIREBASE (Función Global Modificada)
 // ============================================
-window.guardarEstudianteEnFirebase = async function(datosEstudiante) {
-try {
-const db = window.db;
-if (!db) {
-console.warn("⚠️ Firestore no disponible. Verifica la inicialización en el HTML.");
-return { exito: false, error: "Firebase no inicializado" };
-}
-// Importar funciones de Firestore dinámicamente
- const { collection, addDoc, doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
- const datosParaGuardar = {
-   ...datosEstudiante,
-   sincronizadoEnFirebase: new Date().toISOString()
- };
- if (datosEstudiante.docId) {
-   await setDoc(doc(db, "estudiantes", datosEstudiante.docId), datosParaGuardar, { merge: true });
-   console.log("✅ Estudiante actualizado en Firebase ID:", datosEstudiante.docId);
-   return { exito: true, id: datosEstudiante.docId };
- } else {
-   const docRef = await addDoc(collection(db, "estudiantes"), datosParaGuardar);
-   console.log("✅ Estudiante guardado en Firebase con nuevo ID:", docRef.id);
-   return { exito: true, id: docRef.id };
- }
-} catch (error) {
-console.error("❌ Error al guardar en Firebase:", error);
-return { exito: false, error: error };
-}
+window.guardarEstudianteEnFirebase = async function(datosEstudiante, customIdOverride = null) {
+    try {
+        const db = window.db;
+        if (!db) {
+            console.warn("⚠️ Firestore no disponible. Verifica la inicialización en el HTML.");
+            return { exito: false, error: "Firebase no inicializado" };
+        }
+        const { doc, setDoc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+
+        // ✅ Generar ID basado en Nombre-Apellido-fechaActual si no se proporciona
+        let docId = customIdOverride;
+        if (!docId) {
+            const clean = (str) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9\s]/g, "").trim().replace(/\s+/g, "-").toUpperCase();
+            const nom = clean(datosEstudiante.nombre || "SIN-NOMBRE");
+            const ape = clean(datosEstudiante.apellido || "SIN-APELLIDO");
+            const hoy = new Date();
+            const fecha = `${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, '0')}${String(hoy.getDate()).padStart(2, '0')}`;
+            docId = `${nom}-${ape}-${fecha}`;
+        }
+
+        const datosParaGuardar = {
+            ...datosEstudiante,
+            docId: docId, // ✅ MANTÉN el campo docId en los datos
+            sincronizadoEnFirebase: new Date().toISOString()
+        };
+
+        // ✅ Si es una actualización y el docId cambió (ej. se cambió el nombre), borrar el anterior
+        if (datosEstudiante._oldDocId && datosEstudiante._oldDocId !== docId) {
+            await deleteDoc(doc(db, "estudiantes", datosEstudiante._oldDocId));
+        }
+
+        // ✅ Usa setDoc en lugar de addDoc para definir el ID manualmente
+        await setDoc(doc(db, "estudiantes", docId), datosParaGuardar, { merge: true });
+        console.log("✅ Estudiante guardado/actualizado en Firebase con ID:", docId);
+        return { exito: true, id: docId };
+    } catch (error) {
+        console.error("❌ Error al guardar en Firebase:", error);
+        return { exito: false, error: error };
+    }
 };
