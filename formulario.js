@@ -2348,7 +2348,7 @@ const FormularioSigerd = (function() {
      verificarOrigen();
      setTimeout(inicializarSistemaFoto, 300);
      setTimeout(actualizarBotonOrdenarAZ, 100);
-     console.log('✅ FORMULARIO.js inicializado correctamente');
+     console.log('✅ formulario.js inicializado correctamente');
  }
  return {
      inicializar: function() {
@@ -2443,7 +2443,7 @@ mostrarMensaje('🗑️ Formulario limpiado. Puedes comenzar de nuevo.', 'info')
 }
 });
 
-console.log('✅ FORMULARIO.js cargado - SOLO Nombre y Apellido OBLIGATORIOS');
+console.log('✅ formulario.js cargado - SOLO Nombre y Apellido OBLIGATORIOS');
 
 // ============================================
 // ✅ SINCRONIZACIÓN CON FIREBASE
