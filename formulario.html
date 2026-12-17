@@ -3,26 +3,38 @@
 <head>
 <!-- Conectar con Firebase (desde archivo centralizado) -->
 <script type="module">
+// ✅ 1. Importamos la configuración y las variables desde tu archivo
 import { db, auth, firebaseDisponible } from './firebase-config.js';
-import { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+
+// ✅ 2. IMPORTANTE: Usamos la MISMA versión (13.4.0) que firebase-config.js 
+// para evitar el error de "Expected first argument to collection()..."
+import { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc } 
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+  
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } 
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js";
+
 if (firebaseDisponible) {
-console.log('✅ Firebase conectado en formulario');
-window.db = db;
-window.auth = auth;
-// Exponer funciones de Firestore globalmente
-window.firestore = { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc };
-// Exponer funciones de Storage globalmente
-window.storage = { getStorage, ref, uploadBytes, getDownloadURL, deleteObject };
+  console.log('✅ Firebase conectado en formulario (v13.4.0)');
+  
+  // Exponer variables globales para el resto del código
+  window.db = db;
+  window.auth = auth;
+  
+  // Exponer funciones de Firestore globalmente
+  window.firestore = { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc };
+  
+  // Exponer funciones de Storage globalmente
+  window.storage = { getStorage, ref, uploadBytes, getDownloadURL, deleteObject };
 } else {
-console.warn('⚠️ Firebase no disponible');
+  console.warn('⚠️ Firebase no disponible');
 }
+</script>
 </script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Formulario Digital RD - Sigerd</title>
 <link rel="stylesheet" href="formulario.css" />
-<!-- Librería SheetJS para exportar a Excel (Ya estaba presente, se mantiene) -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 .required {
@@ -1454,8 +1466,6 @@ SECCIÓN: TABLA DE REGISTROS
 <button type="button" class="btn-ordenar" id="btnOrdenarAZ">🔤 Ordenar A-Z</button>
 <button type="button" class="btn-bloquear-orden" id="btnBloquearOrden">🔒 Bloquear Orden</button>
 <span class="indicador-bloqueo" id="indicadorBloqueoOrden" style="display:none;">🔒 Orden BLOQUEADO</span>
-<!-- ✅ NUEVO BOTÓN: EXPORTAR A EXCEL -->
-<button type="button" class="btn-excel" id="btnExportarExcel" style="background:#217346; color:white; border:none; padding:0.5rem 1rem; border-radius:50px; font-weight:600; cursor:pointer; font-size:0.75rem; font-family:inherit; transition:all 0.2s ease; display:inline-flex; align-items:center; gap:6px; margin-left: 0.5rem;">📊 Exportar Excel</button>
 </div>
 <div class="tabla-header-der">
 <button type="button" class="btn-volver-formulario" id="btnVolverFormulario">← Volver</button>
@@ -2318,13 +2328,46 @@ LÓGICA PRINCIPAL DEL FORMULARIO (FIREBASE ONLY)
 ========================================== -->
 <script>
 // ==========================================
+// ✅ FUNCIÓN HELPER: VALIDAR CONEXIÓN FIREBASE
+// Se usa en TODAS las funciones que llaman a Firestore
+// ==========================================
+function validarConexionFirebase() {
+    if (!window.db) {
+        console.error('❌ window.db NO está definido. Firebase no se inicializó correctamente.');
+        return { valido: false, error: 'La conexión con Firebase no está disponible. Recarga la página o verifica firebase-config.js' };
+    }
+    if (!window.firestore) {
+        console.error('❌ window.firestore NO está definido.');
+        return { valido: false, error: 'Firestore no está disponible. Recarga la página.' };
+    }
+    if (!window.firestore.collection || typeof window.firestore.collection !== 'function') {
+        console.error('❌ La función collection() no está disponible en window.firestore.');
+        return { valido: false, error: 'La función collection() no está disponible. Verifica firebase-config.js' };
+    }
+    // Verificar que db sea una instancia válida de Firestore (no null, no undefined, no string)
+    if (typeof window.db !== 'object' || window.db === null) {
+        console.error('❌ window.db no es una referencia válida de Firestore:', typeof window.db);
+        return { valido: false, error: 'La referencia a Firebase no es válida.' };
+    }
+    console.log('✅ Conexión Firebase validada correctamente');
+    return { valido: true, db: window.db, firestore: window.firestore };
+}
+
+// ==========================================
 // 1. FUNCIÓN GLOBAL PARA ELIMINAR DATOS DEL DOCENTE (Punto 1)
 // ==========================================
 window.eliminarDatosDocenteCompleto = async function(docenteUid) {
 if (!docenteUid) return { exito: false, error: "UID de docente requerido" };
+
+// ✅ VALIDACIÓN FIREBASE
+const validacion = validarConexionFirebase();
+if (!validacion.valido) {
+    return { exito: false, error: validacion.error };
+}
+
 try {
-const { db } = window;
-const { collection, query, where, getDocs, deleteDoc, doc } = window.firestore;
+const { db } = validacion;
+const { collection, query, where, getDocs, deleteDoc, doc } = validacion.firestore;
 const { getStorage, ref, deleteObject } = window.storage;
 const storage = getStorage();
 const colecciones = ["estudiantes", "portadas", "boletines", "asistencia", "evaluaciones"];
@@ -2391,14 +2434,28 @@ const grupo = obtenerGrupoActual();
 return registros.filter(r => (r.grado || '').toUpperCase() === grupo.grado && (r.seccion || '').toUpperCase() === grupo.seccion && (r.tanda || '').toUpperCase() === grupo.tanda);
 }
 // CARGA EN TIEMPO REAL DESDE FIREBASE (Punto 2)
+// ✅ CORREGIDO: Validación robusta antes de usar collection()
 async function cargarRegistrosDesdeFirebase() {
 try {
 mostrarMensaje('🔄 Conectando a la base de datos en tiempo real...', 'info');
-const { db, auth } = window;
-if (!db) throw new Error("Firebase no inicializado");
-const { collection, query, where, onSnapshot } = window.firestore;
+
+// ✅ VALIDACIÓN FIREBASE - DETIENE TODO SI FALLA
+const validacion = validarConexionFirebase();
+if (!validacion.valido) {
+    mostrarMensaje('❌ ' + validacion.error, 'error');
+    return;
+}
+
+const { db, firestore } = validacion;
+const { collection, query, where, onSnapshot } = firestore;
+const { auth } = window;
+
 const grupo = obtenerGrupoActual();
 const docenteUid = auth?.currentUser?.uid || 'anonimo';
+
+console.log('🔍 Parámetros de consulta Firebase:', { docenteUid, grupo });
+console.log('🔍 Tipo de db:', typeof db, '| Es objeto:', db !== null && typeof db === 'object');
+
 const q = query(
 collection(db, "estudiantes"),
 where("docenteUid", "==", docenteUid),
@@ -2424,11 +2481,18 @@ mostrarMensaje(`✅ ${registros.length} estudiantes cargados en tiempo real.`, '
 }
 }, (error) => {
 console.error("❌ Error escuchando cambios en Firebase:", error);
-mostrarMensaje('❌ Error de conexión en tiempo real.', 'error');
+let mensajeError = '❌ Error de conexión en tiempo real.';
+if (error.code === 'failed-precondition') {
+    mensajeError = '⚠️ Falta índice compuesto en Firestore. Abre la consola (F12) para ver el enlace de creación.';
+    console.error('👉 ENLACE PARA CREAR ÍNDICE:', error.message);
+} else if (error.code === 'permission-denied') {
+    mensajeError = '🔒 Permisos denegados en Firestore.';
+}
+mostrarMensaje(mensajeError, 'error');
 });
 } catch (error) {
 console.error("❌ Error cargando de Firebase:", error);
-mostrarMensaje('❌ Error de conexión. Verifique su internet.', 'error');
+mostrarMensaje('❌ Error de conexión. Verifique su internet. Detalle: ' + error.message, 'error');
 }
 }
 function reasignarOrdenes() {
@@ -2510,10 +2574,20 @@ if (!isNaN(idx) && idx >= 0 && idx < registros.length) eliminarRegistro(idx);
 elementos.tablaBody.appendChild(tr);
 });
 }
+// ✅ CORREGIDO: Validación Firebase antes de guardar
 async function guardarRegistro() {
 if (!validarFormularioCompleto()) return;
+
+// ✅ VALIDACIÓN FIREBASE - DETIENE EL GUARDADO SI FALLA
+const validacion = validarConexionFirebase();
+if (!validacion.valido) {
+    mostrarMensaje('❌ ' + validacion.error, 'error');
+    return;
+}
+
 const datos = construirObjetoRegistro();
-const { db, auth } = window;
+const { db, firestore } = validacion;
+const { auth } = window;
 const docenteUid = auth?.currentUser?.uid || 'anonimo';
 let fotoUrl = null;
 let fotoStoragePath = null;
@@ -2549,7 +2623,7 @@ sincronizadoEnFirebase: new Date().toISOString()
 };
 try {
 mostrarMensaje('💾 Guardando en la base de datos...', 'info');
-const { doc, setDoc } = window.firestore;
+const { doc, setDoc } = firestore;
 // setDoc con merge: true garantiza que si el docId ya existe, se actualiza en lugar de duplicar
 await setDoc(doc(db, "estudiantes", docId), registro, { merge: true });
 registros.push(registro);
@@ -2566,35 +2640,44 @@ console.error(error);
 mostrarMensaje('❌ Error al guardar en Firebase: ' + error.message, 'error');
 }
 }
+// ✅ CORREGIDO: Validación Firebase antes de eliminar
 async function eliminarRegistro(index) {
 if (index < 0 || index >= registros.length) return;
 const reg = registros[index];
 const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
 if (confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) {
-try {
-mostrarMensaje('🗑️ Eliminando de la base de datos...', 'info');
-const { db } = window;
-const { doc, deleteDoc } = window.firestore;
-if (reg.docId) await deleteDoc(doc(db, "estudiantes", reg.docId));
-// Borrar foto de Storage si existe
-if (reg.fotoStoragePath) {
-try {
-const { getStorage, ref, deleteObject } = window.storage;
-await deleteObject(ref(getStorage(), reg.fotoStoragePath));
-} catch(e) { console.warn("No se pudo borrar la foto:", e); }
-}
-registros.splice(index, 1);
-reasignarOrdenes();
-renderizarTabla();
-actualizarContadorOrden();
-actualizarBotonOrdenarAZ();
-if (modoEdicion && indiceEdicion === index) cancelarEdicion();
-else if (modoEdicion && indiceEdicion > index) indiceEdicion--;
-mostrarMensaje(`✅ Registro eliminado exitosamente.`, 'success');
-} catch (error) {
-console.error("Error eliminando:", error);
-mostrarMensaje('❌ Error al eliminar el registro.', 'error');
-}
+
+    // ✅ VALIDACIÓN FIREBASE
+    const validacion = validarConexionFirebase();
+    if (!validacion.valido) {
+        mostrarMensaje('❌ ' + validacion.error, 'error');
+        return;
+    }
+
+    try {
+    mostrarMensaje('🗑️ Eliminando de la base de datos...', 'info');
+    const { db, firestore } = validacion;
+    const { doc, deleteDoc } = firestore;
+    if (reg.docId) await deleteDoc(doc(db, "estudiantes", reg.docId));
+    // Borrar foto de Storage si existe
+    if (reg.fotoStoragePath) {
+    try {
+    const { getStorage, ref, deleteObject } = window.storage;
+    await deleteObject(ref(getStorage(), reg.fotoStoragePath));
+    } catch(e) { console.warn("No se pudo borrar la foto:", e); }
+    }
+    registros.splice(index, 1);
+    reasignarOrdenes();
+    renderizarTabla();
+    actualizarContadorOrden();
+    actualizarBotonOrdenarAZ();
+    if (modoEdicion && indiceEdicion === index) cancelarEdicion();
+    else if (modoEdicion && indiceEdicion > index) indiceEdicion--;
+    mostrarMensaje(`✅ Registro eliminado exitosamente.`, 'success');
+    } catch (error) {
+    console.error("Error eliminando:", error);
+    mostrarMensaje('❌ Error al eliminar el registro.', 'error');
+    }
 }
 }
 function construirObjetoRegistro() {
@@ -2728,51 +2811,6 @@ elementos.btnGuardar.addEventListener('click', guardarRegistro);
 document.getElementById('btnVerHistorial')?.addEventListener('click', () => { document.getElementById('seccionFormulario').style.display = 'none'; document.getElementById('seccionTabla').style.display = 'block'; renderizarTabla(); });
 document.getElementById('btnVolverFormulario')?.addEventListener('click', () => { document.getElementById('seccionTabla').style.display = 'none'; document.getElementById('seccionFormulario').style.display = 'block'; });
 document.getElementById('btnCancelarFormulario')?.addEventListener('click', limpiarFormulario);
-
-// ✅ NUEVO: Evento para exportar a Excel usando SheetJS (XLSX)
-document.getElementById('btnExportarExcel')?.addEventListener('click', function() {
-    const filtrados = obtenerRegistrosFiltrados();
-    if (filtrados.length === 0) {
-        mostrarMensaje('⚠️ No hay registros para exportar.', 'warning');
-        return;
-    }
-    const datosParaExcel = filtrados.map(reg => ({
-        'Orden': reg.orden,
-        'ID Sigerd': reg.id || '',
-        'Nombre': reg.nombre,
-        'Apellido': reg.apellido,
-        'Grado': reg.grado,
-        'Sección': reg.seccion,
-        'Tanda': reg.tanda,
-        'Nacionalidad': reg.nacionalidad || '',
-        'Sexo': reg.sexo || '',
-        'Fecha Nac.': reg.fechaNac || '',
-        'Edad': reg.edad || '',
-        'Dirección': reg.direccion || '',
-        'Provincia': reg.provincia || '',
-        'Municipio': reg.municipio || '',
-        'Barrio': reg.barrio || '',
-        'Teléfono': reg.telefono || '',
-        'Condición': reg.condicion || '',
-        'NEAE': reg.neae || '',
-        'Enfermedades': reg.enfermedades || '',
-        'Medicamentos': reg.medicamentos || '',
-        'Tutor': reg.tutorTipo || '',
-        'Cédula Tutor': reg.tutorCedula || '',
-        'Tel. Tutor': reg.tutorTelefono || '',
-        'Nombre Emergencia': reg.emergenciaNombre || '',
-        'Tel. Emergencia': reg.emergenciaTelefono || '',
-        'Fecha Registro': reg.fecha || ''
-    }));
-    const ws = XLSX.utils.json_to_sheet(datosParaExcel);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Estudiantes");
-    const grupo = obtenerGrupoActual();
-    const nombreArchivo = `Registro_${grupo.grado}_${grupo.seccion}_${grupo.tanda}_${new Date().toISOString().slice(0,10)}.xlsx`;
-    XLSX.writeFile(wb, nombreArchivo);
-    mostrarMensaje(`✅ Exportados ${filtrados.length} registros a Excel.`, 'success');
-});
-
 elementos.btnOrdenarAZ.addEventListener('click', function() {
 ordenAZActivo = !ordenAZActivo;
 renderizarTabla();
@@ -2942,12 +2980,22 @@ badgeEstado.style.color = '#000';
 document.getElementById('seccionFormulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
 mostrarMensaje(`📝 Editando registro #${reg.orden}: ${reg.nombre} ${reg.apellido}`, 'info');
 }
+// ✅ CORREGIDO: Validación Firebase antes de actualizar
 async function actualizarRegistro(index) {
 if (index < 0 || index >= registros.length) return;
 if (!validarFormularioCompleto()) return;
+
+// ✅ VALIDACIÓN FIREBASE
+const validacion = validarConexionFirebase();
+if (!validacion.valido) {
+    mostrarMensaje('❌ ' + validacion.error, 'error');
+    return;
+}
+
 const regOriginal = registros[index];
 const datosActualizados = construirObjetoRegistro();
-const { db, auth } = window;
+const { db, firestore } = validacion;
+const { auth } = window;
 const docenteUid = auth?.currentUser?.uid || 'anonimo';
 let fotoUrl = regOriginal.fotoUrl;
 let fotoStoragePath = regOriginal.fotoStoragePath;
@@ -2987,7 +3035,7 @@ sincronizadoEnFirebase: new Date().toISOString()
 };
 try {
 mostrarMensaje('💾 Actualizando en la base de datos...', 'info');
-const { doc, setDoc } = window.firestore;
+const { doc, setDoc } = firestore;
 await setDoc(doc(db, "estudiantes", regOriginal.docId), registroActualizado, { merge: true });
 mostrarMensaje(`✅ Registro actualizado exitosamente.`, 'success');
 cancelarEdicion();
@@ -3017,9 +3065,7 @@ limpiarFormulario();
 return {
 inicializar: inicializarFormulario,
 limpiarFormulario: limpiarFormulario,
-obtenerRegistros: () => registros,
-cargarRegistroParaEditar: cargarRegistroParaEditar,
-cancelarEdicion: cancelarEdicion
+obtenerRegistros: () => registros
 };
 })();
 document.addEventListener('DOMContentLoaded', function() {
