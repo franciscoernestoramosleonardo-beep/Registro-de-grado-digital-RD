@@ -348,14 +348,11 @@ export async function guardarEstudiantesFirebase(grado, seccion, tanda, listaEst
 
     const docRef = doc(db, COLECCIONES_AUTH.estudiantes, docId);
     
+    // ✅ CAMBIO SOLICITADO: Usar auth.currentUser.uid en lugar de localStorage
     let docenteUid = 'anonimo';
-    try {
-      const sesionData = localStorage.getItem('minerd_session_activa');
-      if (sesionData) {
-        const sesion = JSON.parse(sesionData);
-        if (sesion && sesion.cedula) docenteUid = sesion.cedula;
-      }
-    } catch (e) {}
+    if (auth.currentUser) {
+      docenteUid = auth.currentUser.uid;
+    }
 
     const datosParaGuardar = {
       grado: g,
