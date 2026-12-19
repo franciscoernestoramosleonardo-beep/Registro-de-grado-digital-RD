@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Registro de Grado - Portada</title>
+<link rel="stylesheet" href="portada.css">
+</head>
+<body>
+<!-- ✅ NUEVO BOTÓN FLOTANTE LLAMATIVO - IR A INDEX.HTML -->
+<button class="btn-ir-inicio" onclick="window.location.href='index.html'" title="Ir al Inicio">
+<span class="btn-ir-inicio-icono">🏠</span>
+<span class="btn-ir-inicio-texto">INICIO</span>
+<span class="btn-ir-inicio-brillo"></span>
+</button>
+<div class="registro-container">
+<div class="portada-imagen">
+<img id="portadaImg" src="" alt="Seleccione un grado" class="portada-img oculta">
+</div>
+<div class="top-line"></div>
+<div id="badgeAsignacionCompleta" class="badge-asignacion-completa">
+📚 Asignación: <span class="grado-texto" id="badgeGradoTexto">-</span><span class="separador">|</span><span class="seccion-texto" id="badgeSeccionTexto">-</span><span class="separador">|</span><span class="tanda-texto" id="badgeTandaTexto">-</span>
+<button class="btn-cambiar-grado" onclick="cambiarGrado()">🔄 Cambiar</button>
+</div>
+<h1 class="main-title">REGISTRO</h1>
+<h2 class="sub-title">— • —</h2>
+<div id="mensajeBloqueoAdmin" class="mensaje-bloqueo-admin">
+<div class="icono">🔒</div>
+<h3>Campos bloqueados por el administrador</h3>
+<p>Los campos del formulario están temporalmente bloqueados.</p>
+</div>
+<div class="form-fields">
+<div class="field-row">
+<label class="field-label">Centro Educativo:</label>
+<div class="autocomplete-container">
+<input type="text" id="centroEducativo" class="field-input" placeholder="Escriba el nombre del centro" autocomplete="off">
+<div id="autocompleteItems" class="autocomplete-items"></div>
+</div>
+<span id="errorCentroEducativo" class="error-message"></span>
+</div>
+<div class="field-row-double">
+<label class="field-label">Código:</label>
+<div class="double-group">
+<input type="text" id="codigo" class="field-input" placeholder="Código" maxlength="7">
+<span class="separator">|</span>
+<label class="field-label">Año Escolar:</label>
+<input type="text" id="anioInicio" class="field-input" placeholder="Inicio" maxlength="4" readonly>
+<span class="separator">—</span>
+<input type="text" id="anioFin" class="field-input" placeholder="Fin" maxlength="4" readonly>
+</div>
+<span id="errorCodigo" class="error-message"></span>
+</div>
+<div class="field-row-double">
+<label class="field-label">Grado:</label>
+<div class="triple-group">
+<div class="field-item">
+<select id="grado" class="field-select">
+<option value="">seleccione</option>
+<option value="Primer Grado">primer grado</option>
+<option value="Segundo Grado">segundo grado</option>
+<option value="Tercer Grado">tercer grado</option>
+<option value="Cuarto Grado">cuarto grado</option>
+<option value="Quinto Grado">quinto grado</option>
+<option value="Sexto Grado">sexto grado</option>
+</select>
+<span class="field-label-inline">(bloqueado)</span>
+</div>
+</div>
+<span id="errorGrado" class="error-message"></span>
+</div>
+<div class="field-row-seccion-tanda">
+<label class="field-label">Asignación:</label>
+<div class="double-group">
+<div style="display:flex; align-items:baseline; gap:6px; flex:1;">
+<span class="field-label-inline">Sección</span>
+<input type="text" id="seccionAsignada" class="campo-bloqueado-permanente" placeholder="Sin asignar" readonly>
+</div>
+<span class="separador">|</span>
+<div style="display:flex; align-items:baseline; gap:6px; flex:1;">
+<span class="field-label-inline">Tanda</span>
+<input type="text" id="tandaAsignada" class="campo-bloqueado-permanente" placeholder="Sin asignar" readonly>
+</div>
+<span class="etiqueta-bloqueo">🔒 Asignado por el administrador</span>
+</div>
+</div>
+<div class="field-row-double">
+<label class="field-label">Regional de Educación:</label>
+<div class="double-group">
+<select id="regional" class="field-select">
+<option value="">--</option>
+<option value="01">01</option>
+<option value="02">02</option>
+<option value="03">03</option>
+<option value="04">04</option>
+<option value="05">05</option>
+<option value="06">06</option>
+<option value="07">07</option>
+<option value="08">08</option>
+<option value="09">09</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+</select>
+</div>
+<span id="errorRegional" class="error-message"></span>
+</div>
+<div class="field-row-double">
+<label class="field-label">Distrito Educativo:</label>
+<div class="double-group">
+<select id="distrito" class="field-select">
+<option value="">--</option>
+<option value="01">01</option>
+<option value="02">02</option>
+<option value="03">03</option>
+<option value="04">04</option>
+<option value="05">05</option>
+<option value="06">06</option>
+<option value="07">07</option>
+</select>
+</div>
+<span id="errorDistrito" class="error-message"></span>
+</div>
+</div>
+<div class="bottom-line"></div>
+<div id="buttonRow" class="button-row">
+<button id="btnValidar">✅ Validar Campos</button>
+<button id="btnLimpiar">🗑️ Limpiar Todo</button>
+</div>
+<div id="buttonRowIngresar" class="button-row" style="display:none;">
+<button id="btnIngresar">🚪 Entrar al Sistema</button>
+</div>
+<div class="watermark">Ministerio de Educación • República Dominicana</div>
+</div>
+<div id="modalAgregarCentro" class="modal-overlay">
+<div class="modal-contenido">
+<h2>➕ Agregar Centro</h2>
+<p class="modal-sub">El centro no está registrado. Complete los datos.</p>
+<div class="modal-campo">
+<label>Nombre del Centro</label>
+<input type="text" id="modalNombreCentro" placeholder="Nombre del centro educativo">
+<span id="modalErrorNombre" class="modal-mensaje"></span>
+</div>
+<div class="modal-campo">
+<label>Regional de Educación</label>
+<select id="modalRegional">
+<option value="">-- Seleccione --</option>
+<option value="01">01</option>
+<option value="02">02</option>
+<option value="03">03</option>
+<option value="04">04</option>
+<option value="05">05</option>
+<option value="06">06</option>
+<option value="07">07</option>
+<option value="08">08</option>
+<option value="09">09</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+</select>
+</div>
+<div class="modal-campo">
+<label>Distrito Educativo</label>
+<select id="modalDistrito">
+<option value="">-- Seleccione --</option>
+<option value="01">01</option>
+<option value="02">02</option>
+<option value="03">03</option>
+<option value="04">04</option>
+<option value="05">05</option>
+<option value="06">06</option>
+<option value="07">07</option>
+</select>
+</div>
+<div class="modal-botones">
+<button class="modal-btn-cancelar" onclick="cerrarModalCentro()">Cancelar</button>
+<button class="modal-btn-guardar" onclick="guardarNuevoCentro()">✅ Guardar</button>
+</div>
+</div>
+</div>
+<script src="datos-del centro-educativo.js"></script>
+<script src="auth.js"></script>
+<script src="portada.js"></script>
+
+<!-- ============================================
+✅ NUEVO SCRIPT: Marcar portada como completa 
+   Y redirigir a registro-de-grado.html
+   (Incluye Red de Seguridad para mostrar el botón)
+============================================ -->
+<script>
+(function() {
+    'use strict';
+
+    // ============================================
+    // 🔍 OBTENER GRADO, SECCIÓN Y TANDA
+    // ============================================
+    function obtenerDatosAsignacion() {
+        let grado = '', seccion = '', tanda = '';
+        try {
+            const urlParams = new URLSearchParams(window.location.search);
+            grado = urlParams.get('grado') || '';
+            seccion = urlParams.get('seccion') || '';
+            tanda = urlParams.get('tanda') || '';
+        } catch (e) {}
+        if (!grado) {
+            try {
+                const completo = JSON.parse(localStorage.getItem('minerd_grado_completo') || 'null');
+                if (completo) {
+                    if (!grado) grado = completo.grado || '';
+                    if (!seccion) seccion = completo.seccion || '';
+                    if (!tanda) tanda = completo.tanda || '';
+                }
+            } catch (e) {}
+        }
+        if (!grado) {
+            try {
+                const sincro = JSON.parse(localStorage.getItem('datosSincronizados') || 'null');
+                if (sincro) {
+                    if (!grado) grado = sincro.grado || '';
+                    if (!seccion) seccion = sincro.seccion || '';
+                    if (!tanda) tanda = sincro.tanda || '';
+                }
+            } catch (e) {}
+        }
+        if (!grado) grado = localStorage.getItem('minerd_grado_actual') || '';
+        if (!seccion) seccion = localStorage.getItem('minerd_seccion_actual') || '';
+        if (!tanda) tanda = localStorage.getItem('minerd_tanda_actual') || '';
+        if (!grado) {
+            const gradoField = document.getElementById('grado');
+            if (gradoField) grado = gradoField.value || '';
+        }
+        if (!seccion) {
+            const seccionField = document.getElementById('seccionAsignada');
+            if (seccionField) seccion = seccionField.value || '';
+        }
+        if (!tanda) {
+            const tandaField = document.getElementById('tandaAsignada');
+            if (tandaField) tanda = tandaField.value || '';
+        }
+        return { grado, seccion, tanda };
+    }
+
+    // ============================================
+    // 📋 OBTENER DATOS DE LA PORTADA
+    // ============================================
+    function obtenerDatosPortada() {
+        return {
+            centroEducativo: (document.getElementById('centroEducativo')?.value || '').trim(),
+            codigo: (document.getElementById('codigo')?.value || '').trim(),
+            anioInicio: (document.getElementById('anioInicio')?.value || '').trim(),
+            anioFin: (document.getElementById('anioFin')?.value || '').trim(),
+            grado: (document.getElementById('grado')?.value || '').trim(),
+            seccion: (document.getElementById('seccionAsignada')?.value || '').trim(),
+            tanda: (document.getElementById('tandaAsignada')?.value || '').trim(),
+            regional: (document.getElementById('regional')?.value || '').trim(),
+            distrito: (document.getElementById('distrito')?.value || '').trim()
+        };
+    }
+
+    // ============================================
+    // ✅ VERIFICAR SI LA PORTADA ESTÁ COMPLETA
+    // ============================================
+    function portadaTieneDatosCompletos() {
+        const datos = obtenerDatosPortada();
+        const camposPrincipales = [
+            datos.centroEducativo,
+            datos.codigo,
+            datos.grado,
+            datos.regional,
+            datos.distrito
+        ];
+        const todosCompletos = camposPrincipales.every(campo => campo && campo.length > 0);
+        console.log('🔍 Verificando datos de portada:', { datos, todosCompletos });
+        return todosCompletos;
+    }
+
+    // ============================================
+    // 💾 MARCAR PORTADA COMO COMPLETA
+    // ============================================
+    function marcarPortadaComoCompleta() {
+        if (!portadaTieneDatosCompletos()) {
+            console.warn('⚠️ La portada no tiene todos los datos completos.');
+            return false;
+        }
+        const datos = obtenerDatosPortada();
+        const asignacion = obtenerDatosAsignacion();
+        const gradoFinal = datos.grado || asignacion.grado;
+        const seccionFinal = datos.seccion || asignacion.seccion;
+        const tandaFinal = datos.tanda || asignacion.tanda;
+        
+        if (typeof AuthSystem !== 'undefined' && AuthSystem.marcarPortadaCompleta) {
+            const resultado = AuthSystem.marcarPortadaCompleta(gradoFinal, seccionFinal, tandaFinal);
+            if (resultado && resultado.exito) {
+                console.log('✅ Portada marcada como COMPLETA:', gradoFinal, seccionFinal, tandaFinal);
+                try {
+                    const clavePortada = `minerd_portada_datos_${gradoFinal}|${seccionFinal}|${tandaFinal}`;
+                    localStorage.setItem(clavePortada, JSON.stringify({
+                        datos: datos,
+                        fechaCompletada: new Date().toISOString(),
+                        completa: true
+                    }));
+                } catch (e) {
+                    console.warn('⚠️ No se pudieron guardar los datos de portada:', e);
+                }
+                return true;
+            }
+        } else {
+            try {
+                const portadasData = localStorage.getItem('minerd_portadas_completas');
+                const portadas = portadasData ? JSON.parse(portadasData) : {};
+                const clave = `${gradoFinal}|${seccionFinal}|${tandaFinal}`;
+                portadas[clave] = {
+                    completa: true,
+                    fecha: new Date().toISOString(),
+                    grado: gradoFinal,
+                    seccion: seccionFinal,
+                    tanda: tandaFinal
+                };
+                localStorage.setItem('minerd_portadas_completas', JSON.stringify(portadas));
+                console.log('✅ Portada marcada como COMPLETA (fallback):', clave);
+                return true;
+            } catch (e) {
+                console.error('❌ Error marcando portada:', e);
+                return false;
+            }
+        }
+        return false;
+    }
+
+    // ============================================
+    // 🛡️ RED DE SEGURIDAD: Forzar aparición del botón
+    // ============================================
+    // Si portada.js falla al mostrar el botón, este código lo fuerza cuando los datos están listos.
+    const btnValidarSeguridad = document.getElementById('btnValidar');
+    if (btnValidarSeguridad) {
+        btnValidarSeguridad.addEventListener('click', function() {
+            setTimeout(function() {
+                const centro = document.getElementById('centroEducativo')?.value?.trim();
+                const codigo = document.getElementById('codigo')?.value?.trim();
+                const grado = document.getElementById('grado')?.value?.trim();
+                const regional = document.getElementById('regional')?.value?.trim();
+                const distrito = document.getElementById('distrito')?.value?.trim();
+                
+                if (centro && codigo && grado && regional && distrito) {
+                    const rowIngresar = document.getElementById('buttonRowIngresar');
+                    if (rowIngresar && rowIngresar.style.display === 'none') {
+                        rowIngresar.style.display = 'block';
+                        console.log('🛡️ RED DE SEGURIDAD: Botón "Entrar al Sistema" forzado a visible');
+                    }
+                }
+            }, 300); // 300ms de espera para no interferir con la validación normal de portada.js
+        });
+    }
+
+    // ============================================
+    // 🎯 CONFIGURAR BOTÓN "ENTRAR AL SISTEMA"
+    // ============================================
+    function configurarBotonIngresar(btn) {
+        // Clonar el botón elimina TODOS los event listeners anteriores (incluidos los de portada.js)
+        // Esto evita conflictos y asegura que nuestra redirección sea la única que se ejecute.
+        const btnNuevo = btn.cloneNode(true);
+        btn.parentNode.replaceChild(btnNuevo, btn);
+        
+        btnNuevo.addEventListener('click', function(e) {
+            console.log('🎯 Click en "Entrar al Sistema"');
+            
+            if (!portadaTieneDatosCompletos()) {
+                alert('⚠️ Por favor, complete todos los campos obligatorios de la portada antes de entrar.');
+                return;
+            }
+            
+            const marcada = marcarPortadaComoCompleta();
+            console.log('📌 Resultado del marcado:', marcada ? 'EXITOSO ✅' : 'FALLIDO ❌');
+            
+            const asignacion = obtenerDatosAsignacion();
+            const datos = obtenerDatosPortada();
+            
+            const gradoFinal = datos.grado || asignacion.grado;
+            const seccionFinal = datos.seccion || asignacion.seccion;
+            const tandaFinal = datos.tanda || asignacion.tanda;
+            
+            try {
+                const datosSincronizacion = {
+                    grado: gradoFinal,
+                    seccion: seccionFinal,
+                    tanda: tandaFinal,
+                    centroEducativo: datos.centroEducativo,
+                    codigo: datos.codigo,
+                    regional: datos.regional,
+                    distrito: datos.distrito,
+                    anioInicio: datos.anioInicio,
+                    anioFin: datos.anioFin,
+                    timestamp: new Date().toISOString()
+                };
+                localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
+                localStorage.setItem('minerd_grado_completo', JSON.stringify({
+                    grado: gradoFinal,
+                    seccion: seccionFinal,
+                    tanda: tandaFinal
+                }));
+                localStorage.setItem('minerd_seccion_actual', seccionFinal);
+                localStorage.setItem('minerd_tanda_actual', tandaFinal);
+                localStorage.setItem('minerd_grado_actual', gradoFinal);
+                
+                if (typeof AuthSystem !== 'undefined' && AuthSystem.guardarGradoSeleccionado) {
+                    const sesion = AuthSystem.obtenerSesion();
+                    if (sesion && sesion.cedula) {
+                        AuthSystem.guardarGradoSeleccionado(sesion.cedula, gradoFinal);
+                    }
+                }
+                console.log('✅ Datos sincronizados guardados');
+            } catch (e) {
+                console.error('❌ Error guardando datos sincronizados:', e);
+            }
+            
+            const gradoUrl = encodeURIComponent(gradoFinal);
+            const seccionUrl = seccionFinal ? '&seccion=' + encodeURIComponent(seccionFinal) : '';
+            const tandaUrl = tandaFinal ? '&tanda=' + encodeURIComponent(tandaFinal) : '';
+            const urlDestino = 'registro-de-grado.html?grado=' + gradoUrl + seccionUrl + tandaUrl;
+            
+            console.log('🚀 Redirigiendo a:', urlDestino);
+            setTimeout(function() {
+                window.location.href = urlDestino;
+            }, 300);
+            
+            e.stopImmediatePropagation();
+        }, true);
+        
+        console.log('✅ Botón "Entrar al Sistema" configurado con éxito');
+    }
+
+    function inicializarBotonIngresar() {
+        const btnIngresar = document.getElementById('btnIngresar');
+        if (!btnIngresar) {
+            // Si no existe aún, configuramos un Observer para cuando aparezca en el DOM
+            const observer = new MutationObserver(function(mutations, obs) {
+                const btn = document.getElementById('btnIngresar');
+                if (btn) {
+                    configurarBotonIngresar(btn);
+                    obs.disconnect();
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+            return;
+        }
+        configurarBotonIngresar(btnIngresar);
+    }
+
+    // ============================================
+    // 🚀 INICIALIZAR
+    // ============================================
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', inicializarBotonIngresar);
+    } else {
+        setTimeout(inicializarBotonIngresar, 300);
+    }
+
+    window.marcarPortadaComoCompleta = marcarPortadaComoCompleta;
+    window.portadaTieneDatosCompletos = portadaTieneDatosCompletos;
+    window.obtenerDatosAsignacion = obtenerDatosAsignacion;
+})();
+</script>
+</body>
+</html>
