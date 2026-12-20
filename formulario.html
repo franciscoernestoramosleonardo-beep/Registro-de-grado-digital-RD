@@ -31,12 +31,7 @@ font-size: 0.6rem !important;
 text-transform: none !important;
 letter-spacing: 0 !important;
 }
-/* ============================================
-BOTÓN RETORNAR A CUMPLEAÑOS
-============================================ */
-#btnRetornarCumple {
-display: none !important;
-}
+#btnRetornarCumple { display: none !important; }
 #btnRetornarCumple.visible {
 display: inline-flex !important;
 background: #FFD700 !important;
@@ -59,9 +54,7 @@ transform: scale(1.05) !important;
 box-shadow: 0 8px 25px rgba(255, 215, 0, 0.5) !important;
 background: #f0c000 !important;
 }
-#btnRetornarCumple.visible:active {
-transform: scale(0.95) !important;
-}
+#btnRetornarCumple.visible:active { transform: scale(0.95) !important; }
 @keyframes fadeInUp {
 from { opacity: 0; transform: translateY(20px); }
 to { opacity: 1; transform: translateY(0); }
@@ -73,73 +66,37 @@ border-radius: 12px !important;
 padding: 4px 12px !important;
 }
 .toast-mensaje-formulario {
-position: fixed;
-top: 20px;
-left: 50%;
-transform: translateX(-50%);
-background: #1a2a4a;
-color: white;
-padding: 12px 28px;
-border-radius: 60px;
-font-family: 'Inter', sans-serif;
-font-size: 0.9rem;
+position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+background: #1a2a4a; color: white;
+padding: 12px 28px; border-radius: 60px;
+font-family: 'Inter', sans-serif; font-size: 0.9rem;
 box-shadow: 0 8px 30px rgba(0,0,0,0.2);
-z-index: 99999;
-font-weight: 500;
-max-width: 90%;
-text-align: center;
-animation: fadeInUp 0.3s ease;
+z-index: 99999; font-weight: 500; max-width: 90%;
+text-align: center; animation: fadeInUp 0.3s ease;
 }
-.badge-cumple {
-background: #FFD700 !important;
-color: #1a2a4a !important;
-}
+.badge-cumple { background: #FFD700 !important; color: #1a2a4a !important; }
 .btn-bloquear-orden {
-padding: 0.6rem 1.4rem;
-background: #6c757d;
-color: white;
-border: none;
-border-radius: 50px;
-font-weight: 700;
-cursor: pointer;
-font-size: 0.7rem;
-font-family: inherit;
-transition: all 0.3s ease;
-position: relative;
-overflow: hidden;
-display: inline-flex;
-align-items: center;
-gap: 0.5rem;
+padding: 0.6rem 1.4rem; background: #6c757d; color: white;
+border: none; border-radius: 50px; font-weight: 700;
+cursor: pointer; font-size: 0.7rem; font-family: inherit;
+transition: all 0.3s ease; position: relative; overflow: hidden;
+display: inline-flex; align-items: center; gap: 0.5rem;
 box-shadow: 0 2px 8px rgba(108, 117, 125, 0.2);
 }
 .btn-bloquear-orden::before {
-content: '';
-position: absolute;
-top: 0; left: -100%;
+content: ''; position: absolute; top: 0; left: -100%;
 width: 100%; height: 100%;
 background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
 transition: left 0.6s ease;
 }
 .btn-bloquear-orden:hover::before { left: 100%; }
-.btn-bloquear-orden:hover {
-transform: translateY(-2px);
-box-shadow: 0 4px 15px rgba(108, 117, 125, 0.35);
-}
-.btn-bloquear-orden.bloqueado {
-background: #dc3545;
-box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3);
-}
-.btn-bloquear-orden.bloqueado:hover {
-box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4);
-}
+.btn-bloquear-orden:hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(108, 117, 125, 0.35); }
+.btn-bloquear-orden.bloqueado { background: #dc3545; box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3); }
+.btn-bloquear-orden.bloqueado:hover { box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4); }
 .indicador-bloqueo {
-display: inline-block;
-color: #dc3545;
-font-weight: 700;
-font-size: 0.7rem;
-background: #f8d7da;
-padding: 0.3rem 1rem;
-border-radius: 50px;
+display: inline-block; color: #dc3545; font-weight: 700;
+font-size: 0.7rem; background: #f8d7da;
+padding: 0.3rem 1rem; border-radius: 50px;
 border: 2px solid #dc3545;
 animation: pulseBloqueo 2s ease-in-out infinite;
 margin-left: 0.5rem;
@@ -154,23 +111,16 @@ margin-left: 0.5rem;
 }
 .modal-edad-overlay {
 position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-background: rgba(10, 20, 40, 0.85);
-backdrop-filter: blur(4px);
-display: none;
-align-items: center; justify-content: center;
-z-index: 99999;
-padding: 20px;
+background: rgba(10, 20, 40, 0.85); backdrop-filter: blur(4px);
+display: none; align-items: center; justify-content: center;
+z-index: 99999; padding: 20px;
 animation: modalEdadFadeIn 0.3s ease;
 }
 .modal-edad-overlay.active { display: flex; }
 @keyframes modalEdadFadeIn { from { opacity: 0; } to { opacity: 1; } }
 .modal-edad-box {
-background: #ffffff;
-border-radius: 20px;
-padding: 0;
-max-width: 560px;
-width: 100%;
-max-height: 92vh;
+background: #ffffff; border-radius: 20px; padding: 0;
+max-width: 560px; width: 100%; max-height: 92vh;
 overflow-y: auto;
 box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5), 0 0 0 3px rgba(255, 215, 0, 0.3);
 animation: modalEdadSlideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -182,8 +132,7 @@ to { transform: translateY(0) scale(1); opacity: 1; }
 }
 .modal-edad-header {
 background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%);
-padding: 22px 28px;
-border-radius: 20px 20px 0 0;
+padding: 22px 28px; border-radius: 20px 20px 0 0;
 display: flex; align-items: center; gap: 15px;
 border-bottom: 4px solid #ffd700;
 }
@@ -209,16 +158,13 @@ line-height: 1.5; margin-bottom: 18px; text-align: center;
 }
 .modal-edad-intro strong { color: #1a3a6b; font-weight: 700; }
 .modal-edad-tabla {
-background: #f8fafc;
-border-radius: 12px;
-padding: 14px 18px;
-margin-bottom: 18px;
+background: #f8fafc; border-radius: 12px;
+padding: 14px 18px; margin-bottom: 18px;
 border: 2px solid #dce4ec;
 }
 .modal-edad-fila {
 display: flex; justify-content: space-between; align-items: center;
-padding: 8px 0;
-border-bottom: 1px dashed #dce4ec;
+padding: 8px 0; border-bottom: 1px dashed #dce4ec;
 font-size: 0.85rem;
 }
 .modal-edad-fila:last-child { border-bottom: none; }
@@ -226,72 +172,42 @@ font-size: 0.85rem;
 .modal-edad-valor { color: #1a2a3a; font-weight: 700; font-size: 0.9rem; }
 .modal-edad-valor.destacado {
 color: #1a3a6b; font-size: 1rem;
-background: #fff8e1;
-padding: 2px 12px;
-border-radius: 20px;
-border: 1px solid #ffd700;
+background: #fff8e1; padding: 2px 12px;
+border-radius: 20px; border: 1px solid #ffd700;
 }
 .modal-edad-aviso {
-background: #fff3cd;
-border-left: 4px solid #ffc107;
-border-radius: 8px;
-padding: 12px 16px;
-font-size: 0.8rem;
-color: #856404;
-line-height: 1.5;
-margin-bottom: 18px;
+background: #fff3cd; border-left: 4px solid #ffc107;
+border-radius: 8px; padding: 12px 16px;
+font-size: 0.8rem; color: #856404;
+line-height: 1.5; margin-bottom: 18px;
 }
 .modal-edad-aviso strong { color: #664d03; font-weight: 700; }
 .modal-edad-checkbox-label {
-display: flex !important;
-align-items: center;
-gap: 12px;
-cursor: pointer;
-padding: 14px 16px;
-background: #e8f0f8;
-border: 2px solid #1a3a6b;
-border-radius: 12px;
-transition: all 0.2s ease;
-font-size: 0.85rem;
-font-weight: 700;
-color: #1a2a3a;
-text-transform: none;
-letter-spacing: 0;
-user-select: none;
+display: flex !important; align-items: center; gap: 12px;
+cursor: pointer; padding: 14px 16px;
+background: #e8f0f8; border: 2px solid #1a3a6b;
+border-radius: 12px; transition: all 0.2s ease;
+font-size: 0.85rem; font-weight: 700; color: #1a2a3a;
+text-transform: none; letter-spacing: 0; user-select: none;
 }
-.modal-edad-checkbox-label:hover {
-background: #d4e8f5;
-transform: translateY(-1px);
-}
+.modal-edad-checkbox-label:hover { background: #d4e8f5; transform: translateY(-1px); }
 .modal-edad-checkbox-label input[type="checkbox"] {
 width: 22px; height: 22px; min-width: 22px;
-cursor: pointer;
-accent-color: #1a3a6b;
-flex-shrink: 0;
+cursor: pointer; accent-color: #1a3a6b; flex-shrink: 0;
 }
 .modal-edad-buttons {
 display: flex; gap: 12px;
 padding: 0 28px 24px 28px;
 }
 .modal-edad-btn {
-flex: 1;
-padding: 14px 24px;
-border: none;
-border-radius: 50px;
-font-size: 0.9rem;
-font-weight: 700;
-cursor: pointer;
-transition: all 0.3s ease;
-text-transform: uppercase;
-letter-spacing: 0.5px;
-font-family: inherit;
-position: relative;
-overflow: hidden;
+flex: 1; padding: 14px 24px; border: none;
+border-radius: 50px; font-size: 0.9rem; font-weight: 700;
+cursor: pointer; transition: all 0.3s ease;
+text-transform: uppercase; letter-spacing: 0.5px;
+font-family: inherit; position: relative; overflow: hidden;
 }
 .modal-edad-btn::before {
-content: '';
-position: absolute;
-top: 0; left: -100%;
+content: ''; position: absolute; top: 0; left: -100%;
 width: 100%; height: 100%;
 background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
 transition: left 0.6s ease;
@@ -299,26 +215,20 @@ transition: left 0.6s ease;
 .modal-edad-btn:hover::before { left: 100%; }
 .modal-edad-btn-aceptar {
 background: linear-gradient(145deg, #2a7a4a, #1a5a3a);
-color: white;
-box-shadow: 0 4px 14px rgba(26, 90, 58, 0.35);
+color: white; box-shadow: 0 4px 14px rgba(26, 90, 58, 0.35);
 }
 .modal-edad-btn-aceptar:hover:not(:disabled) {
-transform: translateY(-2px);
-box-shadow: 0 6px 20px rgba(26, 90, 58, 0.5);
+transform: translateY(-2px); box-shadow: 0 6px 20px rgba(26, 90, 58, 0.5);
 }
 .modal-edad-btn-aceptar:disabled {
-opacity: 0.5;
-cursor: not-allowed;
-filter: grayscale(0.5);
+opacity: 0.5; cursor: not-allowed; filter: grayscale(0.5);
 }
 .modal-edad-btn-cancelar {
-background: #ffffff;
-color: #c0392b;
+background: #ffffff; color: #c0392b;
 border: 2px solid #dc3545;
 }
 .modal-edad-btn-cancelar:hover {
-background: #dc3545;
-color: white;
+background: #dc3545; color: white;
 transform: translateY(-2px);
 box-shadow: 0 6px 20px rgba(220, 53, 69, 0.4);
 }
@@ -329,77 +239,52 @@ box-shadow: 0 6px 20px rgba(220, 53, 69, 0.4);
 .modal-edad-icono { font-size: 28px; }
 .modal-edad-body { padding: 18px 20px; }
 .modal-edad-fila {
-font-size: 0.75rem;
-flex-direction: column;
-align-items: flex-start;
-gap: 4px;
+font-size: 0.75rem; flex-direction: column;
+align-items: flex-start; gap: 4px;
 }
 .modal-edad-buttons { flex-direction: column; padding: 0 20px 20px 20px; }
 .modal-edad-btn { padding: 12px 18px; font-size: 0.8rem; }
 }
-/* ============================================ */
-/* CHECKLIST DE SALUD (Enfermedades y Medicamentos) */
-/* ============================================ */
 .checklist-salud {
 display: grid;
 grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-gap: 8px 12px;
-background: #f8fafc;
-border: 2px solid #dce4ec;
-border-radius: 12px;
-padding: 14px 16px;
-margin-top: 4px;
+gap: 8px 12px; background: #f8fafc;
+border: 2px solid #dce4ec; border-radius: 12px;
+padding: 14px 16px; margin-top: 4px;
 }
 .check-salud-item {
-display: flex !important;
-align-items: center;
-gap: 8px;
-padding: 6px 10px;
-background: #ffffff;
-border: 1.5px solid #e2e8f0;
-border-radius: 8px;
-font-size: 0.75rem !important;
-font-weight: 500 !important;
-color: #1a2a3a !important;
-cursor: pointer;
+display: flex !important; align-items: center; gap: 8px;
+padding: 6px 10px; background: #ffffff;
+border: 1.5px solid #e2e8f0; border-radius: 8px;
+font-size: 0.75rem !important; font-weight: 500 !important;
+color: #1a2a3a !important; cursor: pointer;
 transition: all 0.2s ease;
 text-transform: none !important;
 letter-spacing: 0 !important;
 user-select: none;
 }
 .check-salud-item:hover {
-background: #e8f0f8;
-border-color: #1a3a6b;
+background: #e8f0f8; border-color: #1a3a6b;
 transform: translateY(-1px);
 }
 .check-salud-item input[type="checkbox"] {
 width: 18px; height: 18px; min-width: 18px;
-cursor: pointer;
-accent-color: #1a3a6b;
-flex-shrink: 0;
-margin: 0;
+cursor: pointer; accent-color: #1a3a6b;
+flex-shrink: 0; margin: 0;
 }
 .check-salud-item input[type="checkbox"]:checked + span {
-color: #1a3a6b;
-font-weight: 700;
+color: #1a3a6b; font-weight: 700;
 }
 .check-salud-item:has(input[type="checkbox"]:checked) {
-background: #e8f0f8;
-border-color: #1a3a6b;
+background: #e8f0f8; border-color: #1a3a6b;
 box-shadow: 0 2px 6px rgba(26, 58, 107, 0.15);
 }
 .input-otra-salud {
-width: 100%;
-padding: 0.6rem 1.2rem;
-font-size: 0.8rem;
-border: 2px solid #dce4ec;
-border-radius: 10px;
-background: #ffffff;
-color: #1a2a3a;
-outline: none;
-transition: all 0.2s ease;
-text-transform: uppercase;
-font-family: inherit;
+width: 100%; padding: 0.6rem 1.2rem; font-size: 0.8rem;
+border: 2px solid #dce4ec; border-radius: 10px;
+background: #ffffff; color: #1a2a3a;
+outline: none; transition: all 0.2s ease;
+text-transform: uppercase; font-family: inherit;
 }
 .input-otra-salud:focus {
 border-color: #1a3a6b;
@@ -409,24 +294,18 @@ box-shadow: 0 0 0 4px rgba(26, 58, 107, 0.1);
 .checklist-salud { grid-template-columns: 1fr; padding: 10px 12px; }
 .check-salud-item { font-size: 0.7rem !important; padding: 5px 8px; }
 }
-/* ============================================
-PANEL DE NAVEGACIÓN DEL LISTADO
-============================================ */
 .panel-listado-estudiantes {
 display: none;
 background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%);
-border-radius: 16px;
-padding: 14px 20px;
+border-radius: 16px; padding: 14px 20px;
 margin-bottom: 1rem;
 box-shadow: 0 6px 20px rgba(26, 58, 107, 0.25);
-color: white;
-animation: fadeInUp 0.4s ease;
+color: white; animation: fadeInUp 0.4s ease;
 }
 .panel-listado-estudiantes.activo { display: block; }
 .panel-listado-header {
 display: flex; justify-content: space-between; align-items: center;
-flex-wrap: wrap; gap: 12px;
-margin-bottom: 12px;
+flex-wrap: wrap; gap: 12px; margin-bottom: 12px;
 }
 .panel-listado-titulo {
 display: flex; align-items: center; gap: 10px;
@@ -435,10 +314,8 @@ font-size: 0.95rem; font-weight: 700;
 .panel-listado-titulo .icono { font-size: 1.4rem; }
 .panel-listado-contador {
 background: rgba(255, 255, 255, 0.15);
-padding: 6px 16px;
-border-radius: 50px;
-font-size: 0.85rem;
-font-weight: 700;
+padding: 6px 16px; border-radius: 50px;
+font-size: 0.85rem; font-weight: 700;
 border: 2px solid rgba(255, 215, 0, 0.5);
 }
 .panel-listado-contador strong { color: #FFD700; font-size: 1rem; }
@@ -446,19 +323,13 @@ border: 2px solid rgba(255, 215, 0, 0.5);
 display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
 }
 .btn-nav-listado {
-background: rgba(255, 255, 255, 0.15);
-color: white;
+background: rgba(255, 255, 255, 0.15); color: white;
 border: 2px solid rgba(255, 255, 255, 0.3);
-padding: 8px 16px;
-border-radius: 50px;
-font-weight: 700;
-font-size: 0.75rem;
-cursor: pointer;
-transition: all 0.2s ease;
-font-family: inherit;
-display: inline-flex;
-align-items: center;
-gap: 6px;
+padding: 8px 16px; border-radius: 50px;
+font-weight: 700; font-size: 0.75rem;
+cursor: pointer; transition: all 0.2s ease;
+font-family: inherit; display: inline-flex;
+align-items: center; gap: 6px;
 }
 .btn-nav-listado:hover:not(:disabled) {
 background: rgba(255, 255, 255, 0.25);
@@ -471,10 +342,9 @@ background: #dc3545; border-color: #dc3545;
 .btn-nav-listado.btn-cerrar-listado:hover { background: #c82333; }
 .panel-listado-info {
 background: rgba(255, 255, 255, 0.1);
-border-radius: 10px;
-padding: 10px 14px;
-font-size: 0.8rem;
-display: flex; gap: 16px; flex-wrap: wrap;
+border-radius: 10px; padding: 10px 14px;
+font-size: 0.8rem; display: flex;
+gap: 16px; flex-wrap: wrap;
 }
 .panel-listado-info-item {
 display: flex; align-items: center; gap: 6px;
@@ -483,60 +353,41 @@ display: flex; align-items: center; gap: 6px;
 .barra-progreso-listado {
 width: 100%; height: 6px;
 background: rgba(255, 255, 255, 0.15);
-border-radius: 50px;
-overflow: hidden;
-margin-top: 10px;
+border-radius: 50px; overflow: hidden; margin-top: 10px;
 }
 .barra-progreso-listado-fill {
 height: 100%;
 background: linear-gradient(90deg, #FFD700, #f0c000);
-border-radius: 50px;
-transition: width 0.4s ease;
+border-radius: 50px; transition: width 0.4s ease;
 box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
 }
-/* Botón subir listado */
 .btn-subir-listado {
 background: linear-gradient(145deg, #2a7a4a, #1a5a3a);
-color: white;
-border: none;
-padding: 0.5rem 1.3rem;
-border-radius: 50px;
-font-weight: 700;
-font-size: 0.75rem;
-cursor: pointer;
-font-family: inherit;
+color: white; border: none;
+padding: 0.5rem 1.3rem; border-radius: 50px;
+font-weight: 700; font-size: 0.75rem;
+cursor: pointer; font-family: inherit;
 transition: all 0.2s ease;
-display: inline-flex;
-align-items: center;
-gap: 6px;
+display: inline-flex; align-items: center; gap: 6px;
 box-shadow: 0 3px 10px rgba(26, 90, 58, 0.3);
 }
 .btn-subir-listado:hover {
 transform: translateY(-2px);
 box-shadow: 0 5px 15px rgba(26, 90, 58, 0.45);
 }
-/* ============================================
-MODAL DE MAPEO
-============================================ */
 .modal-mapeo-overlay {
-position: fixed;
-top: 0; left: 0; right: 0; bottom: 0;
+position: fixed; top: 0; left: 0; right: 0; bottom: 0;
 background: rgba(10, 20, 40, 0.85);
 backdrop-filter: blur(4px);
-display: none;
-align-items: flex-start; justify-content: center;
-z-index: 99999;
-padding: 20px; padding-top: 30px;
+display: none; align-items: flex-start; justify-content: center;
+z-index: 99999; padding: 20px; padding-top: 30px;
 overflow-y: auto;
 }
 .modal-mapeo-overlay.active { display: flex; }
 .modal-mapeo-box {
-background: white;
-border-radius: 18px;
-max-width: 780px;
-width: 100%;
-max-height: 88vh;
-overflow: hidden;
+background: white; border-radius: 18px;
+max-width: 780px; width: 100%;
+max-height: 88vh; overflow: hidden;
 display: flex; flex-direction: column;
 box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5);
 animation: modalEdadSlideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -544,10 +395,8 @@ margin-top: 20px;
 }
 .modal-mapeo-header {
 background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%);
-padding: 22px 28px;
-border-radius: 18px 18px 0 0;
-color: white;
-border-bottom: 4px solid #ffd700;
+padding: 22px 28px; border-radius: 18px 18px 0 0;
+color: white; border-bottom: 4px solid #ffd700;
 flex-shrink: 0;
 }
 .modal-mapeo-header h2 {
@@ -555,34 +404,26 @@ margin: 0; font-size: 1.15rem;
 display: flex; align-items: center; gap: 10px;
 }
 .modal-mapeo-header-sub {
-font-size: 0.8rem; opacity: 0.9; margin-top: 6px; font-weight: 400;
+font-size: 0.8rem; opacity: 0.9;
+margin-top: 6px; font-weight: 400;
 }
 .modal-mapeo-body {
-padding: 22px 28px;
-overflow-y: auto;
-flex: 1;
+padding: 22px 28px; overflow-y: auto; flex: 1;
 }
 .modal-mapeo-intro {
 font-size: 0.85rem; color: #1a2a3a;
 margin-bottom: 16px; line-height: 1.5;
-background: #e8f0f8;
-padding: 12px 16px;
-border-radius: 10px;
-border-left: 4px solid #1a3a6b;
+background: #e8f0f8; padding: 12px 16px;
+border-radius: 10px; border-left: 4px solid #1a3a6b;
 }
 .modal-mapeo-intro strong { color: #1a3a6b; }
 .mapeo-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .mapeo-item {
-display: grid;
-grid-template-columns: 1fr auto 1.3fr;
-align-items: center;
-gap: 12px;
-padding: 10px 14px;
-background: #f8fafc;
-border: 2px solid #dce4ec;
-border-radius: 10px;
-font-size: 0.85rem;
-transition: all 0.2s ease;
+display: grid; grid-template-columns: 1fr auto 1.3fr;
+align-items: center; gap: 12px;
+padding: 10px 14px; background: #f8fafc;
+border: 2px solid #dce4ec; border-radius: 10px;
+font-size: 0.85rem; transition: all 0.2s ease;
 }
 .mapeo-item:hover { border-color: #1a3a6b; background: #eef5fc; }
 .mapeo-item.autodetectado { border-color: #2a7a4a; background: #e8f5ee; }
@@ -594,58 +435,45 @@ word-break: break-word; flex-wrap: wrap;
 }
 .mapeo-columna-nombre .badge-auto {
 background: #2a7a4a; color: white; font-size: 0.65rem;
-padding: 2px 8px; border-radius: 50px; font-weight: 700;
-text-transform: uppercase;
+padding: 2px 8px; border-radius: 50px;
+font-weight: 700; text-transform: uppercase;
 }
 .mapeo-columna-nombre .badge-manual {
 background: #2a5a8b; color: white; font-size: 0.65rem;
-padding: 2px 8px; border-radius: 50px; font-weight: 700;
-text-transform: uppercase;
+padding: 2px 8px; border-radius: 50px;
+font-weight: 700; text-transform: uppercase;
 }
 .mapeo-columna-nombre .badge-pendiente {
 background: #e67e22; color: white; font-size: 0.65rem;
-padding: 2px 8px; border-radius: 50px; font-weight: 700;
-text-transform: uppercase;
+padding: 2px 8px; border-radius: 50px;
+font-weight: 700; text-transform: uppercase;
 }
 .mapeo-flecha { color: #6a8a9e; font-size: 1.2rem; font-weight: 700; }
 .mapeo-item select {
-padding: 8px 12px;
-border: 2px solid #dce4ec;
-border-radius: 8px;
-font-size: 0.8rem;
-font-family: inherit;
-background: white;
-cursor: pointer;
-transition: all 0.2s ease;
-font-weight: 600;
-color: #1a2a3a;
+padding: 8px 12px; border: 2px solid #dce4ec;
+border-radius: 8px; font-size: 0.8rem;
+font-family: inherit; background: white;
+cursor: pointer; transition: all 0.2s ease;
+font-weight: 600; color: #1a2a3a;
 }
 .mapeo-item select:focus {
-outline: none;
-border-color: #1a3a6b;
+outline: none; border-color: #1a3a6b;
 box-shadow: 0 0 0 3px rgba(26, 58, 107, 0.15);
 }
 .mapeo-item select.opcion-detectada {
-background: #e8f5ee;
-border-color: #2a7a4a;
-color: #1a5a3a;
+background: #e8f5ee; border-color: #2a7a4a; color: #1a5a3a;
 }
 .modal-mapeo-footer {
 padding: 16px 28px 22px;
 display: flex; gap: 10px; justify-content: flex-end;
 border-top: 1px solid #e2e8f0;
-background: #f8fafc;
-flex-shrink: 0;
+background: #f8fafc; flex-shrink: 0;
 }
 .modal-mapeo-btn {
-padding: 11px 24px;
-border: none;
-border-radius: 50px;
-font-weight: 700;
-font-size: 0.85rem;
-cursor: pointer;
-font-family: inherit;
-transition: all 0.2s ease;
+padding: 11px 24px; border: none;
+border-radius: 50px; font-weight: 700;
+font-size: 0.85rem; cursor: pointer;
+font-family: inherit; transition: all 0.2s ease;
 }
 .modal-mapeo-btn-cancelar {
 background: #ffffff; color: #c0392b;
@@ -654,8 +482,7 @@ border: 2px solid #dc3545;
 .modal-mapeo-btn-cancelar:hover { background: #dc3545; color: white; }
 .modal-mapeo-btn-cargar {
 background: linear-gradient(145deg, #2a7a4a, #1a5a3a);
-color: white;
-box-shadow: 0 4px 14px rgba(26, 90, 58, 0.35);
+color: white; box-shadow: 0 4px 14px rgba(26, 90, 58, 0.35);
 }
 .modal-mapeo-btn-cargar:hover {
 transform: translateY(-2px);
@@ -665,18 +492,15 @@ box-shadow: 0 6px 20px rgba(26, 90, 58, 0.5);
 display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap;
 }
 .mapeo-resumen-item {
-background: white;
-padding: 8px 14px;
-border-radius: 10px;
-border: 2px solid #dce4ec;
-font-size: 0.8rem;
-display: flex; align-items: center; gap: 6px;
+background: white; padding: 8px 14px;
+border-radius: 10px; border: 2px solid #dce4ec;
+font-size: 0.8rem; display: flex;
+align-items: center; gap: 6px;
 }
 .mapeo-resumen-item strong { color: #1a3a6b; font-size: 1rem; }
 .mapeo-leyenda {
 display: flex; gap: 14px; margin-bottom: 14px;
-flex-wrap: wrap;
-font-size: 0.75rem; color: #4a6a8a;
+flex-wrap: wrap; font-size: 0.75rem; color: #4a6a8a;
 }
 .mapeo-leyenda-item { display: flex; align-items: center; gap: 6px; }
 .mapeo-leyenda-dot { width: 12px; height: 12px; border-radius: 50%; }
@@ -693,7 +517,6 @@ font-size: 0.75rem; color: #4a6a8a;
 </head>
 <body>
 <div class="form-container">
-<!-- ENCABEZADO -->
 <div class="form-header">
 <div class="form-header-left">
 <div class="logo-icon">RD</div>
@@ -717,9 +540,7 @@ FORMULARIO DIGITAL
 </div>
 </div>
 </div>
-<!-- SECCIÓN: FORMULARIO -->
 <div id="seccionFormulario">
-<!-- BARRA DE HERRAMIENTAS -->
 <div class="barra-herramientas">
 <div class="campo-busqueda">
 <input type="text" id="busquedaEstudiante" placeholder="🔍 Buscar por ID, Nombre o Apellido..." />
@@ -730,7 +551,6 @@ FORMULARIO DIGITAL
 <button type="button" class="btn-ver-historial" id="btnVerHistorial">📊 Ver historial</button>
 <button type="button" class="btn-cancelar-formulario" id="btnCancelarFormulario" style="padding:0.5rem 1.5rem;background:#dc3545;color:white;border:none;border-radius:50px;font-weight:600;cursor:pointer;font-size:0.75rem;font-family:inherit;transition:all 0.2s ease;">✕ Cancelar</button>
 </div>
-<!-- PANEL DE NAVEGACIÓN DEL LISTADO -->
 <div class="panel-listado-estudiantes" id="panelListadoEstudiantes">
 <div class="panel-listado-header">
 <div class="panel-listado-titulo">
@@ -764,7 +584,6 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 <div class="barra-progreso-listado-fill" id="barraProgresoListado" style="width: 0%;"></div>
 </div>
 </div>
-<!-- FOTO DEL ESTUDIANTE -->
 <div class="foto-estudiante-container">
 <div class="foto-estudiante-wrapper">
 <div class="foto-preview" id="fotoPreview">
@@ -785,7 +604,6 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 </div>
 <form id="registroForm" onsubmit="return false;">
 <div class="form-grid">
-<!-- SECCIÓN 1 -->
 <div class="seccion-titulo full-width">
 📋 SECCIÓN 1: Datos del Estudiante
 <span class="badge-seccion">Pág 1</span>
@@ -842,15 +660,9 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 <div class="field-group">
 <label>Fecha de nacimiento</label>
 <div class="fecha-campos">
-<div class="fecha-item">
-<select id="diaNacimiento"><option value="">Día</option></select>
-</div>
-<div class="fecha-item">
-<select id="mesNacimiento"><option value="">Mes</option></select>
-</div>
-<div class="fecha-item">
-<select id="anoNacimiento"><option value="">Año</option></select>
-</div>
+<div class="fecha-item"><select id="diaNacimiento"><option value="">Día</option></select></div>
+<div class="fecha-item"><select id="mesNacimiento"><option value="">Mes</option></select></div>
+<div class="fecha-item"><select id="anoNacimiento"><option value="">Año</option></select></div>
 <div class="edad-container">
 <label for="edad">Edad</label>
 <input type="text" id="edad" name="edad" readonly placeholder="0 años" />
@@ -868,7 +680,6 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 <input type="text" id="folio" name="folio" placeholder="N° de folio" />
 <span class="inline-hint">Número de folio de registro (opcional)</span>
 </div>
-<!-- SECCIÓN 2 -->
 <div class="seccion-titulo full-width" style="margin-top:1rem;">
 📋 SECCIÓN 2: Datos del Estudiante
 <span class="badge-seccion">Pág 2</span>
@@ -959,7 +770,6 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 </div>
 <span class="inline-hint">Indica si realizó preprimario (opcional)</span>
 </div>
-<!-- SECCIÓN 3 -->
 <div class="seccion-titulo full-width" style="margin-top:1rem;">
 🏥 SECCIÓN 3: Datos del Estudiante
 <span class="badge-seccion">Pág 3</span>
@@ -1099,7 +909,6 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 </div>
 </form>
 </div>
-<!-- SECCIÓN: TABLA DE REGISTROS -->
 <div id="seccionTabla" style="display:none;">
 <div class="tabla-header">
 <div class="tabla-header-izq">
@@ -1136,7 +945,6 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 </div>
 </div>
 <input type="file" id="inputArchivoListado" accept=".xlsx,.xls,.csv" style="display:none;" />
-<!-- MODAL DE MAPEO -->
 <div class="modal-mapeo-overlay" id="modalMapeoOverlay">
 <div class="modal-mapeo-box">
 <div class="modal-mapeo-header">
@@ -1167,7 +975,6 @@ Se usó <strong>detección inteligente</strong>. Puedes ajustar cualquier asigna
 </div>
 </div>
 </div>
-<!-- MODAL DE ADVERTENCIA DE EDAD -->
 <div class="modal-edad-overlay" id="modalEdadOverlay">
 <div class="modal-edad-box">
 <div class="modal-edad-header">
@@ -1194,9 +1001,6 @@ Se usó <strong>detección inteligente</strong>. Puedes ajustar cualquier asigna
 </div>
 </div>
 <script src="paraje-barrio.js"></script>
-<!-- ==========================================
-SCRIPT: BLOQUEO Y CUMPLEAÑOS
-========================================== -->
 <script>
 document.addEventListener('DOMContentLoaded', function() {
 'use strict';
@@ -1289,9 +1093,6 @@ window.verificarBloqueoOrden = verificarBloqueo;
 window.actualizarEstadoBloqueoOrden = actualizarUI;
 });
 </script>
-<!-- ==========================================
-SCRIPT: CARGA DE LISTADO (Excel/CSV)
-========================================== -->
 <script>
 (function() {
 'use strict';
@@ -1948,14 +1749,9 @@ window.cargarEstudianteDelListado = function(indice) { cargarEstudianteEnFormula
 window.obtenerEstudianteActual = function() { return ListadoEstudiantes.datos[ListadoEstudiantes.indiceActual] || null; };
 })();
 </script>
-<!-- ==========================================
-LÓGICA PRINCIPAL DEL FORMULARIO (SOLO localStorage)
-========================================== -->
 <script>
 const STORAGE_KEY_ESTUDIANTES = 'minerd_estudiantes_local';
-function obtenerDocenteUid() {
-return 'docente_local';
-}
+function obtenerDocenteUid() { return 'docente_local'; }
 function generarUID() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
 function generarDocId(docenteUid, nombre, apellido, grado, seccion, uid) {
 const clean = (str) => String(str || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").substring(0, 15).toUpperCase();
@@ -1982,9 +1778,18 @@ seccion: (urlParams.get('seccion') || 'A').trim().toUpperCase(),
 tanda: (urlParams.get('tanda') || 'MATUTINA').trim().toUpperCase()
 };
 }
+function tieneParametrosURL() {
+const urlParams = new URLSearchParams(window.location.search);
+return urlParams.has('grado') || urlParams.has('seccion') || urlParams.has('tanda');
+}
 function obtenerRegistrosFiltrados() {
+if (!tieneParametrosURL()) return registros;
 const grupo = obtenerGrupoActual();
-return registros.filter(r => (r.grado || '').toUpperCase() === grupo.grado && (r.seccion || '').toUpperCase() === grupo.seccion && (r.tanda || '').toUpperCase() === grupo.tanda);
+return registros.filter(r =>
+(r.grado || '').toUpperCase() === grupo.grado &&
+(r.seccion || '').toUpperCase() === grupo.seccion &&
+(r.tanda || '').toUpperCase() === grupo.tanda
+);
 }
 function guardarOrdenesEnLocal() {
 try {
@@ -2000,13 +1805,17 @@ console.warn('No se pudo guardar el orden:', e);
 }
 function cargarRegistrosDesdeLocal() {
 try {
-const grupo = obtenerGrupoActual();
 const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+if (tieneParametrosURL()) {
+const grupo = obtenerGrupoActual();
 registros = todos.filter(r =>
 (r.grado || '').toUpperCase() === grupo.grado &&
 (r.seccion || '').toUpperCase() === grupo.seccion &&
 (r.tanda || '').toUpperCase() === grupo.tanda
 );
+} else {
+registros = todos;
+}
 registros.forEach(r => { if (!r.uid) r.uid = generarUID(); });
 reasignarOrdenes();
 renderizarTabla();
@@ -2313,18 +2122,11 @@ mostrarMensaje('🔄 Conteo reiniciado a 1', 'info');
 });
 document.getElementById('btnLimpiarTabla')?.addEventListener('click', function() {
 if (confirm('⚠️ ¿Eliminar TODOS los registros de este grupo? Esta acción no se puede deshacer.')) {
-const grupo = obtenerGrupoActual();
-let todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
-todos = todos.filter(r => !(
-(r.grado || '').toUpperCase() === grupo.grado &&
-(r.seccion || '').toUpperCase() === grupo.seccion &&
-(r.tanda || '').toUpperCase() === grupo.tanda
-));
-localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify([]));
 registros = [];
 renderizarTabla();
 actualizarContadorOrden();
-mostrarMensaje('🗑️ Todos los registros del grupo fueron eliminados.', 'success');
+mostrarMensaje('🗑️ Todos los registros fueron eliminados.', 'success');
 }
 });
 const inputFoto = document.getElementById('inputFoto');
