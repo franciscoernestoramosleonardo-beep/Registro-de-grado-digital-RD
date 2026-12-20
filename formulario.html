@@ -1,28 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<!-- Conectar con Firebase (desde archivo centralizado) -->
-<script type="module">
-// ✅ 1. Importamos la configuración y las variables desde tu archivo
-import { db, auth, firebaseDisponible } from './firebase-config.js';
-
-// ✅ 2. IMPORTANTE: Usamos la MISMA versión que firebase-config.js
-import { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc } 
-  from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
-  
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } 
-  from "https://www.gstatic.com/firebasejs/10.7.0/firebase-storage.js";
-
-if (firebaseDisponible) {
-  console.log('✅ Firebase conectado en formulario');
-  window.db = db;
-  window.auth = auth;
-  window.firestore = { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc };
-  window.storage = { getStorage, ref, uploadBytes, getDownloadURL, deleteObject };
-} else {
-  console.warn('⚠️ Firebase no disponible — modo local activado');
-}
-</script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Formulario Digital RD - Sigerd</title>
@@ -715,9 +693,7 @@ font-size: 0.75rem; color: #4a6a8a;
 </head>
 <body>
 <div class="form-container">
-<!-- ==========================================
-ENCABEZADO
-========================================== -->
+<!-- ENCABEZADO -->
 <div class="form-header">
 <div class="form-header-left">
 <div class="logo-icon">RD</div>
@@ -741,9 +717,7 @@ FORMULARIO DIGITAL
 </div>
 </div>
 </div>
-<!-- ==========================================
-SECCIÓN: FORMULARIO
-========================================== -->
+<!-- SECCIÓN: FORMULARIO -->
 <div id="seccionFormulario">
 <!-- BARRA DE HERRAMIENTAS -->
 <div class="barra-herramientas">
@@ -756,9 +730,7 @@ SECCIÓN: FORMULARIO
 <button type="button" class="btn-ver-historial" id="btnVerHistorial">📊 Ver historial</button>
 <button type="button" class="btn-cancelar-formulario" id="btnCancelarFormulario" style="padding:0.5rem 1.5rem;background:#dc3545;color:white;border:none;border-radius:50px;font-weight:600;cursor:pointer;font-size:0.75rem;font-family:inherit;transition:all 0.2s ease;">✕ Cancelar</button>
 </div>
-<!-- ==========================================
-PANEL DE NAVEGACIÓN DEL LISTADO
-========================================== -->
+<!-- PANEL DE NAVEGACIÓN DEL LISTADO -->
 <div class="panel-listado-estudiantes" id="panelListadoEstudiantes">
 <div class="panel-listado-header">
 <div class="panel-listado-titulo">
@@ -813,39 +785,32 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 </div>
 <form id="registroForm" onsubmit="return false;">
 <div class="form-grid">
-<!-- ==========================================
-SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
-========================================== -->
+<!-- SECCIÓN 1 -->
 <div class="seccion-titulo full-width">
 📋 SECCIÓN 1: Datos del Estudiante
 <span class="badge-seccion">Pág 1</span>
 </div>
-<!-- Número de orden -->
 <div class="field-group">
 <label for="orden">Número de orden</label>
 <input type="text" id="orden" name="orden" readonly placeholder="Automático" value="1" />
 <span class="inline-hint">Se genera automáticamente</span>
 </div>
-<!-- ID - OPCIONAL -->
 <div class="field-group">
 <label for="idEstudiante">ID (Sigerd) <span class="label-hint">(Opcional)</span></label>
 <input type="text" id="idEstudiante" name="idEstudiante" placeholder="8 dígitos numéricos" maxlength="8" inputmode="numeric" pattern="[0-9]*" />
 <span class="inline-hint" id="idHint">6 a 8 dígitos numéricos (opcional)</span>
 <div id="idError" class="error-mensaje" style="display:none;"></div>
 </div>
-<!-- ⭐ NOMBRE - OBLIGATORIO -->
 <div class="field-group">
 <label for="nombre">Nombre <span class="required">*</span></label>
 <input type="text" id="nombre" name="nombre" placeholder="Ej. JUAN CARLOS" required />
 <span class="inline-hint">Nombre completo del estudiante (OBLIGATORIO)</span>
 </div>
-<!-- ⭐ APELLIDO - OBLIGATORIO -->
 <div class="field-group">
 <label for="apellido">Apellido <span class="required">*</span></label>
 <input type="text" id="apellido" name="apellido" placeholder="Ej. PÉREZ MARTÍNEZ" required />
 <span class="inline-hint">Apellido completo del estudiante (OBLIGATORIO)</span>
 </div>
-<!-- NACIONALIDAD - OPCIONAL -->
 <div class="field-group">
 <label for="nacionalidad">Nacionalidad</label>
 <select id="nacionalidad" name="nacionalidad">
@@ -853,7 +818,6 @@ SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
 </select>
 <span class="inline-hint">Países de América y continentes (opcional)</span>
 </div>
-<!-- PARENTESCO - OPCIONAL -->
 <div class="field-group">
 <label for="parentescoEstudiante">Parentesco</label>
 <select id="parentescoEstudiante" name="parentescoEstudiante">
@@ -861,7 +825,6 @@ SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
 </select>
 <span class="inline-hint">Parentesco de la persona con quien vive (opcional)</span>
 </div>
-<!-- SEXO - OPCIONAL -->
 <div class="field-group">
 <label>Sexo</label>
 <div class="sexo-campos">
@@ -876,24 +839,17 @@ SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
 </div>
 <span class="inline-hint">Selecciona el sexo del estudiante (opcional)</span>
 </div>
-<!-- FECHA DE NACIMIENTO - OPCIONAL -->
 <div class="field-group">
 <label>Fecha de nacimiento</label>
 <div class="fecha-campos">
 <div class="fecha-item">
-<select id="diaNacimiento">
-<option value="">Día</option>
-</select>
+<select id="diaNacimiento"><option value="">Día</option></select>
 </div>
 <div class="fecha-item">
-<select id="mesNacimiento">
-<option value="">Mes</option>
-</select>
+<select id="mesNacimiento"><option value="">Mes</option></select>
 </div>
 <div class="fecha-item">
-<select id="anoNacimiento">
-<option value="">Año</option>
-</select>
+<select id="anoNacimiento"><option value="">Año</option></select>
 </div>
 <div class="edad-container">
 <label for="edad">Edad</label>
@@ -902,32 +858,26 @@ SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
 </div>
 <span class="inline-hint" id="edadHint">Selecciona día, mes y año (opcional)</span>
 </div>
-<!-- LIBRO - OPCIONAL -->
 <div class="field-group">
 <label for="libro">📖 Libro</label>
 <input type="text" id="libro" name="libro" placeholder="N° de libro" />
 <span class="inline-hint">Número de libro de registro (opcional)</span>
 </div>
-<!-- FOLIO - OPCIONAL -->
 <div class="field-group">
 <label for="folio">📄 Folio</label>
 <input type="text" id="folio" name="folio" placeholder="N° de folio" />
 <span class="inline-hint">Número de folio de registro (opcional)</span>
 </div>
-<!-- ==========================================
-SECCIÓN 2 - PÁGINA 2
-========================================== -->
+<!-- SECCIÓN 2 -->
 <div class="seccion-titulo full-width" style="margin-top:1rem;">
 📋 SECCIÓN 2: Datos del Estudiante
 <span class="badge-seccion">Pág 2</span>
 </div>
-<!-- DIRECCIÓN - OPCIONAL -->
 <div class="field-group full-width">
 <label for="direccionEstudiante">Dirección</label>
 <input type="text" id="direccionEstudiante" name="direccionEstudiante" placeholder="Calle, No. de Casa, Referencia" />
 <span class="inline-hint">Dirección completa (opcional)</span>
 </div>
-<!-- PROVINCIA - OPCIONAL -->
 <div class="field-group">
 <label for="provincia">Provincia</label>
 <select id="provincia" name="provincia">
@@ -935,7 +885,6 @@ SECCIÓN 2 - PÁGINA 2
 </select>
 <span class="inline-hint">Selecciona provincia (opcional)</span>
 </div>
-<!-- MUNICIPIO - OPCIONAL -->
 <div class="field-group">
 <label for="municipio">Municipio</label>
 <select id="municipio" name="municipio">
@@ -943,7 +892,6 @@ SECCIÓN 2 - PÁGINA 2
 </select>
 <span class="inline-hint">Selecciona el municipio (opcional)</span>
 </div>
-<!-- BARRIO - OPCIONAL -->
 <div class="field-group">
 <label for="barrio">Barrio / Paraje / Sector</label>
 <select id="barrio" name="barrio">
@@ -951,19 +899,15 @@ SECCIÓN 2 - PÁGINA 2
 </select>
 <span class="inline-hint">Carga automática (opcional)</span>
 </div>
-<!-- TELÉFONO ESTUDIANTE - OPCIONAL -->
 <div class="field-group full-width">
 <label for="telefono">Teléfono</label>
 <input type="text" id="telefono" name="telefono" placeholder="809-000-0000" maxlength="12" />
 <span class="inline-hint">Formato: 000-000-0000 · 809/829/849 (opcional)</span>
 </div>
-<!-- NUEVO INSCRITO - OPCIONAL -->
 <div class="field-group full-width">
 <label>📅 Nuevo Inscrito</label>
 <div class="fecha-campos">
-<div class="fecha-item">
-<select id="nuevoDia"><option value="">Día</option></select>
-</div>
+<div class="fecha-item"><select id="nuevoDia"><option value="">Día</option></select></div>
 <div class="fecha-item">
 <select id="nuevoMes">
 <option value="">Mes</option>
@@ -975,19 +919,14 @@ SECCIÓN 2 - PÁGINA 2
 <option value="11">Noviembre</option><option value="12">Diciembre</option>
 </select>
 </div>
-<div class="fecha-item">
-<select id="nuevoAnio"><option value="">Año</option></select>
-</div>
+<div class="fecha-item"><select id="nuevoAnio"><option value="">Año</option></select></div>
 </div>
 <span class="inline-hint">Fecha de inscripción (opcional)</span>
 </div>
-<!-- RETIRADO - OPCIONAL -->
 <div class="field-group full-width">
 <label>📅 Retirado</label>
 <div class="fecha-campos">
-<div class="fecha-item">
-<select id="retiradoDia"><option value="">Día</option></select>
-</div>
+<div class="fecha-item"><select id="retiradoDia"><option value="">Día</option></select></div>
 <div class="fecha-item">
 <select id="retiradoMes">
 <option value="">Mes</option>
@@ -999,54 +938,32 @@ SECCIÓN 2 - PÁGINA 2
 <option value="11">Noviembre</option><option value="12">Diciembre</option>
 </select>
 </div>
-<div class="fecha-item">
-<select id="retiradoAnio"><option value="">Año</option></select>
-</div>
+<div class="fecha-item"><select id="retiradoAnio"><option value="">Año</option></select></div>
 </div>
 <span class="inline-hint">Fecha de retiro (opcional)</span>
 </div>
-<!-- CONDICIÓN - OPCIONAL -->
 <div class="field-group full-width">
 <label>Condición inicial</label>
 <div class="checkbox-group">
-<label class="checkbox-opcion">
-<input type="checkbox" name="condicion" value="NUEVO INGRESO" />
-<span>Nuevo Ingreso</span>
-</label>
-<label class="checkbox-opcion">
-<input type="checkbox" name="condicion" value="PROMOVIDO" />
-<span>Promovido</span>
-</label>
-<label class="checkbox-opcion">
-<input type="checkbox" name="condicion" value="REENTRANTE" />
-<span>Reentrante</span>
-</label>
+<label class="checkbox-opcion"><input type="checkbox" name="condicion" value="NUEVO INGRESO" /><span>Nuevo Ingreso</span></label>
+<label class="checkbox-opcion"><input type="checkbox" name="condicion" value="PROMOVIDO" /><span>Promovido</span></label>
+<label class="checkbox-opcion"><input type="checkbox" name="condicion" value="REENTRANTE" /><span>Reentrante</span></label>
 </div>
 <span class="inline-hint">Selecciona la condición (opcional)</span>
 </div>
-<!-- PREPRIMARIO - OPCIONAL -->
 <div class="field-group full-width">
 <label>Realizó el Preprimario</label>
 <div class="checkbox-group">
-<label class="checkbox-opcion">
-<input type="checkbox" name="preprimario" value="SI" />
-<span>Sí</span>
-</label>
-<label class="checkbox-opcion">
-<input type="checkbox" name="preprimario" value="NO" />
-<span>No</span>
-</label>
+<label class="checkbox-opcion"><input type="checkbox" name="preprimario" value="SI" /><span>Sí</span></label>
+<label class="checkbox-opcion"><input type="checkbox" name="preprimario" value="NO" /><span>No</span></label>
 </div>
 <span class="inline-hint">Indica si realizó preprimario (opcional)</span>
 </div>
-<!-- ==========================================
-SECCIÓN 3 - PÁGINA 3
-========================================== -->
+<!-- SECCIÓN 3 -->
 <div class="seccion-titulo full-width" style="margin-top:1rem;">
 🏥 SECCIÓN 3: Datos del Estudiante
 <span class="badge-seccion">Pág 3</span>
 </div>
-<!-- NEAE -->
 <div class="field-group full-width">
 <label for="neae">NEAE <span class="label-hint">(Necesidades Específicas de Apoyo Educativo)</span></label>
 <select id="neae" name="neae">
@@ -1066,7 +983,6 @@ SECCIÓN 3 - PÁGINA 3
 </select>
 <span class="inline-hint">Selecciona el tipo de NEAE (opcional)</span>
 </div>
-<!-- ENFERMEDADES -->
 <div class="field-group full-width">
 <label>🩺 Enfermedades o alérgico a</label>
 <div class="checklist-salud" id="checklistEnfermedades">
@@ -1084,7 +1000,6 @@ SECCIÓN 3 - PÁGINA 3
 <input type="text" id="enfermedadesOtra" class="input-otra-salud" placeholder="Especificar otra enfermedad o alergia..." style="display:none; margin-top:8px;" />
 <span class="inline-hint">Marca todas las que apliquen (opcional)</span>
 </div>
-<!-- MEDICAMENTOS -->
 <div class="field-group full-width">
 <label>💊 Medicamentos que usa</label>
 <div class="checklist-salud" id="checklistMedicamentos">
@@ -1100,7 +1015,6 @@ SECCIÓN 3 - PÁGINA 3
 <input type="text" id="medicamentosOtra" class="input-otra-salud" placeholder="Especificar otro medicamento..." style="display:none; margin-top:8px;" />
 <span class="inline-hint">Marca todos los que apliquen (opcional)</span>
 </div>
-<!-- BLOQUE TUTOR -->
 <div class="tutor-block">
 <div class="field-group">
 <label for="tutorTipo">Padre / Madre / Tutor</label>
@@ -1163,19 +1077,16 @@ SECCIÓN 3 - PÁGINA 3
 <span class="inline-hint">Ocupación u oficio del tutor (opcional)</span>
 </div>
 </div>
-<!-- NOMBRE DE EMERGENCIA -->
 <div class="field-group">
 <label for="emergenciaNombre">👤 Nombre de emergencia</label>
 <input type="text" id="emergenciaNombre" name="emergenciaNombre" placeholder="Nombre del contacto de emergencia" />
 <span class="inline-hint">Contacto de emergencia (opcional)</span>
 </div>
-<!-- TELÉFONO DE EMERGENCIA -->
 <div class="field-group">
 <label for="emergenciaTelefono">📞 Teléfono de emergencia</label>
 <input type="text" id="emergenciaTelefono" name="emergenciaTelefono" placeholder="809-000-0000" maxlength="12" />
 <span class="inline-hint">Formato: 000-000-0000 · 809/829/849 (opcional)</span>
 </div>
-<!-- BOTONES -->
 <div class="btn-group">
 <button type="button" class="btn-submit" id="btnGuardar">✔ Guardar registro</button>
 <button type="button" class="btn-submit-editar" id="btnActualizar" style="display:none;">✏️ Actualizar registro</button>
@@ -1188,9 +1099,7 @@ SECCIÓN 3 - PÁGINA 3
 </div>
 </form>
 </div>
-<!-- ==========================================
-SECCIÓN: TABLA DE REGISTROS
-========================================== -->
+<!-- SECCIÓN: TABLA DE REGISTROS -->
 <div id="seccionTabla" style="display:none;">
 <div class="tabla-header">
 <div class="tabla-header-izq">
@@ -1226,7 +1135,6 @@ SECCIÓN: TABLA DE REGISTROS
 </div>
 </div>
 </div>
-<!-- INPUT OCULTO PARA SUBIR ARCHIVO -->
 <input type="file" id="inputArchivoListado" accept=".xlsx,.xls,.csv" style="display:none;" />
 <!-- MODAL DE MAPEO -->
 <div class="modal-mapeo-overlay" id="modalMapeoOverlay">
@@ -1286,7 +1194,6 @@ Se usó <strong>detección inteligente</strong>. Puedes ajustar cualquier asigna
 </div>
 </div>
 <script src="paraje-barrio.js"></script>
-<script src="formulario.js"></script>
 <!-- ==========================================
 SCRIPT: BLOQUEO Y CUMPLEAÑOS
 ========================================== -->
@@ -2042,40 +1949,17 @@ window.obtenerEstudianteActual = function() { return ListadoEstudiantes.datos[Li
 })();
 </script>
 <!-- ==========================================
-LÓGICA PRINCIPAL DEL FORMULARIO (MODO LOCAL)
+LÓGICA PRINCIPAL DEL FORMULARIO (SOLO localStorage)
 ========================================== -->
 <script>
-// ==========================================
-// ✅ MODO LOCAL (SIN FIREBASE) — GUARDA EN localStorage
-// ==========================================
 const STORAGE_KEY_ESTUDIANTES = 'minerd_estudiantes_local';
-function validarConexionFirebase() {
-    return { valido: true, db: null, firestore: null, modoLocal: true };
-}
 function obtenerDocenteUid() {
-    if (window.auth?.currentUser?.uid) return window.auth.currentUser.uid;
-    if (typeof AuthSystem !== 'undefined') {
-        const sesion = AuthSystem.obtenerSesion?.();
-        if (sesion?.cedula) return 'docente_' + sesion.cedula;
-    }
-    return 'anonimo';
+return 'docente_local';
 }
+function generarUID() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
 function generarDocId(docenteUid, nombre, apellido, grado, seccion, uid) {
-    const clean = (str) => String(str || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9]/g, "").substring(0, 15).toUpperCase();
-    return `${clean(docenteUid || 'anonimo')}_${clean(nombre || 'SIN')}_${clean(apellido || 'NOMBRE')}_${clean(grado || 'GRADO')}_${clean(seccion || 'SEC')}_${clean(uid || Date.now())}`;
-}
-function guardarOrdenesEnLocal() {
-    try {
-        const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
-        registros.forEach(reg => {
-            const idx = todos.findIndex(t => t.docId === reg.docId);
-            if (idx >= 0) todos[idx].orden = reg.orden;
-        });
-        localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
-    } catch (e) {
-        console.warn('No se pudo guardar el orden:', e);
-    }
+const clean = (str) => String(str || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").substring(0, 15).toUpperCase();
+return `${clean(docenteUid || 'anonimo')}_${clean(nombre || 'SIN')}_${clean(apellido || 'NOMBRE')}_${clean(grado || 'GRADO')}_${clean(seccion || 'SEC')}_${clean(uid || Date.now())}`;
 }
 const FormularioSigerd = (function() {
 'use strict';
@@ -2090,7 +1974,6 @@ const NACIONALIDAD_POR_DEFECTO = 'DOMINICANO/A';
 const NACIONALIDADES = ['DOMINICANO/A', 'HAITIANO/A', 'AFRICANO/A', 'ANTIGUANO/A', 'ARGENTINO/A', 'ASIÁTICO/A', 'BAHAMEÑO/A', 'BARBADENSE', 'BELICEÑO/A', 'BOLIVIANO/A', 'BRASILEÑO/A', 'CANADIENSE', 'CHILENO/A', 'COLOMBIANO/A', 'COSTARRICENSE', 'CUBANO/A', 'DOMINIQUÉS/A', 'ECUATORIANO/A', 'EUROPEO/A', 'GRANADINO/A', 'GUATEMALTECO/A', 'GUYANÉS/A', 'HONDUREÑO/A', 'JAMAICANO/A', 'MEXICANO/A', 'NICARAGÜENSE', 'OCEANIANO/A', 'OTRO', 'PANAMEÑO/A', 'PARAGUAYO/A', 'PERUANO/A', 'SALVADOREÑO/A', 'SANCRISTOBALEÑO/A', 'SANTALUCENSE/A', 'SANVICENTINO/A', 'SURINAMÉS/A', 'TRINITARIO/A', 'URUGUAYO/A', 'VENEZOLANO/A'];
 const PARENTESCOS = ['PADRE', 'MADRE', 'TUTOR(A)', 'ABUELO(A)', 'HERMANO(A)', 'TÍO(A)', 'PRIMO(A)', 'VECINO(A)', 'AMIGO(A)', 'ENCARGADO(A)', 'OTRO'];
 function esc(valor) { if (!valor && valor !== 0) return ''; return String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function generarUID() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
 function obtenerGrupoActual() {
 const urlParams = new URLSearchParams(window.location.search);
 return {
@@ -2103,28 +1986,40 @@ function obtenerRegistrosFiltrados() {
 const grupo = obtenerGrupoActual();
 return registros.filter(r => (r.grado || '').toUpperCase() === grupo.grado && (r.seccion || '').toUpperCase() === grupo.seccion && (r.tanda || '').toUpperCase() === grupo.tanda);
 }
-function cargarRegistrosDesdeFirebase() {
-    try {
-        const grupo = obtenerGrupoActual();
-        const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
-        registros = todos.filter(r =>
-            (r.grado || '').toUpperCase() === grupo.grado &&
-            (r.seccion || '').toUpperCase() === grupo.seccion &&
-            (r.tanda || '').toUpperCase() === grupo.tanda
-        );
-        registros.forEach(r => { if (!r.uid) r.uid = generarUID(); });
-        reasignarOrdenes();
-        renderizarTabla();
-        actualizarContadorOrden();
-        actualizarBotonOrdenarAZ();
-        if (!window.firebaseLoaded) {
-            window.firebaseLoaded = true;
-            mostrarMensaje(`✅ ${registros.length} estudiantes cargados (modo local).`, 'success');
-        }
-    } catch (e) {
-        console.error('Error cargando localStorage:', e);
-        mostrarMensaje('❌ Error al cargar el historial local.', 'error');
-    }
+function guardarOrdenesEnLocal() {
+try {
+const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+registros.forEach(reg => {
+const idx = todos.findIndex(t => t.docId === reg.docId);
+if (idx >= 0) todos[idx].orden = reg.orden;
+});
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
+} catch (e) {
+console.warn('No se pudo guardar el orden:', e);
+}
+}
+function cargarRegistrosDesdeLocal() {
+try {
+const grupo = obtenerGrupoActual();
+const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+registros = todos.filter(r =>
+(r.grado || '').toUpperCase() === grupo.grado &&
+(r.seccion || '').toUpperCase() === grupo.seccion &&
+(r.tanda || '').toUpperCase() === grupo.tanda
+);
+registros.forEach(r => { if (!r.uid) r.uid = generarUID(); });
+reasignarOrdenes();
+renderizarTabla();
+actualizarContadorOrden();
+actualizarBotonOrdenarAZ();
+if (!window.firebaseLoaded) {
+window.firebaseLoaded = true;
+mostrarMensaje(`✅ ${registros.length} estudiantes cargados (modo local).`, 'success');
+}
+} catch (e) {
+console.error('Error cargando localStorage:', e);
+mostrarMensaje('❌ Error al cargar el historial local.', 'error');
+}
 }
 function reasignarOrdenes() {
 const filtrados = obtenerRegistrosFiltrados();
@@ -2206,79 +2101,79 @@ elementos.tablaBody.appendChild(tr);
 });
 }
 async function guardarRegistro() {
-    if (!validarFormularioCompleto()) return;
-    const datos = construirObjetoRegistro();
-    const docenteUid = obtenerDocenteUid();
-    const uidNuevo = generarUID();
-    const docId = generarDocId(docenteUid, datos.nombre, datos.apellido, datos.grado, datos.seccion, uidNuevo);
-    let fotoUrl = null;
-    let fotoStoragePath = null;
-    if (archivoFotoSeleccionado) {
-        try {
-            fotoUrl = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = e => resolve(e.target.result);
-                reader.onerror = reject;
-                reader.readAsDataURL(archivoFotoSeleccionado);
-            });
-            fotoStoragePath = 'local';
-        } catch (e) {
-            console.warn('No se pudo procesar la foto:', e);
-        }
-    }
-    const registro = {
-        ...datos,
-        uid: uidNuevo,
-        docId: docId,
-        docenteUid: docenteUid,
-        orden: '0',
-        fecha: obtenerFecha(),
-        fotoUrl: fotoUrl,
-        fotoStoragePath: fotoStoragePath,
-        sincronizadoEnFirebase: null
-    };
-    try {
-        const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
-        todos.push(registro);
-        localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
-        registros.push(registro);
-        reasignarOrdenes();
-        guardarOrdenesEnLocal();
-        renderizarTabla();
-        actualizarContadorOrden();
-        actualizarBotonOrdenarAZ();
-        mostrarMensaje(
-            `✅ Registro guardado exitosamente.\nNúmero de orden: ${registro.orden}\nNombre: ${registro.nombre} ${registro.apellido}`,
-            'success'
-        );
-        limpiarFormulario();
-    } catch (error) {
-        console.error('Error guardando en localStorage:', error);
-        mostrarMensaje('❌ Error al guardar: ' + error.message, 'error');
-    }
+if (!validarFormularioCompleto()) return;
+const datos = construirObjetoRegistro();
+const docenteUid = obtenerDocenteUid();
+const uidNuevo = generarUID();
+const docId = generarDocId(docenteUid, datos.nombre, datos.apellido, datos.grado, datos.seccion, uidNuevo);
+let fotoUrl = null;
+let fotoStoragePath = null;
+if (archivoFotoSeleccionado) {
+try {
+fotoUrl = await new Promise((resolve, reject) => {
+const reader = new FileReader();
+reader.onload = e => resolve(e.target.result);
+reader.onerror = reject;
+reader.readAsDataURL(archivoFotoSeleccionado);
+});
+fotoStoragePath = 'local';
+} catch (e) {
+console.warn('No se pudo procesar la foto:', e);
+}
+}
+const registro = {
+...datos,
+uid: uidNuevo,
+docId: docId,
+docenteUid: docenteUid,
+orden: '0',
+fecha: obtenerFecha(),
+fotoUrl: fotoUrl,
+fotoStoragePath: fotoStoragePath,
+sincronizadoEnFirebase: null
+};
+try {
+const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+todos.push(registro);
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
+registros.push(registro);
+reasignarOrdenes();
+guardarOrdenesEnLocal();
+renderizarTabla();
+actualizarContadorOrden();
+actualizarBotonOrdenarAZ();
+mostrarMensaje(
+`✅ Registro guardado exitosamente.\nNúmero de orden: ${registro.orden}\nNombre: ${registro.nombre} ${registro.apellido}`,
+'success'
+);
+limpiarFormulario();
+} catch (error) {
+console.error('Error guardando en localStorage:', error);
+mostrarMensaje('❌ Error al guardar: ' + error.message, 'error');
+}
 }
 async function eliminarRegistro(index) {
-    if (index < 0 || index >= registros.length) return;
-    const reg = registros[index];
-    const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
-    if (!confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) return;
-    try {
-        let todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
-        todos = todos.filter(t => t.docId !== reg.docId);
-        localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
-        registros.splice(index, 1);
-        reasignarOrdenes();
-        guardarOrdenesEnLocal();
-        renderizarTabla();
-        actualizarContadorOrden();
-        actualizarBotonOrdenarAZ();
-        if (modoEdicion && indiceEdicion === index) cancelarEdicion();
-        else if (modoEdicion && indiceEdicion > index) indiceEdicion--;
-        mostrarMensaje(`✅ Registro eliminado exitosamente.`, 'success');
-    } catch (error) {
-        console.error('Error eliminando:', error);
-        mostrarMensaje('❌ Error al eliminar el registro.', 'error');
-    }
+if (index < 0 || index >= registros.length) return;
+const reg = registros[index];
+const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
+if (!confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) return;
+try {
+let todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+todos = todos.filter(t => t.docId !== reg.docId);
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
+registros.splice(index, 1);
+reasignarOrdenes();
+guardarOrdenesEnLocal();
+renderizarTabla();
+actualizarContadorOrden();
+actualizarBotonOrdenarAZ();
+if (modoEdicion && indiceEdicion === index) cancelarEdicion();
+else if (modoEdicion && indiceEdicion > index) indiceEdicion--;
+mostrarMensaje(`✅ Registro eliminado exitosamente.`, 'success');
+} catch (error) {
+console.error('Error eliminando:', error);
+mostrarMensaje('❌ Error al eliminar el registro.', 'error');
+}
 }
 function construirObjetoRegistro() {
 const grupo = obtenerGrupoActual();
@@ -2399,7 +2294,7 @@ if(sel) { sel.innerHTML = '<option value="">Año</option>'; const actual = new D
 elementos.diaNacimiento.addEventListener('change', calcularEdad);
 elementos.mesNacimiento.addEventListener('change', calcularEdad);
 elementos.anoNacimiento.addEventListener('change', calcularEdad);
-cargarRegistrosDesdeFirebase();
+cargarRegistrosDesdeLocal();
 elementos.btnGuardar.addEventListener('click', guardarRegistro);
 document.getElementById('btnVerHistorial')?.addEventListener('click', () => { document.getElementById('seccionFormulario').style.display = 'none'; document.getElementById('seccionTabla').style.display = 'block'; renderizarTabla(); });
 document.getElementById('btnVolverFormulario')?.addEventListener('click', () => { document.getElementById('seccionTabla').style.display = 'none'; document.getElementById('seccionFormulario').style.display = 'block'; });
@@ -2582,51 +2477,51 @@ document.getElementById('seccionFormulario').scrollIntoView({ behavior: 'smooth'
 mostrarMensaje(`📝 Editando registro #${reg.orden}: ${reg.nombre} ${reg.apellido}`, 'info');
 }
 async function actualizarRegistro(index) {
-    if (index < 0 || index >= registros.length) return;
-    if (!validarFormularioCompleto()) return;
-    const regOriginal = registros[index];
-    const datosActualizados = construirObjetoRegistro();
-    const docenteUid = obtenerDocenteUid();
-    let fotoUrl = regOriginal.fotoUrl;
-    let fotoStoragePath = regOriginal.fotoStoragePath;
-    if (archivoFotoSeleccionado) {
-        try {
-            fotoUrl = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = e => resolve(e.target.result);
-                reader.onerror = reject;
-                reader.readAsDataURL(archivoFotoSeleccionado);
-            });
-            fotoStoragePath = 'local';
-        } catch (e) {
-            console.warn('No se pudo procesar la foto:', e);
-        }
-    }
-    const registroActualizado = {
-        ...regOriginal,
-        ...datosActualizados,
-        uid: regOriginal.uid,
-        docId: regOriginal.docId,
-        docenteUid: docenteUid,
-        orden: regOriginal.orden,
-        fecha: regOriginal.fecha,
-        fotoUrl: fotoUrl,
-        fotoStoragePath: fotoStoragePath
-    };
-    try {
-        const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
-        const idx = todos.findIndex(t => t.docId === regOriginal.docId);
-        if (idx >= 0) todos[idx] = registroActualizado;
-        else todos.push(registroActualizado);
-        localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
-        cargarRegistrosDesdeFirebase();
-        mostrarMensaje(`✅ Registro actualizado exitosamente.`, 'success');
-        cancelarEdicion();
-        limpiarFormulario();
-    } catch (error) {
-        console.error('Error actualizando:', error);
-        mostrarMensaje('❌ Error al actualizar: ' + error.message, 'error');
-    }
+if (index < 0 || index >= registros.length) return;
+if (!validarFormularioCompleto()) return;
+const regOriginal = registros[index];
+const datosActualizados = construirObjetoRegistro();
+const docenteUid = obtenerDocenteUid();
+let fotoUrl = regOriginal.fotoUrl;
+let fotoStoragePath = regOriginal.fotoStoragePath;
+if (archivoFotoSeleccionado) {
+try {
+fotoUrl = await new Promise((resolve, reject) => {
+const reader = new FileReader();
+reader.onload = e => resolve(e.target.result);
+reader.onerror = reject;
+reader.readAsDataURL(archivoFotoSeleccionado);
+});
+fotoStoragePath = 'local';
+} catch (e) {
+console.warn('No se pudo procesar la foto:', e);
+}
+}
+const registroActualizado = {
+...regOriginal,
+...datosActualizados,
+uid: regOriginal.uid,
+docId: regOriginal.docId,
+docenteUid: docenteUid,
+orden: regOriginal.orden,
+fecha: regOriginal.fecha,
+fotoUrl: fotoUrl,
+fotoStoragePath: fotoStoragePath
+};
+try {
+const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+const idx = todos.findIndex(t => t.docId === regOriginal.docId);
+if (idx >= 0) todos[idx] = registroActualizado;
+else todos.push(registroActualizado);
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
+cargarRegistrosDesdeLocal();
+mostrarMensaje(`✅ Registro actualizado exitosamente.`, 'success');
+cancelarEdicion();
+limpiarFormulario();
+} catch (error) {
+console.error('Error actualizando:', error);
+mostrarMensaje('❌ Error al actualizar: ' + error.message, 'error');
+}
 }
 function cancelarEdicion() {
 modoEdicion = false;
