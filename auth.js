@@ -6,6 +6,7 @@ Registro de Grado - Nivel Primario
 ✅ MODIFICACIÓN 2: Contraseña alternativa del docente
 ✅ MODIFICACIÓN 3: Gestión de portadas completas (flujo inteligente)
 ✅ MODIFICACIÓN 4: Sesión de administrador (integración con registro-de-grado.html)
+✅ MODIFICACIÓN 5: Cola de sincronización (SyncQueue) para Firebase
 ============================================ */
 const AuthSystem = {
 STORAGE_KEY: 'minerd_codigos_docentes',
@@ -160,7 +161,22 @@ return datos ? JSON.parse(datos) : [];
 },
 guardarCodigos(codigos, cedula = null) {
 localStorage.setItem(this.STORAGE_KEY, JSON.stringify(codigos));
-if (window.guardarCodigoFirebase && cedula) {
+if (window.SyncQueue && window.SyncQueue.encolar && cedula) {
+const cod = codigos.find(c => c.cedula === cedula);
+if (cod) {
+window.SyncQueue.encolar({
+tipo: 'codigo',
+clave: cedula,
+payload: {
+nombre: cod.nombre,
+codigo: cod.codigo,
+estado: cod.estado
+},
+descripcion: `Código de ${cedula}`
+});
+}
+} else if (window.guardarCodigoFirebase && cedula) {
+// Fallback si SyncQueue no está cargado
 const cod = codigos.find(c => c.cedula === cedula);
 if (cod) {
 window.guardarCodigoFirebase(cedula, {
@@ -186,7 +202,29 @@ return datos ? JSON.parse(datos) : [];
 },
 guardarContrasenas(contrasenas, cedula = null) {
 localStorage.setItem(this.CONTRASENAS_KEY, JSON.stringify(contrasenas));
-if (window.guardarContrasenaFirebase && cedula) {
+if (window.SyncQueue && window.SyncQueue.encolar && cedula) {
+const con = contrasenas.find(c => c.cedula === cedula);
+if (con) {
+window.SyncQueue.encolar({
+tipo: 'contrasena',
+clave: cedula,
+payload: {
+nombre: con.nombre || '',
+codigo: con.codigo || '',
+codigoAcceso: con.codigoAcceso || '',
+contrasenaAlternativa: con.contrasenaAlternativa || null,
+tieneContrasenaAlternativa: !!con.contrasenaAlternativa,
+huellaEquipo: con.huellaEquipo || '',
+tieneCodigoAcceso: !!con.codigoAcceso,
+estado: con.estado || 'activo',
+fechaCreacion: con.fechaCreacion,
+fechaActualizacion: con.fechaActualizacion
+},
+descripcion: `Contraseña de ${cedula}`
+});
+}
+} else if (window.guardarContrasenaFirebase && cedula) {
+// Fallback si SyncQueue no está cargado
 const con = contrasenas.find(c => c.cedula === cedula);
 if (con) {
 window.guardarContrasenaFirebase(cedula, {
@@ -233,7 +271,7 @@ estado: 'activo'
 }
 try {
 await this.guardarContrasenas(contrasenas, cedula);
-console.log('✅ Código de acceso guardado localmente y sincronizado con Firebase');
+console.log('✅ Código de acceso guardado localmente y encolado para sincronización');
 } catch (error) {
 console.error('❌ Fallo crítico al sincronizar con Firebase:', error);
 }
@@ -316,7 +354,14 @@ return { exito: false, mensaje: 'No se encontró registro para esta cédula' };
 }
 contrasenas.splice(indice, 1);
 this.guardarContrasenas(contrasenas, null);
-if (window.eliminarContrasenaFirebase) {
+if (window.SyncQueue && window.SyncQueue.encolar) {
+window.SyncQueue.encolar({
+tipo: 'eliminarContrasena',
+clave: cedula,
+payload: null,
+descripcion: `Eliminar contraseña de ${cedula}`
+});
+} else if (window.eliminarContrasenaFirebase) {
 window.eliminarContrasenaFirebase(cedula).catch(err => console.error('❌ Error borrando en Firebase:', err));
 }
 return { exito: true, mensaje: 'Código de acceso eliminado. El administrador debe asignar uno nuevo.' };
@@ -672,7 +717,19 @@ if (clavesBoletin.length > 0) {
 cambios.push(`${clavesBoletin.length} boletín(es)`);
 }
 } catch (e) {}
-if (window.eliminarDocenteCompleto) {
+
+// ✅ CAMBIO: Encolar eliminación en Firebase (reintentos garantizados)
+if (window.SyncQueue && window.SyncQueue.encolar) {
+window.SyncQueue.encolar({
+tipo: 'eliminarDocente',
+clave: cedulaLimpia,
+payload: null,
+descripcion: `Eliminar docente ${cedulaLimpia}`
+});
+cambios.push('eliminación encolada para Firebase');
+console.log('📦 Eliminación de docente encolada para sincronización:', cedulaLimpia);
+} else if (window.eliminarDocenteCompleto) {
+// Fallback si SyncQueue no está cargado
 try {
 console.log('🔥 Iniciando eliminación en Firebase para:', cedulaLimpia);
 await window.eliminarDocenteCompleto(cedulaLimpia);
@@ -1086,7 +1143,31 @@ return [];
 guardarAsignacionesCompletas(asignaciones, cedula = null) {
 try {
 localStorage.setItem(this.ASIGNACIONES_COMPLETAS_KEY, JSON.stringify(asignaciones));
-if (window.guardarAsignacionesFirebase) {
+
+// ✅ CAMBIO: Encolar asignaciones en Firebase (una tarea por docente)
+if (window.SyncQueue && window.SyncQueue.encolar) {
+if (cedula) {
+const asigDocente = asignaciones.find(a => a.cedula === cedula);
+if (asigDocente) {
+window.SyncQueue.encolar({
+tipo: 'asignaciones',
+clave: cedula,
+payload: asigDocente.asignaciones,
+descripcion: `Asignaciones de ${cedula}`
+});
+}
+} else {
+asignaciones.forEach(a => {
+window.SyncQueue.encolar({
+tipo: 'asignaciones',
+clave: a.cedula,
+payload: a.asignaciones,
+descripcion: `Asignaciones de ${a.cedula}`
+});
+});
+}
+} else if (window.guardarAsignacionesFirebase) {
+// Fallback si SyncQueue no está cargado
 if (cedula) {
 const asigDocente = asignaciones.find(a => a.cedula === cedula);
 if (asigDocente) {

@@ -4,6 +4,7 @@ ADMIN.JS - CON ASIGNACIÓN DE SECCIÓN Y TANDA
 ✅ Código de Acceso: hasta 15 caracteres (cualquier tipo)
 ✅ MODIFICACIÓN 1: Código corto automático (6-15 dígitos numéricos si se deja vacío)
 ✅ MODIFICACIÓN 2: Contraseña alternativa del docente
+✅ MODIFICACIÓN 3: Cola de sincronización (SyncQueue) para Firebase
 ============================================ */
 // ============================================
 // CONFIGURACIÓN DE APARIENCIA
@@ -205,7 +206,20 @@ async function toggleDesbloqueo() {
     actualizarUIBloqueo();
     sincronizarConRegistro();
     localStorage.setItem('minerd_bloqueo_campos', JSON.stringify({ bloqueado: configActual.bloqueoCampos, timestamp: new Date().toISOString() }));
-    if (window.db && window.doc && window.setDoc) {
+
+    // ✅ CAMBIO: Encolar el cambio de bloqueo en Firebase (con reintentos)
+    if (window.SyncQueue && window.SyncQueue.encolar) {
+        window.SyncQueue.encolar({
+            tipo: 'config',
+            clave: 'estado',
+            payload: {
+                bloqueado: configActual.bloqueoCampos,
+                fechaCambio: new Date().toISOString()
+            },
+            descripcion: `Bloqueo de campos → ${configActual.bloqueoCampos ? 'BLOQUEADO' : 'DESBLOQUEADO'}`
+        });
+    } else if (window.db && window.doc && window.setDoc) {
+        // Fallback si SyncQueue no está cargado
         try {
             const bloqueoRef = window.doc(window.db, 'configuracion_sistema', 'estado');
             await window.setDoc(bloqueoRef, {
@@ -216,6 +230,7 @@ async function toggleDesbloqueo() {
             console.error('❌ Error sincronizando bloqueo con Firebase:', error);
         }
     }
+
     mostrarNotificacionAdmin(configActual.bloqueoCampos ? '🔒 Página en MANTENIMIENTO activado' : '🔓 Página DESBLOQUEADA', configActual.bloqueoCampos ? 'warning' : 'exito');
 }
 function actualizarUIBloqueo() {
@@ -434,23 +449,39 @@ async function cambiarPassword(cedula) {
     const nueva = prompt('Nueva contraseña para ' + cedula + ':');
     if (nueva && nueva.length >= 6) {
         const res = AuthSystem.cambiarPasswordAdmin(cedula, nueva);
-        if (res.exito && window.guardarContrasenaFirebase) {
+
+        // ✅ CAMBIO: Encolar la contraseña en Firebase (con reintentos)
+        if (res.exito) {
             const nombre = AuthSystem.obtenerNombreDocente(cedula) || '';
             const passwordHasheada = AuthSystem.hashPassword(nueva);
-            console.log("🔑 Enviando contraseña a Firebase: ", passwordHasheada);
-            try {
-                await window.guardarContrasenaFirebase(cedula, {
-                    nombre: nombre,
-                    password: passwordHasheada,
-                    tienePassword: true,
-                    estado: 'activo'
+            if (window.SyncQueue && window.SyncQueue.encolar) {
+                window.SyncQueue.encolar({
+                    tipo: 'contrasena',
+                    clave: cedula,
+                    payload: {
+                        nombre: nombre,
+                        password: passwordHasheada,
+                        tienePassword: true,
+                        estado: 'activo'
+                    },
+                    descripcion: `Contraseña principal de ${cedula}`
                 });
-                console.log("✅ Contraseña GUARDADA en Firebase correctamente");
-            } catch (error) {
-                console.error("❌ Error al guardar en Firebase: ", error);
-                alert("⚠️ La contraseña se guardó localmente pero hubo un problema con Firebase");
+            } else if (window.guardarContrasenaFirebase) {
+                // Fallback si SyncQueue no está cargado
+                try {
+                    await window.guardarContrasenaFirebase(cedula, {
+                        nombre: nombre,
+                        password: passwordHasheada,
+                        tienePassword: true,
+                        estado: 'activo'
+                    });
+                } catch (error) {
+                    console.error("❌ Error al guardar en Firebase: ", error);
+                    alert("⚠️ La contraseña se guardó localmente pero hubo un problema con Firebase");
+                }
             }
         }
+
         alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
     } else if (nueva) { alert('❌ Mínimo 6 caracteres'); }
@@ -471,23 +502,36 @@ async function cambiarPasswordAlternativa(cedula) {
     if (nueva.trim() === '') {
         if (!confirm(`¿ELIMINAR la contraseña alternativa del docente ${cedula}?\n\nEl docente solo podrá entrar con su código de acceso original.`)) return;
         const res = AuthSystem.eliminarPasswordAlternativa(cedula);
-        if (res.exito && window.guardarContrasenaFirebase) {
-            try {
-                const contrasenas = AuthSystem.obtenerContrasenas();
-                const docente = contrasenas.find(c => c.cedula === cedula);
-                if (docente) {
-                    await window.guardarContrasenaFirebase(cedula, {
-                        nombre: docente.nombre || '',
-                        codigoAcceso: docente.codigoAcceso || '',
-                        contrasenaAlternativa: null,
-                        tieneContrasenaAlternativa: false,
-                        estado: docente.estado || 'activo'
+
+        // ✅ CAMBIO: Encolar eliminación de contraseña alternativa
+        if (res.exito) {
+            const contrasenas = AuthSystem.obtenerContrasenas();
+            const docente = contrasenas.find(c => c.cedula === cedula);
+            if (docente) {
+                const payload = {
+                    nombre: docente.nombre || '',
+                    codigoAcceso: docente.codigoAcceso || '',
+                    contrasenaAlternativa: null,
+                    tieneContrasenaAlternativa: false,
+                    estado: docente.estado || 'activo'
+                };
+                if (window.SyncQueue && window.SyncQueue.encolar) {
+                    window.SyncQueue.encolar({
+                        tipo: 'contrasena',
+                        clave: cedula,
+                        payload: payload,
+                        descripcion: `Eliminar contraseña alternativa de ${cedula}`
                     });
+                } else if (window.guardarContrasenaFirebase) {
+                    try {
+                        await window.guardarContrasenaFirebase(cedula, payload);
+                    } catch (error) {
+                        console.error("❌ Error eliminando contraseña alternativa en Firebase:", error);
+                    }
                 }
-            } catch (error) {
-                console.error("❌ Error eliminando contraseña alternativa en Firebase:", error);
             }
         }
+
         alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
         return;
@@ -498,26 +542,38 @@ async function cambiarPasswordAlternativa(cedula) {
         return;
     }
     const res = AuthSystem.cambiarPasswordAlternativa(cedula, nueva);
-    if (res.exito && window.guardarContrasenaFirebase) {
-        try {
-            const contrasenas = AuthSystem.obtenerContrasenas();
-            const docente = contrasenas.find(c => c.cedula === cedula);
-            if (docente) {
-                const passwordAltHasheada = AuthSystem.hashPassword(nueva);
-                await window.guardarContrasenaFirebase(cedula, {
-                    nombre: docente.nombre || '',
-                    codigoAcceso: docente.codigoAcceso || '',
-                    contrasenaAlternativa: passwordAltHasheada,
-                    tieneContrasenaAlternativa: true,
-                    estado: docente.estado || 'activo'
+
+    // ✅ CAMBIO: Encolar nueva contraseña alternativa
+    if (res.exito) {
+        const contrasenas = AuthSystem.obtenerContrasenas();
+        const docente = contrasenas.find(c => c.cedula === cedula);
+        if (docente) {
+            const passwordAltHasheada = AuthSystem.hashPassword(nueva);
+            const payload = {
+                nombre: docente.nombre || '',
+                codigoAcceso: docente.codigoAcceso || '',
+                contrasenaAlternativa: passwordAltHasheada,
+                tieneContrasenaAlternativa: true,
+                estado: docente.estado || 'activo'
+            };
+            if (window.SyncQueue && window.SyncQueue.encolar) {
+                window.SyncQueue.encolar({
+                    tipo: 'contrasena',
+                    clave: cedula,
+                    payload: payload,
+                    descripcion: `Contraseña alternativa de ${cedula}`
                 });
-                console.log("✅ Contraseña alternativa guardada en Firebase");
+            } else if (window.guardarContrasenaFirebase) {
+                try {
+                    await window.guardarContrasenaFirebase(cedula, payload);
+                } catch (error) {
+                    console.error("❌ Error guardando contraseña alternativa en Firebase:", error);
+                    alert("⚠️ Se guardó localmente pero hubo un problema con Firebase");
+                }
             }
-        } catch (error) {
-            console.error("❌ Error guardando contraseña alternativa en Firebase:", error);
-            alert("⚠️ Se guardó localmente pero hubo un problema con Firebase");
         }
     }
+
     alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
     actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
 }
@@ -826,7 +882,16 @@ async function guardarAsignacionFinal() {
     if (!cedulaAsignacionActual) { mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error'); return; }
     const res = AuthSystem.guardarAsignacionesDocente(cedulaAsignacionActual, asignacionesActuales);
     if (res.exito) {
-        if (window.guardarAsignacionesFirebase) {
+        // ✅ CAMBIO: Encolar las asignaciones en Firebase (con reintentos)
+        if (window.SyncQueue && window.SyncQueue.encolar) {
+            window.SyncQueue.encolar({
+                tipo: 'asignaciones',
+                clave: cedulaAsignacionActual,
+                payload: asignacionesActuales,
+                descripcion: `Asignaciones de ${cedulaAsignacionActual}`
+            });
+        } else if (window.guardarAsignacionesFirebase) {
+            // Fallback si SyncQueue no está cargado
             await window.guardarAsignacionesFirebase(cedulaAsignacionActual, asignacionesActuales);
         }
         mostrarMensajeAsignacion('✅ Guardadas correctamente', 'exito');
@@ -950,13 +1015,28 @@ document.addEventListener('DOMContentLoaded', async function() {
             const huellaEquipo = AuthSystem.generarHuellaEquipo();
             // ✅ Guardar el código de acceso en el sistema (sin código largo)
             await AuthSystem.guardarCodigoAccesoDocente(cedula, '', codigoAcceso, huellaEquipo, nombre);
-            if (window.guardarCodigoFirebase) {
+
+            // ✅ CAMBIO: Encolar el código en Firebase (con reintentos)
+            if (window.SyncQueue && window.SyncQueue.encolar) {
+                window.SyncQueue.encolar({
+                    tipo: 'codigo',
+                    clave: cedula,
+                    payload: {
+                        nombre: nombre,
+                        codigoAcceso: codigoAcceso,
+                        estado: 'activo'
+                    },
+                    descripcion: `Código de acceso de ${cedula}`
+                });
+            } else if (window.guardarCodigoFirebase) {
+                // Fallback si SyncQueue no está cargado
                 await window.guardarCodigoFirebase(cedula, {
                     nombre: nombre,
                     codigoAcceso: codigoAcceso,
                     estado: 'activo'
                 });
             }
+
             // ✅ MODIFICACIÓN 1: Mostrar SOLO el código de acceso en el resultado
             document.getElementById('codigoAccesoResultado').textContent = codigoAcceso;
             document.getElementById('cedulaResultado').textContent = cedula;

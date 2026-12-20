@@ -820,6 +820,11 @@ No hay docentes con asignaciones
 </div>
 </section>
 
+<!-- ✅ NUEVO: Indicador visual de la cola de sincronización -->
+<div id="syncQueueIndicator" style="display:none;position:fixed;bottom:20px;right:20px;background:#fff3cd;border:2px solid #ffc107;border-radius:10px;padding:10px 16px;font-size:13px;font-weight:700;color:#856404;box-shadow:0 4px 15px rgba(0,0,0,0.15);z-index:9998;cursor:pointer;" onclick="SyncQueue && SyncQueue.procesar()">
+⏳ <span id="syncQueueCount">0</span> cambios pendientes de sincronizar
+</div>
+
 <footer style="text-align:center;padding:30px;color:#718096;font-size:13px;">
 <a href="index.html" class="btn-volver-abajo">← Volver al Inicio</a>
 </footer>
@@ -851,6 +856,9 @@ window.doc = doc;
 window.setDoc = setDoc;
 console.log('✅ Funciones de Firebase cargadas y expuestas en window');
 </script>
+
+<!-- ✅ NUEVO: Cola de sincronización (debe cargarse antes de auth.js y admin.js) -->
+<script src="sync-queue.js"></script>
 
 <script src="auth.js"></script>
 <script src="admin.js"></script>
