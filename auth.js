@@ -1,13 +1,7 @@
 /* ============================================
 SISTEMA DE AUTENTICACIÓN - MINERD
-Registro de Grado - Nivel Primario
-✅ MIGRACIÓN: Datos críticos en Firestore (window.__datosFirebase)
-✅ Sesión del docente en sessionStorage (se borra al cerrar pestaña)
-✅ Grado/sección/tanda en sessionStorage + espejo en localStorage (para iframes)
-✅ NUNCA se guardan contraseñas/códigos en localStorage
 ============================================ */
 const AuthSystem = {
-    // Claves de sessionStorage (se borran al cerrar pestaña)
     SESSION_KEY: 'minerd_session_activa',
     GRADO_COMPLETO_KEY: 'minerd_grado_completo',
     DATOS_SINCRONIZADOS_KEY: 'datosSincronizados',
@@ -15,17 +9,10 @@ const AuthSystem = {
     TANDA_ACTUAL_KEY: 'minerd_tanda_actual',
     GRADO_ACTUAL_KEY: 'minerd_grado_actual',
     GRADO_POR_CEDULA_KEY: 'minerd_grado_actual_',
-
-    // Claves de localStorage SOLO para espejo de iframes (NO contraseñas)
-    // y para apariencia (UI)
     ADMIN_SESION_KEY: 'adminSesion',
     APARIENCIA_KEY: 'minerd_apariencia',
 
-    // ============================================
-    // 🔥 HELPERS DE DATOS (Firestore en memoria)
-    // ============================================
     _datos() {
-        // Inicialización segura si window.__datosFirebase no existe aún
         if (!window.__datosFirebase) {
             window.__datosFirebase = {
                 contrasenas: [], codigos: [], asignaciones: [],
@@ -44,9 +31,6 @@ const AuthSystem = {
         });
     },
 
-    // ============================================
-    // 👑 SESIÓN DE ADMINISTRADOR (sessionStorage)
-    // ============================================
     guardarSesionAdmin(datosAdmin = {}) {
         const sesionAdmin = {
             cedula: datosAdmin.cedula || 'ADMIN',
@@ -94,9 +78,6 @@ const AuthSystem = {
         return window.__adminLogueado === true || window.__esAdmin === true;
     },
 
-    // ============================================
-    // 🖥️ HUELLA DE EQUIPO
-    // ============================================
     generarHuellaEquipo() {
         const userAgent = navigator.userAgent;
         const screenResolution = `${screen.width}x${screen.height}`;
@@ -120,13 +101,11 @@ const AuthSystem = {
 
     async agregarHuellaUsuario(cedula, huella) {
         try {
-            // Actualizar memoria local primero
             const huellas = this._datos().huellas;
             if (!huellas[cedula]) huellas[cedula] = [];
             if (!huellas[cedula].includes(huella)) {
                 huellas[cedula].push(huella);
             }
-            
             if (window.guardarHuellaFirebase) {
                 await window.guardarHuellaFirebase(cedula, huella);
             }
@@ -147,9 +126,6 @@ const AuthSystem = {
         return huellas.includes(huella);
     },
 
-    // ============================================
-    // ✅ VALIDACIONES
-    // ============================================
     validarCedula(cedula) {
         const regex = /^\d{3}-\d{7}-\d{1}$/;
         return regex.test(cedula);
@@ -178,13 +154,11 @@ const AuthSystem = {
         return 'hash_' + Math.abs(hash).toString(36);
     },
 
-    // ============================================
-    // 📚 CÓDIGOS (historial) — leen de Firestore
-    // ============================================
     obtenerCodigos() {
         return [...this._datos().codigos];
     },
 
+    // ✅ CORREGIDO: Actualiza memoria local y sincroniza con Firebase con datos completos
     async guardarCodigos(codigos, cedula = null) {
         // 1. ACTUALIZAR MEMORIA GLOBAL INMEDIATAMENTE
         window.__datosFirebase.codigos = codigos;
@@ -204,28 +178,29 @@ const AuthSystem = {
             if (cod) {
                 try {
                     await window.guardarCodigoFirebase(cedula, {
-                        nombre: cod.nombre, codigo: cod.codigo, estado: cod.estado
+                        id: cedula,
+                        nombre: cod.nombre || '',
+                        codigo: cod.codigo || '',
+                        codigoAcceso: cod.codigoAcceso || cod.codigo || '',
+                        cedula: cod.cedula || cedula,
+                        fechaGeneracion: cod.fechaGeneracion || new Date().toISOString(),
+                        fechaUso: cod.fechaUso || null,
+                        estado: cod.estado || 'activo',
+                        huellaEquipo: cod.huellaEquipo || ''
                     });
                 } catch (e) { console.error('❌ Error guardando código en Firebase:', e); }
             }
         }
     },
 
-    // ============================================
-    // 🔑 CONTRASEÑAS / CÓDIGOS DE ACCESO — leen de Firestore
-    // ============================================
     obtenerContrasenas() {
         return [...this._datos().contrasenas];
     },
 
     async guardarContrasenas(contrasenas, cedula = null) {
-        // 1. ACTUALIZAR MEMORIA GLOBAL INMEDIATAMENTE
         window.__datosFirebase.contrasenas = contrasenas;
-        
-        // Disparar evento para UI
         window.dispatchEvent(new Event('passwordChanged'));
 
-        // 2. SINCRONIZAR CON FIREBASE
         if (window.SyncQueue && window.SyncQueue.encolar && cedula) {
             const con = contrasenas.find(c => c.cedula === cedula);
             if (con) {
@@ -265,7 +240,6 @@ const AuthSystem = {
         }
     },
 
-    // ✅ FUNCIÓN CRÍTICA CORREGIDA PARA CREAR DOCENTES
     async guardarCodigoAccesoDocente(cedula, codigoRegistro, codigoAcceso, huellaEquipo, nombre) {
         if (!this.validarCodigoAcceso(codigoAcceso)) {
             return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
@@ -275,7 +249,6 @@ const AuthSystem = {
         const existente = contrasenas.find(c => c.cedula === cedula);
         
         if (existente) {
-            // Actualizar existente
             existente.codigoAcceso = codigoAcceso;
             existente.codigo = codigoRegistro;
             existente.huellaEquipo = huellaEquipo;
@@ -283,7 +256,6 @@ const AuthSystem = {
             existente.estado = 'activo';
             if (nombre) existente.nombre = nombre;
         } else {
-            // Crear nuevo registro
             contrasenas.push({
                 cedula, 
                 codigo: codigoRegistro, 
@@ -298,12 +270,10 @@ const AuthSystem = {
         }
         
         try {
-            // Esto actualiza window.__datosFirebase.contrasenas inmediatamente
             await this.guardarContrasenas(contrasenas, cedula);
             console.log('✅ Código de acceso guardado en memoria y sincronizado');
         } catch (error) {
             console.error('❌ Fallo al sincronizar con Firebase:', error);
-            // Aunque falle Firebase, queda en memoria local para esta sesión
         }
         
         await this.agregarHuellaUsuario(cedula, huellaEquipo);
@@ -378,7 +348,6 @@ const AuthSystem = {
         if (indice === -1) return { exito: false, mensaje: 'No se encontró registro para esta cédula' };
         contrasenas.splice(indice, 1);
         
-        // Actualizar memoria global
         window.__datosFirebase.contrasenas = contrasenas;
         
         if (window.SyncQueue && window.SyncQueue.encolar) {
@@ -504,7 +473,6 @@ const AuthSystem = {
             enContrasenas.cedula = cedulaNuevaLimpia;
             enContrasenas.fechaActualizacion = new Date().toISOString();
             await this.guardarContrasenas(contrasenas, cedulaNuevaLimpia);
-            // Eliminar la vieja en Firebase
             if (window.eliminarContrasenaFirebase) {
                 try { await window.eliminarContrasenaFirebase(cedulaViejaLimpia); } catch (e) {}
             }
@@ -615,7 +583,6 @@ const AuthSystem = {
             if (sesion && sesion.cedula === cedulaLimpia) { this.cerrarSesion(); cambios.push('sesión activa cerrada'); }
         } catch (e) {}
 
-        // Encolar eliminación en Firebase
         if (window.SyncQueue && window.SyncQueue.encolar) {
             window.SyncQueue.encolar({
                 tipo: 'eliminarDocente', clave: cedulaLimpia, payload: null,
@@ -640,9 +607,6 @@ const AuthSystem = {
         return { exito: true, mensaje: `Docente ${cedulaLimpia} eliminado completamente del sistema (Local + Firebase)`, cedula: cedulaLimpia, cambios };
     },
 
-    // ============================================
-    // ✅ VALIDAR ACCESO DEL DOCENTE
-    // ============================================
     validarAccesoDocente(cedula, codigoIngresado) {
         const estadoDocente = this.obtenerEstadoDocente(cedula);
         if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
@@ -710,9 +674,6 @@ const AuthSystem = {
         return { exito: true, mensaje: 'Acceso exitoso. Bienvenido.', session: session };
     },
 
-    // ============================================
-    // ✅ GENERAR CÓDIGO (admin)
-    // ============================================
     async generarCodigo(cedula, nombre) {
         if (!this.validarCedula(cedula)) return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
         if (!nombre || nombre.trim() === '') return { exito: false, mensaje: 'El nombre del docente es obligatorio' };
@@ -733,9 +694,6 @@ const AuthSystem = {
         return { exito: true, mensaje: 'Código generado exitosamente', codigo: codigo, huellaEquipo: huellaEquipo, nombre: nombre.trim() };
     },
 
-    // ============================================
-    // ✅ SESIÓN DEL DOCENTE (sessionStorage)
-    // ============================================
     obtenerSesion() {
         try {
             const session = sessionStorage.getItem(this.SESSION_KEY);
@@ -751,7 +709,6 @@ const AuthSystem = {
             sessionStorage.removeItem(this.SECCION_ACTUAL_KEY);
             sessionStorage.removeItem(this.TANDA_ACTUAL_KEY);
             sessionStorage.removeItem(this.GRADO_ACTUAL_KEY);
-            // Espejo en localStorage para iframes
             localStorage.removeItem('minerd_grado_actual');
             localStorage.removeItem('minerd_seccion_actual');
             localStorage.removeItem('minerd_tanda_actual');
@@ -842,13 +799,9 @@ const AuthSystem = {
         });
     },
 
-    // ============================================
-    // 📚 ASIGNACIONES (legacy) — leen de Firestore
-    // ============================================
     GRADOS_DISPONIBLES: ['Primer Grado', 'Segundo Grado', 'Tercer Grado', 'Cuarto Grado', 'Quinto Grado', 'Sexto Grado'],
 
     obtenerAsignaciones() {
-        // Legacy: convertir asignaciones completas a grados planos
         const completas = this.obtenerAsignacionesCompletas();
         return completas.map(a => ({
             cedula: a.cedula,
@@ -859,7 +812,6 @@ const AuthSystem = {
     },
 
     async guardarAsignaciones(asignaciones) {
-        // Legacy: ignorar (la fuente es asignaciones completas)
         console.warn('⚠️ guardarAsignaciones (legacy) llamada. Use guardarAsignacionesCompletas.');
     },
 
@@ -869,9 +821,6 @@ const AuthSystem = {
         return encontrado ? encontrado.grados : [];
     },
 
-    // ============================================
-    // ✅ ASIGNACIONES COMPLETAS (Firestore)
-    // ============================================
     obtenerAsignacionesCompletas() {
         return [...this._datos().asignaciones];
     },
@@ -952,14 +901,10 @@ const AuthSystem = {
         return asignaciones && asignaciones.length > 0;
     },
 
-    // ============================================
-    // 📝 GRADO SELECCIONADO (sessionStorage + espejo localStorage)
-    // ============================================
     guardarGradoSeleccionado(cedula, grado) {
         try {
             sessionStorage.setItem(this.GRADO_POR_CEDULA_KEY + cedula, grado);
             sessionStorage.setItem(this.GRADO_ACTUAL_KEY, grado);
-            // Espejo para iframes
             localStorage.setItem('minerd_grado_actual', grado);
         } catch (e) { console.error('Error guardando grado seleccionado:', e); }
     },
@@ -987,7 +932,6 @@ const AuthSystem = {
             sessionStorage.setItem(this.GRADO_COMPLETO_KEY, JSON.stringify(completo));
             sessionStorage.setItem(this.SECCION_ACTUAL_KEY, seccion || '');
             sessionStorage.setItem(this.TANDA_ACTUAL_KEY, tanda || '');
-            // Espejo para iframes
             localStorage.setItem('minerd_grado_completo', JSON.stringify(completo));
             localStorage.setItem('minerd_seccion_actual', seccion || '');
             localStorage.setItem('minerd_tanda_actual', tanda || '');
@@ -1022,9 +966,6 @@ const AuthSystem = {
         return null;
     },
 
-    // ============================================
-    // 🎨 PORTADAS COMPLETAS (Firestore)
-    // ============================================
     _generarClavePortada(grado, seccion, tanda) {
         return `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     },
@@ -1084,9 +1025,6 @@ const AuthSystem = {
         return Object.values(portadas).filter(p => p.completa === true);
     },
 
-    // ============================================
-    // 📋 DATOS DE PORTADA (Firestore)
-    // ============================================
     obtenerDatosPortadaCompleta(grado, seccion, tanda) {
         const clave = this._generarClavePortada(grado, seccion, tanda);
         return this._datos().portadasDatos[clave] || null;
@@ -1104,9 +1042,6 @@ const AuthSystem = {
         return { exito: true };
     },
 
-    // ============================================
-    // 👥 DOCENTES CON ASIGNACIONES
-    // ============================================
     obtenerDocentesConAsignacionesCompletas() {
         const asignaciones = this.obtenerAsignacionesCompletas();
         const contrasenas = this.obtenerContrasenas();

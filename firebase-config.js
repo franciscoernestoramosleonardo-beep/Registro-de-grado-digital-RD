@@ -41,14 +41,14 @@ const firebaseDisponible = true;
 // Se actualiza con onSnapshot en tiempo real.
 // ======================================================
 window.__datosFirebase = {
-  contrasenas: [],   // colección "contrasenas"
-  codigos: [],       // colección "codigos"
-  asignaciones: [],  // colección "asignaciones"
-  huellas: {},       // colección "huellas" → { cedula: [huella1, huella2] }
-  portadas: {},      // colección "portadas" → { "grado|seccion|tanda": {...} }
-  portadasDatos: {}, // colección "portadas_datos" → { "grado|seccion|tanda": {...} }
-  config: {},        // colección "configuracion_sistema"
-  listo: false       // true cuando la carga inicial terminó
+  contrasenas: [],
+  codigos: [],
+  asignaciones: [],
+  huellas: {},
+  portadas: {},
+  portadasDatos: {},
+  config: {},
+  listo: false
 };
 
 // ======================================================
@@ -85,15 +85,10 @@ window.deleteObject = deleteObject;
 // 🔥 FUNCIONES DE SINCRONIZACIÓN
 // ======================================================
 
-/** Convierte un doc de Firestore a objeto plano con id */
 function _docToObj(d) {
   return { id: d.id, ...d.data() };
 }
 
-/**
- * Carga TODOS los datos iniciales de Firestore a window.__datosFirebase.
- * Se llama al cargar cualquier página (login, portada, admin, registro).
- */
 async function cargarDatosInicialesFirebase() {
   try {
     console.log('🔥 [Firebase] Cargando datos iniciales...');
@@ -112,7 +107,6 @@ async function cargarDatosInicialesFirebase() {
     window.__datosFirebase.codigos = snapCodigos.docs.map(_docToObj);
     window.__datosFirebase.asignaciones = snapAsignaciones.docs.map(_docToObj);
 
-    // huellas: { cedula: [huella1, huella2, ...] }
     const huellasObj = {};
     snapHuellas.docs.forEach(d => {
       const data = d.data();
@@ -120,21 +114,18 @@ async function cargarDatosInicialesFirebase() {
     });
     window.__datosFirebase.huellas = huellasObj;
 
-    // portadas: { "grado|seccion|tanda": {...} }
     const portadasObj = {};
     snapPortadas.docs.forEach(d => {
       portadasObj[d.id] = d.data();
     });
     window.__datosFirebase.portadas = portadasObj;
 
-    // portadas_datos: { "grado|seccion|tanda": {...} }
     const portadasDatosObj = {};
     snapPortadasDatos.docs.forEach(d => {
       portadasDatosObj[d.id] = d.data();
     });
     window.__datosFirebase.portadasDatos = portadasDatosObj;
 
-    // config: { estado: {...}, admin_password: {...} }
     const configObj = {};
     snapConfig.docs.forEach(d => {
       configObj[d.id] = d.data();
@@ -151,7 +142,6 @@ async function cargarDatosInicialesFirebase() {
       config: Object.keys(window.__datosFirebase.config).length
     });
 
-    // Disparar evento para que las páginas se enteren
     window.dispatchEvent(new CustomEvent('firebaseDatosListos'));
     return true;
   } catch (error) {
@@ -162,33 +152,25 @@ async function cargarDatosInicialesFirebase() {
   }
 }
 
-/**
- * Escucha cambios en tiempo real de todas las colecciones.
- * Mantiene window.__datosFirebase actualizado sin recargar.
- */
 function escucharCambiosFirebase() {
   try {
     console.log('👂 [Firebase] Iniciando listeners en tiempo real...');
 
-    // contrasenas
     onSnapshot(collection(db, 'contrasenas'), (snap) => {
       window.__datosFirebase.contrasenas = snap.docs.map(_docToObj);
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'contrasenas' } }));
     });
 
-    // codigos
     onSnapshot(collection(db, 'codigos'), (snap) => {
       window.__datosFirebase.codigos = snap.docs.map(_docToObj);
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'codigos' } }));
     });
 
-    // asignaciones
     onSnapshot(collection(db, 'asignaciones'), (snap) => {
       window.__datosFirebase.asignaciones = snap.docs.map(_docToObj);
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'asignaciones' } }));
     });
 
-    // huellas
     onSnapshot(collection(db, 'huellas'), (snap) => {
       const huellasObj = {};
       snap.docs.forEach(d => {
@@ -199,7 +181,6 @@ function escucharCambiosFirebase() {
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'huellas' } }));
     });
 
-    // portadas
     onSnapshot(collection(db, 'portadas'), (snap) => {
       const portadasObj = {};
       snap.docs.forEach(d => { portadasObj[d.id] = d.data(); });
@@ -207,7 +188,6 @@ function escucharCambiosFirebase() {
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'portadas' } }));
     });
 
-    // portadas_datos
     onSnapshot(collection(db, 'portadas_datos'), (snap) => {
       const portadasDatosObj = {};
       snap.docs.forEach(d => { portadasDatosObj[d.id] = d.data(); });
@@ -215,7 +195,6 @@ function escucharCambiosFirebase() {
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'portadas_datos' } }));
     });
 
-    // configuracion_sistema
     onSnapshot(collection(db, 'configuracion_sistema'), (snap) => {
       const configObj = {};
       snap.docs.forEach(d => { configObj[d.id] = d.data(); });
@@ -231,12 +210,28 @@ function escucharCambiosFirebase() {
 
 // ======================================================
 // 💾 GUARDAR CÓDIGO (colección "codigos")
+// ✅ CORREGIDO: También actualiza memoria local
 // ======================================================
 async function guardarCodigoFirebase(cedula, payload) {
   try {
     const ref = doc(db, 'codigos', cedula);
     await setDoc(ref, payload, { merge: true });
     console.log('✅ [Firebase] Código guardado:', cedula);
+    
+    // ✅ NUEVO: Actualizar también la memoria local para que el historial lo vea
+    if (window.__datosFirebase) {
+      const codigoObj = { id: cedula, cedula: cedula, ...payload };
+      const codigos = window.__datosFirebase.codigos || [];
+      const indice = codigos.findIndex(c => c.cedula === cedula);
+      if (indice >= 0) {
+        codigos[indice] = { ...codigos[indice], ...codigoObj };
+      } else {
+        codigos.push(codigoObj);
+      }
+      window.__datosFirebase.codigos = codigos;
+      console.log('✅ [Firebase] Memoria local actualizada. Total códigos:', codigos.length);
+    }
+    
     return { exito: true };
   } catch (error) {
     console.error('❌ [Firebase] Error guardando código:', error);
@@ -244,9 +239,6 @@ async function guardarCodigoFirebase(cedula, payload) {
   }
 }
 
-// ======================================================
-// 💾 GUARDAR CONTRASEÑA (colección "contrasenas")
-// ======================================================
 async function guardarContrasenaFirebase(cedula, payload) {
   try {
     const ref = doc(db, 'contrasenas', cedula);
@@ -259,9 +251,6 @@ async function guardarContrasenaFirebase(cedula, payload) {
   }
 }
 
-// ======================================================
-// 💾 GUARDAR ASIGNACIONES (colección "asignaciones")
-// ======================================================
 async function guardarAsignacionesFirebase(cedula, asignaciones) {
   try {
     const ref = doc(db, 'asignaciones', cedula);
@@ -278,9 +267,6 @@ async function guardarAsignacionesFirebase(cedula, asignaciones) {
   }
 }
 
-// ======================================================
-// 🗑️ ELIMINAR CONTRASEÑA (colección "contrasenas")
-// ======================================================
 async function eliminarContrasenaFirebase(cedula) {
   try {
     await deleteDoc(doc(db, 'contrasenas', cedula));
@@ -292,9 +278,6 @@ async function eliminarContrasenaFirebase(cedula) {
   }
 }
 
-// ======================================================
-// 🗑️ ELIMINAR DOCENTE COMPLETO (todas las colecciones)
-// ======================================================
 async function eliminarDocenteCompleto(cedula) {
   try {
     const cedulaLimpia = (cedula || '').trim();
@@ -302,13 +285,9 @@ async function eliminarDocenteCompleto(cedula) {
 
     console.log('🔥 [Firebase] Eliminando docente completo:', cedulaLimpia);
 
-    // 1) contrasenas
     await deleteDoc(doc(db, 'contrasenas', cedulaLimpia)).catch(() => {});
-    // 2) codigos
     await deleteDoc(doc(db, 'codigos', cedulaLimpia)).catch(() => {});
-    // 3) asignaciones
     await deleteDoc(doc(db, 'asignaciones', cedulaLimpia)).catch(() => {});
-    // 4) huellas
     await deleteDoc(doc(db, 'huellas', cedulaLimpia)).catch(() => {});
 
     console.log('✅ [Firebase] Docente eliminado de todas las colecciones:', cedulaLimpia);
@@ -319,9 +298,6 @@ async function eliminarDocenteCompleto(cedula) {
   }
 }
 
-// ======================================================
-// 💾 GUARDAR HUELLA (colección "huellas")
-// ======================================================
 async function guardarHuellaFirebase(cedula, huella) {
   try {
     const ref = doc(db, 'huellas', cedula);
@@ -343,9 +319,6 @@ async function guardarHuellaFirebase(cedula, huella) {
   }
 }
 
-// ======================================================
-// 💾 GUARDAR PORTADA COMPLETA (colección "portadas")
-// ======================================================
 async function guardarPortadaCompletaFirebase(grado, seccion, tanda) {
   try {
     const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
@@ -365,9 +338,6 @@ async function guardarPortadaCompletaFirebase(grado, seccion, tanda) {
   }
 }
 
-// ======================================================
-// 🗑️ DESMARCAR PORTADA COMPLETA
-// ======================================================
 async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda) {
   try {
     const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
@@ -380,9 +350,6 @@ async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda) {
   }
 }
 
-// ======================================================
-// 💾 GUARDAR DATOS DE PORTADA (colección "portadas_datos")
-// ======================================================
 async function guardarDatosPortadaFirebase(grado, seccion, tanda, datos) {
   try {
     const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
@@ -400,9 +367,6 @@ async function guardarDatosPortadaFirebase(grado, seccion, tanda, datos) {
   }
 }
 
-// ======================================================
-// 💾 GUARDAR CONFIGURACIÓN DEL SISTEMA
-// ======================================================
 async function guardarConfigSistemaFirebase(docId, payload) {
   try {
     const ref = doc(db, 'configuracion_sistema', docId);
@@ -415,9 +379,6 @@ async function guardarConfigSistemaFirebase(docId, payload) {
   }
 }
 
-// ======================================================
-// 🔑 CONTRASEÑA DEL ADMIN
-// ======================================================
 async function obtenerPasswordAdminFirebase() {
   try {
     const snap = await getDoc(doc(db, 'configuracion_sistema', 'admin_password'));
@@ -445,9 +406,6 @@ async function guardarPasswordAdminFirebase(hash) {
   }
 }
 
-// ======================================================
-// 🔄 COMPATIBILIDAD: cargarContrasenasDesdeFirebase
-// ======================================================
 async function cargarContrasenasDesdeFirebase() {
   try {
     const snap = await getDocs(collection(db, 'contrasenas'));
@@ -478,20 +436,13 @@ window.obtenerPasswordAdminFirebase = obtenerPasswordAdminFirebase;
 window.guardarPasswordAdminFirebase = guardarPasswordAdminFirebase;
 window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
 
-// ✅ AVISAR QUE FIREBASE ESTÁ LISTO
 document.dispatchEvent(new CustomEvent('firebaseListo'));
 console.log('✅ Firebase Centralizado: CARGADO Y DISPONIBLE (con todas las funciones de sync)');
 
-// ======================================================
-// ✅ EXPORTACIONES (para import { ... } from './firebase-config.js')
-// ======================================================
 export {
-  // Servicios
   db, auth, storage, firebaseDisponible,
-  // Funciones de Firestore (para admin.html y otros)
   collection, doc, setDoc, getDoc, getDocs, deleteDoc,
   onSnapshot, addDoc, updateDoc, query, where,
-  // Funciones de sincronización
   cargarDatosInicialesFirebase,
   escucharCambiosFirebase,
   guardarCodigoFirebase,

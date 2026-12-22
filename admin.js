@@ -1,12 +1,7 @@
 /* ============================================
 ADMIN.JS - CON ASIGNACIÓN DE SECCIÓN Y TANDA
-✅ CORRECCIÓN DEFINITIVA: Espera a que Firebase cargue antes de renderizar
-✅ Los docentes aparecen inmediatamente después de ser creados
 ============================================ */
 
-// ============================================
-// CONFIGURACIÓN DE APARIENCIA
-// ============================================
 const APARIENCIA_KEY = 'minerd_apariencia';
 let configApariencia = {
     modoOscuro: false,
@@ -141,9 +136,6 @@ function toggleTemaOscuro2() {
     if (toggle) aplicarModoOscuro(toggle.checked);
 }
 
-// ============================================
-// CONFIGURACIÓN GENERAL
-// ============================================
 const CONFIG_KEY = 'minerd_configuracion';
 let configActual = {};
 const CONFIG_DEFAULT = { bloqueoCampos: false, temaOscuro: false, notificaciones: false, respaldo: false, estadisticas: true, mantenimiento: false };
@@ -167,9 +159,6 @@ function guardarConfiguracionCompleta(config) {
     }
 }
 
-// ============================================
-// MODALES
-// ============================================
 function abrirModalConfig(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
@@ -218,9 +207,6 @@ function guardarConfiguracionGeneral() {
 function generarReporte() { mostrarNotificacionAdmin('📊 Reporte generado exitosamente', 'exito'); }
 function realizarRespaldo() { mostrarNotificacionAdmin('💾 Respaldo completado exitosamente', 'exito'); }
 
-// ============================================
-// TOGGLE DESBLOQUEO
-// ============================================
 async function toggleDesbloqueo() {
     configActual.bloqueoCampos = !configActual.bloqueoCampos;
     guardarConfiguracionCompleta(configActual);
@@ -277,9 +263,6 @@ function mostrarNotificacionAdmin(texto, tipo) {
     }, 4000);
 }
 
-// ============================================
-// GENERAR CÓDIGO DE ACCESO AUTOMÁTICO
-// ============================================
 function generarCodigoAccesoAutomatico() {
     const longitud = Math.floor(Math.random() * 10) + 6;
     let codigo = '';
@@ -289,9 +272,6 @@ function generarCodigoAccesoAutomatico() {
     return codigo;
 }
 
-// ============================================
-// ESTADÍSTICAS Y TABLAS
-// ============================================
 function actualizarEstadisticas() {
     try {
         const contrasenas = AuthSystem.obtenerContrasenas();
@@ -373,7 +353,8 @@ function actualizarTablaHistorial(filtro = '') {
         datosFiltrados = codigos.filter(c =>
             (c.codigo || '').toLowerCase().includes(termino) ||
             (c.cedula || '').toLowerCase().includes(termino) ||
-            (c.nombre || '').toLowerCase().includes(termino)
+            (c.nombre || '').toLowerCase().includes(termino) ||
+            (c.codigoAcceso || '').toLowerCase().includes(termino)
         );
     }
     const tbody = document.getElementById('tablaHistorial');
@@ -384,26 +365,27 @@ function actualizarTablaHistorial(filtro = '') {
         tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #718096;">${filtro ? '🔍 Sin resultados' : '📭 No hay códigos generados'}</td></tr>`;
         return;
     }
-    tbody.innerHTML = datosFiltrados.map(c => `<tr>
-        <td><code>${c.codigo}</code></td>
-        <td><strong>${c.cedula}</strong></td>
-        <td>${c.nombre || 'Sin nombre'}</td>
-        <td>${AuthSystem.formatearFecha(c.fechaGeneracion)}</td>
-        <td>${AuthSystem.formatearFecha(c.fechaUso)}</td>
-        <td><span class="estado-badge ${c.estado}">${c.estado}</span></td>
-        <td>
-            <button class="btn-revocar" onclick="revocarCodigo('${c.codigo}')">🚫</button>
-            <button class="btn-eliminar" onclick="eliminarCodigo('${c.codigo}')">🗑️</button>
-        </td>
-    </tr>`).join('');
+    tbody.innerHTML = datosFiltrados.map(c => {
+        const codigoMostrar = c.codigo || c.codigoAcceso || 'N/A';
+        const estadoMostrar = c.estado || 'activo';
+        return `<tr>
+            <td><code>${codigoMostrar}</code></td>
+            <td><strong>${c.cedula || 'Sin cédula'}</strong></td>
+            <td>${c.nombre || 'Sin nombre'}</td>
+            <td>${AuthSystem.formatearFecha(c.fechaGeneracion)}</td>
+            <td>${AuthSystem.formatearFecha(c.fechaUso)}</td>
+            <td><span class="estado-badge ${estadoMostrar}">${estadoMostrar}</span></td>
+            <td>
+                <button class="btn-revocar" onclick="revocarCodigo('${codigoMostrar}')">🚫</button>
+                <button class="btn-eliminar" onclick="eliminarCodigo('${codigoMostrar}')">🗑️</button>
+            </td>
+        </tr>`;
+    }).join('');
 }
 
 function filtrarHistorial() { actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim()); }
 function limpiarBusquedaHistorial() { document.getElementById('buscadorHistorial').value = ''; actualizarTablaHistorial(''); }
 
-// ============================================
-// FUNCIONES DE GESTIÓN
-// ============================================
 async function bloquearDocenteTabla(cedula) {
     const motivo = prompt('Motivo del bloqueo:', 'Bloqueado por el administrador');
     if (motivo === null) return;
@@ -583,9 +565,6 @@ async function eliminarCodigo(codigo) {
     cargarListaDocentesAsignacion();
 }
 
-// ============================================
-// ELIMINACIÓN DE DOCENTES (CON FIREBASE)
-// ============================================
 let docentesSeleccionados = new Set();
 
 function toggleSeleccionDocente(cedula, event) {
@@ -728,20 +707,15 @@ async function eliminarDocentesSeleccionados() {
     mostrarNotificacionAdmin(mensaje, fallidos > 0 ? 'warning' : 'exito');
 }
 
-// ============================================
-// ASIGNACIÓN DE GRADOS
-// ============================================
 let cedulaAsignacionActual = '';
 let asignacionesActuales = [];
 let listaDocentesCache = [];
 let busquedaActual = '';
 const COLORES_GRADOS = { 'Primer Grado': 'primero', 'Segundo Grado': 'segundo', 'Tercer Grado': 'tercero', 'Cuarto Grado': 'cuarto', 'Quinto Grado': 'quinto', 'Sexto Grado': 'sexto' };
 
-// ✅ FUNCIÓN CORREGIDA: Obtener todos los docentes registrados
 function obtenerDocentesConAsignaciones() {
     console.log('🔍 [ASIGNACIÓN] Obteniendo docentes...');
     
-    // Verificar que AuthSystem esté disponible
     if (typeof AuthSystem === 'undefined') {
         console.error('❌ AuthSystem no está definido');
         return [];
@@ -757,7 +731,6 @@ function obtenerDocentesConAsignaciones() {
         asignaciones: asignaciones.length
     });
     
-    // Verificar que window.__datosFirebase exista
     if (window.__datosFirebase) {
         console.log('🔥 [ASIGNACIÓN] Firebase datos:', {
             contrasenas: window.__datosFirebase.contrasenas?.length || 0,
@@ -772,7 +745,6 @@ function obtenerDocentesConAsignaciones() {
     const map = {};
     const safeCed = c => c && c.cedula && String(c.cedula).trim() !== '' ? String(c.cedula).trim() : null;
 
-    // 1. Procesar contraseñas (docentes con código de acceso)
     contrasenas.forEach(c => {
         const ced = safeCed(c);
         if (!ced) return;
@@ -794,7 +766,6 @@ function obtenerDocentesConAsignaciones() {
         }
     });
     
-    // 2. Procesar códigos (historial)
     codigos.forEach(c => {
         const ced = safeCed(c);
         if (!ced) return;
@@ -813,7 +784,6 @@ function obtenerDocentesConAsignaciones() {
         }
     });
     
-    // 3. Procesar asignaciones
     asignaciones.forEach(a => {
         const ced = safeCed(a);
         if (!ced) return;
@@ -844,7 +814,6 @@ function obtenerDocentesConAsignaciones() {
     });
 }
 
-// ✅ FUNCIÓN CORREGIDA: Cargar lista de docentes en el panel de asignación
 function cargarListaDocentesAsignacion(filtro = '') {
     console.log('🔄 [ASIGNACIÓN] Cargando lista con filtro:', filtro);
     
@@ -902,16 +871,13 @@ function cargarListaDocentesAsignacion(filtro = '') {
     console.log('✅ [ASIGNACIÓN] Lista renderizada correctamente');
 }
 
-// ✅ FUNCIÓN DE ESPERA: Espera a que Firebase cargue los datos
 async function esperarDatosFirebase() {
     return new Promise((resolve) => {
-        // Si ya están listos, resolver inmediatamente
         if (window.__datosFirebase && window.__datosFirebase.listo) {
             console.log('✅ [ESPERA] Datos de Firebase ya estaban listos');
             return resolve();
         }
         
-        // Escuchar el evento de datos listos
         const handler = () => {
             console.log('✅ [ESPERA] Evento firebaseDatosListos recibido');
             window.removeEventListener('firebaseDatosListos', handler);
@@ -919,7 +885,6 @@ async function esperarDatosFirebase() {
         };
         window.addEventListener('firebaseDatosListos', handler);
         
-        // Timeout de seguridad: 5 segundos
         setTimeout(() => {
             console.warn('⚠️ [ESPERA] Timeout de 5 segundos, continuando de todos modos');
             window.removeEventListener('firebaseDatosListos', handler);
@@ -1038,9 +1003,6 @@ function mostrarMensajeAsignacion(texto, tipo) {
     setTimeout(() => { if (el.textContent === texto) el.textContent = ''; }, 4000);
 }
 
-// ============================================
-// CONTRASEÑA ADMIN
-// ============================================
 const ADMIN_PASSWORD_DEFAULT = '/*/*0207/*/*';
 
 async function obtenerPasswordAdminHashActual() {
@@ -1118,19 +1080,14 @@ async function restablecerPasswordAdmin() {
     } catch (e) { mostrarMensajePasswordAdmin('❌ Error al restablecer', 'error'); }
 }
 
-// ============================================
-// 🛡️ INICIALIZACIÓN SEGURA (DOM LOADED)
-// ============================================
 document.addEventListener('DOMContentLoaded', async function() {
     console.log("🚀 Inicializando admin.js...");
     
-    // ✅ CORRECCIÓN CRÍTICA: Esperar a que Firebase cargue los datos ANTES de renderizar
     if (window.cargarDatosInicialesFirebase) {
         console.log("⏳ Esperando a que Firebase cargue los datos...");
         await window.cargarDatosInicialesFirebase();
     }
     
-    // Esperar el evento de datos listos
     await esperarDatosFirebase();
     
     if (window.escucharCambiosFirebase) {
@@ -1145,7 +1102,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     actualizarTablaContrasenas();
     actualizarTablaHistorial();
     
-    // ✅ Ahora sí cargar la lista de docentes (los datos ya están listos)
     console.log("📋 Cargando lista de docentes para asignación...");
     cargarListaDocentesAsignacion();
     
@@ -1176,12 +1132,36 @@ document.addEventListener('DOMContentLoaded', async function() {
             
             await AuthSystem.guardarCodigoAccesoDocente(cedula, '', codigoAcceso, huellaEquipo, nombre);
             
+            // ✅ CORRECCIÓN: Crear objeto completo del código para el historial
+            const nuevoCodigoHistorial = {
+                id: cedula,
+                nombre: nombre,
+                codigo: codigoAcceso,
+                codigoAcceso: codigoAcceso,
+                cedula: cedula,
+                fechaGeneracion: new Date().toISOString(),
+                fechaUso: null,
+                estado: 'activo',
+                huellaEquipo: huellaEquipo
+            };
+            
+            // ✅ NUEVO: Asegurar que window.__datosFirebase exista
+            if (!window.__datosFirebase) {
+                window.__datosFirebase = {
+                    contrasenas: [], codigos: [], asignaciones: [],
+                    huellas: {}, portadas: {}, portadasDatos: {}, config: {}, listo: true
+                };
+            }
+            
+            // ✅ NUEVO: Remover duplicado si existe y agregar el nuevo al array en memoria
+            window.__datosFirebase.codigos = window.__datosFirebase.codigos.filter(c => c.cedula !== cedula);
+            window.__datosFirebase.codigos.push(nuevoCodigoHistorial);
+            
+            console.log('✅ Código agregado a memoria local. Total en historial:', window.__datosFirebase.codigos.length);
+            
+            // ✅ NUEVO: Guardar en Firebase
             if (window.guardarCodigoFirebase) {
-                await window.guardarCodigoFirebase(cedula, {
-                    nombre: nombre,
-                    codigoAcceso: codigoAcceso,
-                    estado: 'activo'
-                });
+                await window.guardarCodigoFirebase(cedula, nuevoCodigoHistorial);
             }
             
             document.getElementById('codigoAccesoResultado').textContent = codigoAcceso;
@@ -1195,7 +1175,6 @@ document.addEventListener('DOMContentLoaded', async function() {
             actualizarTablaHistorial();
             actualizarTablaContrasenas();
             
-            // ✅ Recargar la lista de docentes inmediatamente
             console.log('🔄 Recargando lista de docentes después de crear...');
             cargarListaDocentesAsignacion();
             
@@ -1226,7 +1205,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         });
     }
 
-    // Listener en tiempo real
     window.addEventListener('firebaseDatosActualizados', function(e) {
         const coleccion = e.detail && e.detail.coleccion;
         console.log('🔄 [Admin] Datos actualizados en tiempo real:', coleccion);
@@ -1246,9 +1224,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     console.log("✅ admin.js inicializado correctamente");
 });
 
-// ============================================
-// COPIAR CÓDIGO
-// ============================================
 function copiarCodigo() {
     const codigoAccesoEl = document.getElementById('codigoAccesoResultado');
     const codigoAcceso = codigoAccesoEl ? codigoAccesoEl.textContent.trim() : '';
