@@ -9,19 +9,13 @@
 <title>Validación de Acceso - MINERD</title>
 <link rel="stylesheet" href="auth.css">
 <style>
-/* Estilos específicos para esta página */
+/* Estilos completos mantenidos igual */
 #selectorGrados .bienvenida-contenido { max-width: 700px !important; }
 #selectorGrados #listaGrados { max-height: 400px; overflow-y: auto; padding: 5px; }
 #selectorGrados #listaGrados::-webkit-scrollbar { width: 6px; }
 #selectorGrados #listaGrados::-webkit-scrollbar-track { background: #f0f4f8; border-radius: 3px; }
 #selectorGrados #listaGrados::-webkit-scrollbar-thumb { background: #002D62; border-radius: 3px; }
-
-.btn-asignacion-completa { 
-    padding: 14px 20px; border-radius: 12px; background: white; cursor: pointer; 
-    font-family: 'Times New Roman', Times, serif; font-size: 16px; font-weight: 700; 
-    transition: all 0.3s ease; display: flex; align-items: center; gap: 15px; 
-    justify-content: space-between; width: 100%; border: 3px solid; text-align: left; 
-}
+.btn-asignacion-completa { padding: 14px 20px; border-radius: 12px; background: white; cursor: pointer; font-family: 'Times New Roman', Times, serif; font-size: 16px; font-weight: 700; transition: all 0.3s ease; display: flex; align-items: center; gap: 15px; justify-content: space-between; width: 100%; border: 3px solid; text-align: left; }
 .btn-asignacion-completa:hover { transform: scale(1.02); box-shadow: 0 8px 25px rgba(0,0,0,0.15); }
 .btn-asignacion-completa .icono-grado { font-size: 28px; flex-shrink: 0; }
 .btn-asignacion-completa .info-grado { flex: 1; display: flex; flex-direction: column; gap: 2px; }
@@ -30,16 +24,12 @@
 .btn-asignacion-completa .grado-detalles .seccion-badge { background: rgba(0,0,0,0.08); padding: 2px 10px; border-radius: 12px; font-weight: 600; }
 .btn-asignacion-completa .grado-detalles .tanda-badge { background: rgba(0,0,0,0.06); padding: 2px 10px; border-radius: 12px; font-weight: 600; }
 .btn-asignacion-completa .flecha { font-size: 20px; opacity: 0.5; flex-shrink: 0; }
-
 .btn-asignacion-completa.bloqueado { opacity: 0.5; cursor: not-allowed; pointer-events: none; filter: grayscale(0.8); }
 .btn-asignacion-completa.bloqueado:hover { transform: none !important; box-shadow: none !important; }
 .btn-asignacion-completa .bloqueado-badge { background: #dc3545; color: white; font-size: 10px; padding: 2px 10px; border-radius: 12px; margin-left: 8px; font-weight: 700; text-transform: uppercase; }
-
 .btn-asignacion-completa .estado-portada { font-size: 10px; padding: 2px 10px; border-radius: 12px; font-weight: 700; text-transform: uppercase; margin-left: 5px; }
 .btn-asignacion-completa .estado-portada.portada-llena { background: #28a745; color: white; }
 .btn-asignacion-completa .estado-portada.portada-vacia { background: #ffc107; color: #856404; }
-
-/* Colores por grado */
 .btn-asignacion-completa.primero { border-color: #E7733E; color: #E7733E; }
 .btn-asignacion-completa.primero .grado-nombre { color: #E7733E; }
 .btn-asignacion-completa.segundo { border-color: #001FA1; color: #001FA1; }
@@ -52,8 +42,8 @@
 .btn-asignacion-completa.quinto .grado-nombre { color: #555900; }
 .btn-asignacion-completa.sexto { border-color: #451703; color: #451703; }
 .btn-asignacion-completa.sexto .grado-nombre { color: #451703; }
-
-/* Badges de sección/tanda */
+.btn-asignacion-completa .seccion-badge { background: rgba(0,0,0,0.08); padding: 2px 10px; border-radius: 12px; font-weight: 600; }
+.btn-asignacion-completa .tanda-badge { background: rgba(0,0,0,0.06); padding: 2px 10px; border-radius: 12px; font-weight: 600; }
 .btn-asignacion-completa.primero .seccion-badge { background: #F5A07A; color: #5a2a10; }
 .btn-asignacion-completa.primero .tanda-badge { background: #F5A07A; color: #5a2a10; }
 .btn-asignacion-completa.segundo .seccion-badge { background: #6688CC; color: #001040; }
@@ -66,7 +56,6 @@
 .btn-asignacion-completa.quinto .tanda-badge { background: #9A9E55; color: #2a2a00; }
 .btn-asignacion-completa.sexto .seccion-badge { background: #A67555; color: #2a0a00; }
 .btn-asignacion-completa.sexto .tanda-badge { background: #A67555; color: #2a0a00; }
-
 .sin-asignaciones-container { text-align: center; padding: 30px 20px; background: #fff8e1; border-radius: 12px; border: 2px dashed #ffc107; margin: 10px 0; }
 .sin-asignaciones-container .icono-grande { font-size: 48px; display: block; margin-bottom: 10px; }
 .sin-asignaciones-container h3 { color: #856404; font-size: 18px; margin: 0 0 5px 0; }
@@ -74,7 +63,12 @@
 .sin-asignaciones-container .sub-texto { font-size: 12px; opacity: 0.7; margin-top: 8px; }
 .sin-asignaciones-container .btn-volver-login { margin-top: 15px; padding: 10px 24px; background: #002D62; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: 'Times New Roman', Times, serif; transition: all 0.3s ease; }
 .sin-asignaciones-container .btn-volver-login:hover { background: #001a3d; transform: scale(1.03); }
-
+.btn-grado { padding: 16px 24px; border-radius: 12px; background: white; cursor: pointer; font-family: 'Times New Roman', Times, serif; font-size: 18px; font-weight: 700; transition: all 0.3s ease; display: flex; align-items: center; gap: 15px; justify-content: center; width: 100%; border: 3px solid; }
+.btn-grado:hover { transform: scale(1.03); box-shadow: 0 8px 25px rgba(0,0,0,0.15); }
+.btn-grado .icono-grado { font-size: 28px; }
+.btn-grado.bloqueado { opacity: 0.5; cursor: not-allowed; pointer-events: none; filter: grayscale(0.8); }
+.btn-grado.bloqueado:hover { transform: none !important; box-shadow: none !important; }
+.btn-grado .bloqueado-badge { background: #dc3545; color: white; font-size: 10px; padding: 2px 10px; border-radius: 12px; margin-left: 8px; font-weight: 700; text-transform: uppercase; }
 .mensaje-mantenimiento-grado { background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border: 3px solid #dc3545; border-radius: 12px; padding: 20px 25px; margin: 10px 0 15px 0; text-align: center; display: none; box-shadow: 0 4px 20px rgba(220, 53, 69, 0.25); animation: fadeInMantenimiento 0.5s ease; }
 .mensaje-mantenimiento-grado.visible { display: block; }
 @keyframes fadeInMantenimiento { from { opacity: 0; transform: scale(0.95) translateY(-15px); } to { opacity: 1; transform: scale(1) translateY(0); } }
@@ -86,10 +80,8 @@
 .mensaje-mantenimiento-grado .linea-decorativa { width: 60px; height: 3px; background: linear-gradient(90deg, #dc3545, #ffc107, #dc3545); margin: 8px auto; border-radius: 2px; }
 .mensaje-mantenimiento-grado .badge-estado { display: inline-block; background: #dc3545; color: white; padding: 3px 14px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-top: 6px; animation: pulseBadge 2s ease-in-out infinite; }
 @keyframes pulseBadge { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
-
 .contador-asignaciones { font-size: 12px; color: #718096; margin-top: 8px; }
 .contador-asignaciones strong { color: #002D62; }
-
 .alerta-usuario-detectado { background: linear-gradient(135deg, #e6f3ff 0%, #cce5ff 100%); border: 2px solid #002D62; border-radius: 10px; padding: 12px 16px; margin-bottom: 15px; display: flex; align-items: center; justify-content: space-between; gap: 10px; animation: slideDown 0.4s ease-out; }
 .alerta-usuario-detectado .info-usuario { display: flex; align-items: center; gap: 10px; flex: 1; }
 .alerta-usuario-detectado .icono-usuario { font-size: 24px; }
@@ -97,11 +89,9 @@
 .alerta-usuario-detectado .texto-usuario strong { display: block; font-size: 14px; color: #002D62; }
 .alerta-usuario-detectado .btn-cambiar-usuario { background: transparent; border: 1px solid #002D62; color: #002D62; padding: 5px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.3s ease; white-space: nowrap; }
 .alerta-usuario-detectado .btn-cambiar-usuario:hover { background: #002D62; color: white; }
-
 .auth-footer #usuarioInfo.nombre-encontrado { background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); color: #155724; padding: 4px 12px; border-radius: 6px; animation: fadeInNombre 0.4s ease-out; }
 .auth-footer #usuarioInfo.nombre-no-encontrado { background: #fff3cd; color: #856404; padding: 4px 12px; border-radius: 6px; }
 @keyframes fadeInNombre { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
-
 .password-wrapper { position: relative; display: flex; align-items: center; }
 .password-wrapper input { width: 100%; padding-right: 48px; }
 .btn-ojo-password { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; cursor: pointer; font-size: 20px; padding: 4px 8px; border-radius: 6px; transition: all 0.2s ease; color: #718096; line-height: 1; display: flex; align-items: center; justify-content: center; }
@@ -109,7 +99,6 @@
 .btn-ojo-password:active { transform: translateY(-50%) scale(0.92); }
 .btn-ojo-password .ojo-icono { font-size: 20px; transition: all 0.2s ease; }
 .btn-ojo-password.visible .ojo-icono { color: #002D62; }
-
 .campo-nombre-auto { margin-top: 8px; padding: 10px 14px; background: linear-gradient(135deg, #e6f3ff 0%, #cce5ff 100%); border: 2px solid #002D62; border-radius: 8px; display: none; align-items: center; gap: 10px; animation: slideDown 0.3s ease-out; }
 .campo-nombre-auto.visible { display: flex; }
 .campo-nombre-auto .icono-nombre { font-size: 22px; flex-shrink: 0; }
@@ -123,157 +112,132 @@
 </head>
 <body>
 <div class="auth-container">
-    <div class="auth-card">
-        <div class="auth-header">
-            <div class="logo-icon">🔐</div>
-            <h1>Validación de Acceso</h1>
-            <p>Sistema de Registro de Grado - MINERD</p>
-        </div>
-        
-        <div id="alertaUsuarioDetectado" class="alerta-usuario-detectado" style="display: none;">
-            <div class="info-usuario">
-                <span class="icono-usuario">👤</span>
-                <div class="texto-usuario">
-                    <span id="textoUsuarioDetectado">Usuario detectado</span>
-                    <strong id="nombreUsuarioDetectado">-</strong>
-                </div>
-            </div>
-            <button class="btn-cambiar-usuario" onclick="cambiarDeUsuario()">Cambiar</button>
-        </div>
-
-        <form id="formLoginPrincipal" class="auth-form">
-            <div class="form-group">
-                <label for="cedula">Cédula del Docente</label>
-                <input type="text" id="cedula" placeholder="000-0000000-0" maxlength="13" required autocomplete="off">
-                <span class="input-hint">Formato: 000-0000000-0</span>
-                
-                <div id="campoNombreAuto" class="campo-nombre-auto">
-                    <span class="icono-nombre">👨‍🏫</span>
-                    <div class="info-nombre">
-                        <span class="etiqueta-nombre">Docente</span>
-                        <span class="valor-nombre" id="nombreAutoDocente">-</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="codigoAccesoLogin">Código de Acceso</label>
-                <div class="password-wrapper">
-                    <input type="password" id="codigoAccesoLogin" placeholder="Ingrese su código" autocomplete="off" required>
-                    <button type="button" class="btn-ojo-password" id="btnOjoPassword" onclick="toggleMostrarPassword()" title="Mostrar/ocultar contraseña">
-                        <span class="ojo-icono" id="ojoIcono">👁️</span>
-                    </button>
-                </div>
-                <span class="input-hint" id="hintCodigoAcceso">Código de hasta 15 caracteres proporcionado por el administrador</span>
-            </div>
-
-            <div id="mensajeErrorLogin" class="mensaje-error"></div>
-            
-            <button type="submit" class="btn-auth">Ingresar al Sistema</button>
-            
-            <div class="alert-info">
-                ¿No tiene su código de acceso? Contacte al administrador del sistema
-            </div>
-        </form>
-        
-        <div class="auth-footer">
-            Docente: <strong id="usuarioInfo">-</strong>
-        </div>
-    </div>
-
-    <!-- Pantalla de Bienvenida -->
-    <div id="bienvenidaGrande" class="bienvenida-grande" style="display: none;">
-        <div class="bienvenida-bandera-bg"></div>
-        <div class="confeti-container" id="confetiContainer"></div>
-        <div class="bienvenida-contenido">
-            <div class="bienvenida-icono-grande">🎉</div>
-            <div class="bienvenida-escudo"></div>
-            <h1 class="bienvenida-titulo">¡BIENVENIDO!</h1>
-            <h2 class="bienvenida-subtitulo">Sistema de Registro de Grado</h2>
-            <div class="bienvenida-separador"></div>
-            <p class="bienvenida-ministerio">MINISTERIO DE EDUCACIÓN</p>
-            <p class="bienvenida-nivel">Nivel Primario • República Dominicana</p>
-            
-            <div class="bienvenida-usuario">
-                <span class="bienvenida-label">Docente:</span>
-                <span class="bienvenida-valor" id="bienvenidaNombre">-</span>
-            </div>
-            <div class="bienvenida-fecha">
-                <span class="bienvenida-label">Fecha de acceso:</span>
-                <span class="bienvenida-valor" id="bienvenidaFecha">-</span>
-            </div>
-            
-            <div class="bienvenida-estrellas">
-                <span>⭐</span><span>⭐</span><span>⭐</span>
-            </div>
-            
-            <button id="btnIngresarSistema" class="btn-bienvenida-ingresar">
-                🚀 Ingresar al Sistema
-            </button>
-            <p class="bienvenida-cargando">Preparando su entorno de trabajo...</p>
-        </div>
-    </div>
-
-    <!-- Selector de Grados -->
-    <div id="selectorGrados" class="bienvenida-grande" style="display: none;">
-        <div class="bienvenida-bandera-bg"></div>
-        <div class="confeti-container" id="confetiContainerSelector"></div>
-        <div class="bienvenida-contenido" style="max-width: 700px;">
-            <div class="bienvenida-icono-grande">📚</div>
-            <h1 class="bienvenida-titulo" style="font-size: 28px;">SELECCIONE SU ASIGNACIÓN</h1>
-            <div class="bienvenida-separador" style="margin: 10px auto;"></div>
-            <p class="bienvenida-ministerio">MINISTERIO DE EDUCACIÓN</p>
-            <p class="bienvenida-nivel">Nivel Primario • República Dominicana</p>
-            
-            <div class="bienvenida-usuario" style="margin-bottom: 15px;">
-                <span class="bienvenida-label">Docente:</span>
-                <span class="bienvenida-valor" id="selectorNombre">-</span>
-            </div>
-
-            <div class="mensaje-mantenimiento-grado" id="mensajeMantenimientoGrado">
-                <span class="icono-mantenimiento">🔧</span>
-                <h3 class="titulo-mantenimiento">Página en Mantenimiento</h3>
-                <div class="linea-decorativa"></div>
-                <p class="subtitulo-mantenimiento">Por el administrador del sistema</p>
-                <p class="descripcion-mantenimiento">
-                    El formulario de registro se encuentra temporalmente bloqueado.<br>
-                    Disculpe las molestias, estaremos de vuelta en breve.
-                </p>
-                <span class="badge-estado">⏳ En mantenimiento</span>
-            </div>
-
-            <div id="listaGrados" style="display: flex; flex-direction: column; gap: 10px; margin: 15px 0; max-height: 400px; overflow-y: auto; padding: 5px;">
-                <!-- Los botones se generan aquí -->
-            </div>
-            
-            <div class="contador-asignaciones" id="contadorAsignaciones">
-                Total: <strong id="totalAsignaciones">0</strong> asignaciones
-            </div>
-            
-            <div class="bienvenida-estrellas">
-                <span>⭐</span><span>⭐</span><span>⭐</span>
-            </div>
-        </div>
-    </div>
+<div class="auth-card">
+<div class="auth-header">
+<div class="logo-icon">🔐</div>
+<h1>Validación de Acceso</h1>
+<p>Sistema de Registro de Grado - MINERD</p>
 </div>
-
+<div id="alertaUsuarioDetectado" class="alerta-usuario-detectado" style="display: none;">
+<div class="info-usuario">
+<span class="icono-usuario">👤</span>
+<div class="texto-usuario">
+<span id="textoUsuarioDetectado">Usuario detectado</span>
+<strong id="nombreUsuarioDetectado">-</strong>
+</div>
+</div>
+<button class="btn-cambiar-usuario" onclick="cambiarDeUsuario()">Cambiar</button>
+</div>
+<form id="formLoginPrincipal" class="auth-form">
+<div class="form-group">
+<label for="cedula">Cédula del Docente</label>
+<input type="text" id="cedula" placeholder="000-0000000-0" maxlength="13" required autocomplete="off">
+<span class="input-hint">Formato: 000-0000000-0</span>
+<div id="campoNombreAuto" class="campo-nombre-auto">
+<span class="icono-nombre">👨‍🏫</span>
+<div class="info-nombre">
+<span class="etiqueta-nombre">Docente</span>
+<span class="valor-nombre" id="nombreAutoDocente">-</span>
+</div>
+</div>
+</div>
+<div class="form-group">
+<label for="codigoAccesoLogin">Código de Acceso</label>
+<div class="password-wrapper">
+<input type="password" id="codigoAccesoLogin" placeholder="Ingrese su código" autocomplete="off" required>
+<button type="button" class="btn-ojo-password" id="btnOjoPassword" onclick="toggleMostrarPassword()" title="Mostrar/ocultar contraseña">
+<span class="ojo-icono" id="ojoIcono">👁️</span>
+</button>
+</div>
+<span class="input-hint" id="hintCodigoAcceso">Código de hasta 15 caracteres proporcionado por el administrador</span>
+</div>
+<div id="mensajeErrorLogin" class="mensaje-error"></div>
+<button type="submit" class="btn-auth">Ingresar al Sistema</button>
+<div class="alert-info">
+¿No tiene su código de acceso? Contacte al administrador del sistema
+</div>
+</form>
+<div class="auth-footer">
+Docente: <strong id="usuarioInfo">-</strong>
+</div>
+</div>
+<div id="bienvenidaGrande" class="bienvenida-grande" style="display: none;">
+<div class="bienvenida-bandera-bg"></div>
+<div class="confeti-container" id="confetiContainer"></div>
+<div class="bienvenida-contenido">
+<div class="bienvenida-icono-grande">🎉</div>
+<div class="bienvenida-escudo"></div>
+<h1 class="bienvenida-titulo">¡BIENVENIDO!</h1>
+<h2 class="bienvenida-subtitulo">Sistema de Registro de Grado</h2>
+<div class="bienvenida-separador"></div>
+<p class="bienvenida-ministerio">MINISTERIO DE EDUCACIÓN</p>
+<p class="bienvenida-nivel">Nivel Primario • República Dominicana</p>
+<div class="bienvenida-usuario">
+<span class="bienvenida-label">Docente:</span>
+<span class="bienvenida-valor" id="bienvenidaNombre">-</span>
+</div>
+<div class="bienvenida-fecha">
+<span class="bienvenida-label">Fecha de acceso:</span>
+<span class="bienvenida-valor" id="bienvenidaFecha">-</span>
+</div>
+<div class="bienvenida-estrellas">
+<span>⭐</span><span>⭐</span><span>⭐</span>
+</div>
+<button id="btnIngresarSistema" class="btn-bienvenida-ingresar">
+🚀 Ingresar al Sistema
+</button>
+<p class="bienvenida-cargando">Preparando su entorno de trabajo...</p>
+</div>
+</div>
+<div id="selectorGrados" class="bienvenida-grande" style="display: none;">
+<div class="bienvenida-bandera-bg"></div>
+<div class="confeti-container" id="confetiContainerSelector"></div>
+<div class="bienvenida-contenido" style="max-width: 700px;">
+<div class="bienvenida-icono-grande">📚</div>
+<h1 class="bienvenida-titulo" style="font-size: 28px;">SELECCIONE SU ASIGNACIÓN</h1>
+<div class="bienvenida-separador" style="margin: 10px auto;"></div>
+<p class="bienvenida-ministerio">MINISTERIO DE EDUCACIÓN</p>
+<p class="bienvenida-nivel">Nivel Primario • República Dominicana</p>
+<div class="bienvenida-usuario" style="margin-bottom: 15px;">
+<span class="bienvenida-label">Docente:</span>
+<span class="bienvenida-valor" id="selectorNombre">-</span>
+</div>
+<div class="mensaje-mantenimiento-grado" id="mensajeMantenimientoGrado">
+<span class="icono-mantenimiento">🔧</span>
+<h3 class="titulo-mantenimiento">Página en Mantenimiento</h3>
+<div class="linea-decorativa"></div>
+<p class="subtitulo-mantenimiento">Por el administrador del sistema</p>
+<p class="descripcion-mantenimiento">
+El formulario de registro se encuentra temporalmente bloqueado.<br>
+Disculpe las molestias, estaremos de vuelta en breve.
+</p>
+<span class="badge-estado">⏳ En mantenimiento</span>
+</div>
+<div id="listaGrados" style="display: flex; flex-direction: column; gap: 10px; margin: 15px 0; max-height: 400px; overflow-y: auto; padding: 5px;">
+</div>
+<div class="contador-asignaciones" id="contadorAsignaciones">
+Total: <strong id="totalAsignaciones">0</strong> asignaciones
+</div>
+<div class="bienvenida-estrellas">
+<span>⭐</span><span>⭐</span><span>⭐</span>
+</div>
+</div>
+</div>
+</div>
 <script type="module">
 import {
-    cargarDatosInicialesFirebase,
-    escucharCambiosFirebase,
-    guardarContrasenaFirebase,
-    cargarContrasenasDesdeFirebase
+cargarDatosInicialesFirebase,
+escucharCambiosFirebase,
+guardarContrasenaFirebase,
+cargarContrasenasDesdeFirebase
 } from './firebase-config.js';
-
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
 window.escucharCambiosFirebase = escucharCambiosFirebase;
 window.guardarContrasenaFirebase = guardarContrasenaFirebase;
 window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
 console.log('✅ Funciones de Firebase cargadas en window');
 </script>
-
 <script src="auth.js"></script>
-
 <script>
 // ======================================================
 // 🔑 CREDENCIALES DE ADMINISTRADOR (BYPASS ESPECIAL)
@@ -325,7 +289,6 @@ function toggleMostrarPassword() {
     const btn = document.getElementById('btnOjoPassword');
     const icono = document.getElementById('ojoIcono');
     if (!input || !btn || !icono) return;
-    
     if (input.type === 'password') {
         input.type = 'text';
         icono.textContent = '🙈';
@@ -475,7 +438,6 @@ function verificarBloqueoYActualizar() {
     }
 }
 
-// Event Listeners para Cédula
 const inputCedula = document.getElementById('cedula');
 inputCedula.addEventListener('input', function(e) {
     let valor = e.target.value.replace(/\D/g, '');
