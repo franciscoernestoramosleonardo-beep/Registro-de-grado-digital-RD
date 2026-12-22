@@ -127,10 +127,16 @@
 </div>
 <button class="btn-cambiar-usuario" onclick="cambiarDeUsuario()">Cambiar</button>
 </div>
-<form id="formLoginPrincipal" class="auth-form">
+
+<!-- ✅ CAMBIO 1: Se agregó autocomplete="off" al form -->
+<form id="formLoginPrincipal" class="auth-form" autocomplete="off">
+
 <div class="form-group">
 <label for="cedula">Cédula del Docente</label>
-<input type="text" id="cedula" placeholder="000-0000000-0" maxlength="13" required autocomplete="off">
+
+<!-- ✅ CAMBIO 2: Se cambió autocomplete a "new-password", se agregó name único y readonly con onfocus -->
+<input type="text" id="cedula" name="cedula_login_minerd" placeholder="000-0000000-0" maxlength="13" required autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
+
 <span class="input-hint">Formato: 000-0000000-0</span>
 <div id="campoNombreAuto" class="campo-nombre-auto">
 <span class="icono-nombre">👨‍🏫</span>
@@ -140,10 +146,14 @@
 </div>
 </div>
 </div>
+
 <div class="form-group">
 <label for="codigoAccesoLogin">Código de Acceso</label>
 <div class="password-wrapper">
-<input type="password" id="codigoAccesoLogin" placeholder="Ingrese su código" autocomplete="off" required>
+
+<!-- ✅ CAMBIO 3: Se cambió autocomplete a "new-password", se agregó name único y readonly con onfocus -->
+<input type="password" id="codigoAccesoLogin" name="codigo_acceso_login_minerd" placeholder="Ingrese su código" autocomplete="new-password" required readonly onfocus="this.removeAttribute('readonly')">
+
 <button type="button" class="btn-ojo-password" id="btnOjoPassword" onclick="toggleMostrarPassword()" title="Mostrar/ocultar contraseña">
 <span class="ojo-icono" id="ojoIcono">👁️</span>
 </button>
@@ -866,7 +876,7 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
             }
         }
 
-        // CASO 6: Código incorrecto (no coincide ni con codigoAcceso ni con contrasenaAlternativa)
+        // CASO 6: Código incorrecto
         console.log('❌ [LOGIN] Código incorrecto para:', cedula);
         mostrarError('mensajeErrorLogin', '❌ Código de acceso incorrecto');
         return;
