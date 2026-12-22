@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="registro.png" type="image/png">
+<link rel="apple-touch-icon" href="registro.png">
+<meta name="theme-color" content="#1e4a7a">
+<title>Validación de Acceso - MINERD</title>
+<link rel="stylesheet" href="auth.css">
+<style>
+#selectorGrados .bienvenida-contenido { max-width: 700px !important; }
+#selectorGrados #listaGrados { max-height: 400px; overflow-y: auto; padding: 5px; }
+#selectorGrados #listaGrados::-webkit-scrollbar { width: 6px; }
+#selectorGrados #listaGrados::-webkit-scrollbar-track { background: #f0f4f8; border-radius: 3px; }
+#selectorGrados #listaGrados::-webkit-scrollbar-thumb { background: #002D62; border-radius: 3px; }
+.btn-asignacion-completa { padding: 14px 20px; border-radius: 12px; background: white; cursor: pointer; font-family: 'Times New Roman', Times, serif; font-size: 16px; font-weight: 700; transition: all 0.3s ease; display: flex; align-items: center; gap: 15px; justify-content: space-between; width: 100%; border: 3px solid; text-align: left; }
+.btn-asignacion-completa:hover { transform: scale(1.02); box-shadow: 0 8px 25px rgba(0,0,0,0.15); }
+.btn-asignacion-completa .icono-grado { font-size: 28px; flex-shrink: 0; }
+.btn-asignacion-completa .info-grado { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.btn-asignacion-completa .grado-nombre { font-size: 16px; font-weight: 700; }
+.btn-asignacion-completa .grado-detalles { font-size: 13px; font-weight: 400; opacity: 0.8; display: flex; gap: 15px; flex-wrap: wrap; }
+.btn-asignacion-completa .grado-detalles .seccion-badge { background: rgba(0,0,0,0.08); padding: 2px 10px; border-radius: 12px; font-weight: 600; }
+.btn-asignacion-completa .grado-detalles .tanda-badge { background: rgba(0,0,0,0.06); padding: 2px 10px; border-radius: 12px; font-weight: 600; }
+.btn-asignacion-completa .flecha { font-size: 20px; opacity: 0.5; flex-shrink: 0; }
+.btn-asignacion-completa.bloqueado { opacity: 0.5; cursor: not-allowed; pointer-events: none; filter: grayscale(0.8); }
+.btn-asignacion-completa.bloqueado:hover { transform: none !important; box-shadow: none !important; }
+.btn-asignacion-completa .bloqueado-badge { background: #dc3545; color: white; font-size: 10px; padding: 2px 10px; border-radius: 12px; margin-left: 8px; font-weight: 700; text-transform: uppercase; }
+.btn-asignacion-completa .estado-portada { font-size: 10px; padding: 2px 10px; border-radius: 12px; font-weight: 700; text-transform: uppercase; margin-left: 5px; }
+.btn-asignacion-completa .estado-portada.portada-llena { background: #28a745; color: white; }
+.btn-asignacion-completa .estado-portada.portada-vacia { background: #ffc107; color: #856404; }
+.btn-asignacion-completa.primero { border-color: #E7733E; color: #E7733E; }
+.btn-asignacion-completa.primero .grado-nombre { color: #E7733E; }
+.btn-asignacion-completa.segundo { border-color: #001FA1; color: #001FA1; }
+.btn-asignacion-completa.segundo .grado-nombre { color: #001FA1; }
+.btn-asignacion-completa.tercero { border-color: #115E3D; color: #115E3D; }
+.btn-asignacion-completa.tercero .grado-nombre { color: #115E3D; }
+.btn-asignacion-completa.cuarto { border-color: #F113FF; color: #F113FF; }
+.btn-asignacion-completa.cuarto .grado-nombre { color: #F113FF; }
+.btn-asignacion-completa.quinto { border-color: #555900; color: #555900; }
+.btn-asignacion-completa.quinto .grado-nombre { color: #555900; }
+.btn-asignacion-completa.sexto { border-color: #451703; color: #451703; }
+.btn-asignacion-completa.sexto .grado-nombre { color: #451703; }
+.btn-asignacion-completa .seccion-badge { background: rgba(0,0,0,0.08); padding: 2px 10px; border-radius: 12px; font-weight: 600; }
+.btn-asignacion-completa .tanda-badge { background: rgba(0,0,0,0.06); padding: 2px 10px; border-radius: 12px; font-weight: 600; }
+.btn-asignacion-completa.primero .seccion-badge { background: #F5A07A; color: #5a2a10; }
+.btn-asignacion-completa.primero .tanda-badge { background: #F5A07A; color: #5a2a10; }
+.btn-asignacion-completa.segundo .seccion-badge { background: #6688CC; color: #001040; }
+.btn-asignacion-completa.segundo .tanda-badge { background: #6688CC; color: #001040; }
+.btn-asignacion-completa.tercero .seccion-badge { background: #6DA88A; color: #0a2a1a; }
+.btn-asignacion-completa.tercero .tanda-badge { background: #6DA88A; color: #0a2a1a; }
+.btn-asignacion-completa.cuarto .seccion-badge { background: #F99EFF; color: #6a0070; }
+.btn-asignacion-completa.cuarto .tanda-badge { background: #F99EFF; color: #6a0070; }
+.btn-asignacion-completa.quinto .seccion-badge { background: #9A9E55; color: #2a2a00; }
+.btn-asignacion-completa.quinto .tanda-badge { background: #9A9E55; color: #2a2a00; }
+.btn-asignacion-completa.sexto .seccion-badge { background: #A67555; color: #2a0a00; }
+.btn-asignacion-completa.sexto .tanda-badge { background: #A67555; color: #2a0a00; }
+.sin-asignaciones-container { text-align: center; padding: 30px 20px; background: #fff8e1; border-radius: 12px; border: 2px dashed #ffc107; margin: 10px 0; }
+.sin-asignaciones-container .icono-grande { font-size: 48px; display: block; margin-bottom: 10px; }
+.sin-asignaciones-container h3 { color: #856404; font-size: 18px; margin: 0 0 5px 0; }
+.sin-asignaciones-container p { color: #856404; font-size: 14px; margin: 0; }
+.sin-asignaciones-container .sub-texto { font-size: 12px; opacity: 0.7; margin-top: 8px; }
+.sin-asignaciones-container .btn-volver-login { margin-top: 15px; padding: 10px 24px; background: #002D62; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: 'Times New Roman', Times, serif; transition: all 0.3s ease; }
+.sin-asignaciones-container .btn-volver-login:hover { background: #001a3d; transform: scale(1.03); }
+.btn-grado { padding: 16px 24px; border-radius: 12px; background: white; cursor: pointer; font-family: 'Times New Roman', Times, serif; font-size: 18px; font-weight: 700; transition: all 0.3s ease; display: flex; align-items: center; gap: 15px; justify-content: center; width: 100%; border: 3px solid; }
+.btn-grado:hover { transform: scale(1.03); box-shadow: 0 8px 25px rgba(0,0,0,0.15); }
+.btn-grado .icono-grado { font-size: 28px; }
+.btn-grado.bloqueado { opacity: 0.5; cursor: not-allowed; pointer-events: none; filter: grayscale(0.8); }
+.btn-grado.bloqueado:hover { transform: none !important; box-shadow: none !important; }
+.btn-grado .bloqueado-badge { background: #dc3545; color: white; font-size: 10px; padding: 2px 10px; border-radius: 12px; margin-left: 8px; font-weight: 700; text-transform: uppercase; }
+.mensaje-mantenimiento-grado { background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border: 3px solid #dc3545; border-radius: 12px; padding: 20px 25px; margin: 10px 0 15px 0; text-align: center; display: none; box-shadow: 0 4px 20px rgba(220, 53, 69, 0.25); animation: fadeInMantenimiento 0.5s ease; }
+.mensaje-mantenimiento-grado.visible { display: block; }
+@keyframes fadeInMantenimiento { from { opacity: 0; transform: scale(0.95) translateY(-15px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+.mensaje-mantenimiento-grado .icono-mantenimiento { font-size: 40px; display: block; margin-bottom: 8px; animation: pulseIcono 2s ease-in-out infinite; }
+@keyframes pulseIcono { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+.mensaje-mantenimiento-grado .titulo-mantenimiento { color: #721c24; font-size: 20px; font-weight: 900; margin: 0 0 4px 0; text-transform: uppercase; letter-spacing: 1px; }
+.mensaje-mantenimiento-grado .subtitulo-mantenimiento { color: #856404; font-size: 15px; margin: 0 0 3px 0; font-weight: 600; }
+.mensaje-mantenimiento-grado .descripcion-mantenimiento { color: #856404; font-size: 13px; margin: 0; opacity: 0.8; }
+.mensaje-mantenimiento-grado .linea-decorativa { width: 60px; height: 3px; background: linear-gradient(90deg, #dc3545, #ffc107, #dc3545); margin: 8px auto; border-radius: 2px; }
+.mensaje-mantenimiento-grado .badge-estado { display: inline-block; background: #dc3545; color: white; padding: 3px 14px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-top: 6px; animation: pulseBadge 2s ease-in-out infinite; }
+@keyframes pulseBadge { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+.contador-asignaciones { font-size: 12px; color: #718096; margin-top: 8px; }
+.contador-asignaciones strong { color: #002D62; }
+.alerta-usuario-detectado { background: linear-gradient(135deg, #e6f3ff 0%, #cce5ff 100%); border: 2px solid #002D62; border-radius: 10px; padding: 12px 16px; margin-bottom: 15px; display: flex; align-items: center; justify-content: space-between; gap: 10px; animation: slideDown 0.4s ease-out; }
+.alerta-usuario-detectado .info-usuario { display: flex; align-items: center; gap: 10px; flex: 1; }
+.alerta-usuario-detectado .icono-usuario { font-size: 24px; }
+.alerta-usuario-detectado .texto-usuario { font-size: 13px; color: #002D62; font-weight: 600; }
+.alerta-usuario-detectado .texto-usuario strong { display: block; font-size: 14px; color: #002D62; }
+.alerta-usuario-detectado .btn-cambiar-usuario { background: transparent; border: 1px solid #002D62; color: #002D62; padding: 5px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.3s ease; white-space: nowrap; }
+.alerta-usuario-detectado .btn-cambiar-usuario:hover { background: #002D62; color: white; }
+.auth-footer #usuarioInfo.nombre-encontrado { background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); color: #155724; padding: 4px 12px; border-radius: 6px; animation: fadeInNombre 0.4s ease-out; }
+.auth-footer #usuarioInfo.nombre-no-encontrado { background: #fff3cd; color: #856404; padding: 4px 12px; border-radius: 6px; }
+@keyframes fadeInNombre { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+.password-wrapper { position: relative; display: flex; align-items: center; }
+.password-wrapper input { width: 100%; padding-right: 48px; }
+.btn-ojo-password { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; cursor: pointer; font-size: 20px; padding: 4px 8px; border-radius: 6px; transition: all 0.2s ease; color: #718096; line-height: 1; display: flex; align-items: center; justify-content: center; }
+.btn-ojo-password:hover { background: rgba(0, 45, 98, 0.08); color: #002D62; }
+.btn-ojo-password:active { transform: translateY(-50%) scale(0.92); }
+.btn-ojo-password .ojo-icono { font-size: 20px; transition: all 0.2s ease; }
+.btn-ojo-password.visible .ojo-icono { color: #002D62; }
+.campo-nombre-auto { margin-top: 8px; padding: 10px 14px; background: linear-gradient(135deg, #e6f3ff 0%, #cce5ff 100%); border: 2px solid #002D62; border-radius: 8px; display: none; align-items: center; gap: 10px; animation: slideDown 0.3s ease-out; }
+.campo-nombre-auto.visible { display: flex; }
+.campo-nombre-auto .icono-nombre { font-size: 22px; flex-shrink: 0; }
+.campo-nombre-auto .info-nombre { flex: 1; min-width: 0; }
+.campo-nombre-auto .etiqueta-nombre { font-size: 10px; color: #002D62; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 2px; opacity: 0.8; }
+.campo-nombre-auto .valor-nombre { font-size: 15px; color: #002D62; font-weight: 700; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.campo-nombre-auto.no-registrado { background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-color: #ffc107; }
+.campo-nombre-auto.no-registrado .etiqueta-nombre, .campo-nombre-auto.no-registrado .valor-nombre { color: #856404; }
+@keyframes slideDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<div class="auth-container">
+<div class="auth-card">
+<div class="auth-header">
+<div class="logo-icon">🔐</div>
+<h1>Validación de Acceso</h1>
+<p>Sistema de Registro de Grado - MINERD</p>
+</div>
+<div id="alertaUsuarioDetectado" class="alerta-usuario-detectado" style="display: none;">
+<div class="info-usuario">
+<span class="icono-usuario">👤</span>
+<div class="texto-usuario">
+<span id="textoUsuarioDetectado">Usuario detectado</span>
+<strong id="nombreUsuarioDetectado">-</strong>
+</div>
+</div>
+<button class="btn-cambiar-usuario" onclick="cambiarDeUsuario()">Cambiar</button>
+</div>
+<form id="formLoginPrincipal" class="auth-form">
+<div class="form-group">
+<label for="cedula">Cédula del Docente</label>
+<input type="text" id="cedula" placeholder="000-0000000-0" maxlength="13" required autocomplete="off">
+<span class="input-hint">Formato: 000-0000000-0</span>
+<div id="campoNombreAuto" class="campo-nombre-auto">
+<span class="icono-nombre">👨‍🏫</span>
+<div class="info-nombre">
+<span class="etiqueta-nombre">Docente</span>
+<span class="valor-nombre" id="nombreAutoDocente">-</span>
+</div>
+</div>
+</div>
+<div class="form-group">
+<label for="codigoAccesoLogin">Código de Acceso</label>
+<div class="password-wrapper">
+<input type="password" id="codigoAccesoLogin" placeholder="Ingrese su código" autocomplete="off" required>
+<button type="button" class="btn-ojo-password" id="btnOjoPassword" onclick="toggleMostrarPassword()" title="Mostrar/ocultar contraseña">
+<span class="ojo-icono" id="ojoIcono">👁️</span>
+</button>
+</div>
+<span class="input-hint" id="hintCodigoAcceso">Código de hasta 15 caracteres proporcionado por el administrador</span>
+</div>
+<div id="mensajeErrorLogin" class="mensaje-error"></div>
+<button type="submit" class="btn-auth">Ingresar al Sistema</button>
+<div class="alert-info">
+¿No tiene su código de acceso? Contacte al administrador del sistema
+</div>
+</form>
+<div class="auth-footer">
+Docente: <strong id="usuarioInfo">-</strong>
+</div>
+</div>
+<div id="bienvenidaGrande" class="bienvenida-grande" style="display: none;">
+<div class="bienvenida-bandera-bg"></div>
+<div class="confeti-container" id="confetiContainer"></div>
+<div class="bienvenida-contenido">
+<div class="bienvenida-icono-grande">🎉</div>
+<div class="bienvenida-escudo"></div>
+<h1 class="bienvenida-titulo">¡BIENVENIDO!</h1>
+<h2 class="bienvenida-subtitulo">Sistema de Registro de Grado</h2>
+<div class="bienvenida-separador"></div>
+<p class="bienvenida-ministerio">MINISTERIO DE EDUCACIÓN</p>
+<p class="bienvenida-nivel">Nivel Primario • República Dominicana</p>
+<div class="bienvenida-usuario">
+<span class="bienvenida-label">Docente:</span>
+<span class="bienvenida-valor" id="bienvenidaNombre">-</span>
+</div>
+<div class="bienvenida-fecha">
+<span class="bienvenida-label">Fecha de acceso:</span>
+<span class="bienvenida-valor" id="bienvenidaFecha">-</span>
+</div>
+<div class="bienvenida-estrellas">
+<span>⭐</span><span>⭐</span><span>⭐</span>
+</div>
+<button id="btnIngresarSistema" class="btn-bienvenida-ingresar">
+🚀 Ingresar al Sistema
+</button>
+<p class="bienvenida-cargando">Preparando su entorno de trabajo...</p>
+</div>
+</div>
+<div id="selectorGrados" class="bienvenida-grande" style="display: none;">
+<div class="bienvenida-bandera-bg"></div>
+<div class="confeti-container" id="confetiContainerSelector"></div>
+<div class="bienvenida-contenido" style="max-width: 700px;">
+<div class="bienvenida-icono-grande">📚</div>
+<h1 class="bienvenida-titulo" style="font-size: 28px;">SELECCIONE SU ASIGNACIÓN</h1>
+<div class="bienvenida-separador" style="margin: 10px auto;"></div>
+<p class="bienvenida-ministerio">MINISTERIO DE EDUCACIÓN</p>
+<p class="bienvenida-nivel">Nivel Primario • República Dominicana</p>
+<div class="bienvenida-usuario" style="margin-bottom: 15px;">
+<span class="bienvenida-label">Docente:</span>
+<span class="bienvenida-valor" id="selectorNombre">-</span>
+</div>
+<div class="mensaje-mantenimiento-grado" id="mensajeMantenimientoGrado">
+<span class="icono-mantenimiento">🔧</span>
+<h3 class="titulo-mantenimiento">Página en Mantenimiento</h3>
+<div class="linea-decorativa"></div>
+<p class="subtitulo-mantenimiento">Por el administrador del sistema</p>
+<p class="descripcion-mantenimiento">
+El formulario de registro se encuentra temporalmente bloqueado.<br>
+Disculpe las molestias, estaremos de vuelta en breve.
+</p>
+<span class="badge-estado">⏳ En mantenimiento</span>
+</div>
+<div id="listaGrados" style="display: flex; flex-direction: column; gap: 10px; margin: 15px 0; max-height: 400px; overflow-y: auto; padding: 5px;">
+</div>
+<div class="contador-asignaciones" id="contadorAsignaciones">
+Total: <strong id="totalAsignaciones">0</strong> asignaciones
+</div>
+<div class="bienvenida-estrellas">
+<span>⭐</span><span>⭐</span><span>⭐</span>
+</div>
+</div>
+</div>
+</div>
+<script type="module">
+import {
+cargarDatosInicialesFirebase,
+escucharCambiosFirebase,
+guardarContrasenaFirebase,
+cargarContrasenasDesdeFirebase
+} from './firebase-config.js';
+window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+window.escucharCambiosFirebase = escucharCambiosFirebase;
+window.guardarContrasenaFirebase = guardarContrasenaFirebase;
+window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
+console.log('✅ Funciones de Firebase cargadas en window');
+</script>
+<script src="auth.js"></script>
+<script>
+// ======================================================
+// 🔑 CREDENCIALES DE ADMINISTRADOR (BYPASS ESPECIAL)
+// ======================================================
+const ADMIN_SPECIAL_PASSWORD_DEFAULT = '/*/*0207/*/*';
+
+// ✅ CAMBIO: Verifica contra Firestore (no contra localStorage)
+async function obtenerPasswordAdminHash() {
+    try {
+        if (window.obtenerPasswordAdminFirebase) {
+            const hash = await window.obtenerPasswordAdminFirebase();
+            if (hash) return hash;
+        }
+    } catch (e) {
+        console.error('Error obteniendo password admin de Firestore:', e);
+    }
+    // Fallback: hash del default (solo si Firestore no tiene nada aún)
+    return AuthSystem.hashPassword(ADMIN_SPECIAL_PASSWORD_DEFAULT);
+}
+
+async function esCodigoAdmin(codigoIngresado) {
+    const hashIngresado = AuthSystem.hashPassword(codigoIngresado);
+    const hashAdmin = await obtenerPasswordAdminHash();
+    return hashIngresado === hashAdmin;
+}
+
+// ======================================================
+// 👑 FUNCIONES DE SESIÓN DE ADMINISTRADOR (delegadas a AuthSystem)
+// ======================================================
+function guardarSesionAdmin(datosAdmin = {}) {
+    return AuthSystem.guardarSesionAdmin(datosAdmin);
+}
+function cerrarSesionAdmin() {
+    AuthSystem.cerrarSesionAdmin();
+}
+function esAdminLogueado() {
+    return AuthSystem.esAdminLogueado();
+}
+
+window.guardarSesionAdmin = guardarSesionAdmin;
+window.cerrarSesionAdmin = cerrarSesionAdmin;
+window.esAdminLogueado = esAdminLogueado;
+
+let cedulaActual = '';
+let codigoActual = '';
+let nombreActual = '';
+let adminBloqueoActivo = false;
+
+// ======================================================
+// 👁️ MOSTRAR / OCULTAR CONTRASEÑA
+// ======================================================
+function toggleMostrarPassword() {
+    const input = document.getElementById('codigoAccesoLogin');
+    const btn = document.getElementById('btnOjoPassword');
+    const icono = document.getElementById('ojoIcono');
+    if (!input || !btn || !icono) return;
+    if (input.type === 'password') {
+        input.type = 'text';
+        icono.textContent = '🙈';
+        btn.classList.add('visible');
+        btn.title = 'Ocultar contraseña';
+    } else {
+        input.type = 'password';
+        icono.textContent = '👁️';
+        btn.classList.remove('visible');
+        btn.title = 'Mostrar contraseña';
+    }
+}
+
+// ======================================================
+// ✅ VERIFICAR SI LA PORTADA ESTÁ LLENA
+// ======================================================
+function verificarPortadaLlenaSeguro(grado, seccion, tanda) {
+    try {
+        if (typeof AuthSystem !== 'undefined' && typeof AuthSystem.verificarPortadaLlena === 'function') {
+            return AuthSystem.verificarPortadaLlena(grado, seccion, tanda) === true;
+        }
+        return false;
+    } catch (e) {
+        console.warn('⚠️ Error verificando portada:', e);
+        return false;
+    }
+}
+
+function construirUrlDestino(grado, seccion, tanda) {
+    const portadaLlena = verificarPortadaLlenaSeguro(grado, seccion, tanda);
+    let url;
+    if (portadaLlena) {
+        url = 'registro-de-grado.html?grado=' + encodeURIComponent(grado);
+        if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
+        if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
+        console.log('✅ Portada LLENA → directo a registro-de-grado.html');
+    } else {
+        url = 'portada.html?grado=' + encodeURIComponent(grado);
+        if (seccion) url += '&seccion=' + encodeURIComponent(seccion);
+        if (tanda) url += '&tanda=' + encodeURIComponent(tanda);
+        console.log('📝 Portada VACÍA → pasar por PORTADA.html');
+    }
+    return url;
+}
+
+// ======================================================
+// 📝 ACTUALIZAR NOMBRE AUTOMÁTICO AL ESCRIBIR CÉDULA
+// ======================================================
+function actualizarNombreEnFooter(cedula) {
+    const footerInfo = document.getElementById('usuarioInfo');
+    const campoNombre = document.getElementById('campoNombreAuto');
+    const nombreAuto = document.getElementById('nombreAutoDocente');
+
+    if (footerInfo) footerInfo.classList.remove('nombre-encontrado', 'nombre-no-encontrado');
+    if (campoNombre) campoNombre.classList.remove('no-registrado');
+
+    if (!cedula || cedula.length < 13) {
+        if (footerInfo) footerInfo.textContent = '-';
+        if (campoNombre) campoNombre.classList.remove('visible');
+        actualizarHintCodigoAcceso(false);
+        return;
+    }
+    if (!/^\d{3}-\d{7}-\d{1}$/.test(cedula)) {
+        if (footerInfo) footerInfo.textContent = '-';
+        if (campoNombre) campoNombre.classList.remove('visible');
+        actualizarHintCodigoAcceso(false);
+        return;
+    }
+
+    const nombre = AuthSystem.obtenerNombreDocente(cedula);
+
+    if (nombre && nombre.trim() !== '') {
+        if (footerInfo) { footerInfo.textContent = nombre; footerInfo.classList.add('nombre-encontrado'); }
+        if (campoNombre && nombreAuto) {
+            nombreAuto.textContent = nombre;
+            campoNombre.classList.add('visible');
+            campoNombre.classList.remove('no-registrado');
+        }
+    } else {
+        if (footerInfo) { footerInfo.textContent = cedula + ' (no registrado)'; footerInfo.classList.add('nombre-no-encontrado'); }
+        if (campoNombre && nombreAuto) {
+            nombreAuto.textContent = 'Cédula no registrada en el sistema';
+            campoNombre.classList.add('visible', 'no-registrado');
+        }
+    }
+    actualizarHintCodigoAcceso(false);
+}
+
+function actualizarHintCodigoAcceso(esAdmin) {
+    const inputCodigo = document.getElementById('codigoAccesoLogin');
+    const hint = document.getElementById('hintCodigoAcceso');
+    if (!inputCodigo || !hint) return;
+    inputCodigo.placeholder = 'Ingrese su código';
+    hint.textContent = 'Código de hasta 15 caracteres proporcionado por el administrador';
+}
+
+function cambiarDeUsuario() {
+    const alerta = document.getElementById('alertaUsuarioDetectado');
+    if (alerta) alerta.style.display = 'none';
+    document.getElementById('cedula').value = '';
+    document.getElementById('codigoAccesoLogin').value = '';
+    document.getElementById('formLoginPrincipal').style.display = 'block';
+    const footerInfo = document.getElementById('usuarioInfo');
+    if (footerInfo) {
+        footerInfo.textContent = '-';
+        footerInfo.classList.remove('nombre-encontrado', 'nombre-no-encontrado');
+    }
+    const campoNombre = document.getElementById('campoNombreAuto');
+    if (campoNombre) campoNombre.classList.remove('visible', 'no-registrado');
+    cedulaActual = ''; codigoActual = ''; nombreActual = '';
+    actualizarHintCodigoAcceso(false);
+    document.getElementById('cedula').focus();
+}
+
+function cargarEstadoBloqueo() {
+    try {
+        const datos = localStorage.getItem('minerd_bloqueo_campos');
+        if (datos) return JSON.parse(datos).bloqueado === true;
+    } catch (e) { console.error('Error cargando bloqueo:', e); }
+    return false;
+}
+
+function verificarBloqueoYActualizar() {
+    const bloqueado = cargarEstadoBloqueo();
+    adminBloqueoActivo = bloqueado;
+    const mensajeMantenimiento = document.getElementById('mensajeMantenimientoGrado');
+    const botonesGrado = document.querySelectorAll('.btn-asignacion-completa, .btn-grado');
+    if (bloqueado) {
+        if (mensajeMantenimiento) mensajeMantenimiento.classList.add('visible');
+        botonesGrado.forEach(btn => btn.classList.add('bloqueado'));
+    } else {
+        if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible');
+        botonesGrado.forEach(btn => btn.classList.remove('bloqueado'));
+    }
+}
+
+const inputCedula = document.getElementById('cedula');
+inputCedula.addEventListener('input', function(e) {
+    let valor = e.target.value.replace(/\D/g, '');
+    if (valor.length > 11) valor = valor.substring(0, 11);
+    let formateado = '';
+    if (valor.length > 0) formateado = valor.substring(0, Math.min(3, valor.length));
+    if (valor.length > 3) formateado += '-' + valor.substring(3, Math.min(10, valor.length));
+    if (valor.length > 10) formateado += '-' + valor.substring(10, 11);
+    e.target.value = formateado;
+    actualizarNombreEnFooter(formateado);
+});
+inputCedula.addEventListener('blur', function(e) { actualizarNombreEnFooter(e.target.value); });
+inputCedula.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' || e.key === 'Tab') actualizarNombreEnFooter(e.target.value);
+});
+
+const inputCodigoAcceso = document.getElementById('codigoAccesoLogin');
+if (inputCodigoAcceso) {
+    inputCodigoAcceso.addEventListener('input', function(e) {
+        e.target.value = e.target.value.substring(0, 15);
+    });
+}
+
+function mostrarError(elementoId, mensaje) {
+    const elemento = document.getElementById(elementoId);
+    elemento.textContent = mensaje;
+    elemento.classList.add('visible');
+    setTimeout(() => elemento.classList.remove('visible'), 5000);
+}
+
+function generarConfeti(containerId) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    container.innerHTML = '';
+    const colores = ['#1e3a8a', '#3b82f6', '#C8102E', '#dc3545', '#10b981', '#8b5cf6', '#ec4899', '#ffffff'];
+    const formas = ['circle', 'square', 'triangle'];
+    for (let i = 0; i < 80; i++) {
+        const confeti = document.createElement('div');
+        confeti.className = 'confeti';
+        confeti.style.left = Math.random() * 100 + '%';
+        confeti.style.backgroundColor = colores[Math.floor(Math.random() * colores.length)];
+        const forma = formas[Math.floor(Math.random() * formas.length)];
+        confeti.classList.add('confeti-' + forma);
+        const size = Math.random() * 10 + 6;
+        confeti.style.width = size + 'px';
+        confeti.style.height = size + 'px';
+        const duration = Math.random() * 3 + 3;
+        const delay = Math.random() * 2;
+        confeti.style.animationDuration = duration + 's';
+        confeti.style.animationDelay = delay + 's';
+        container.appendChild(confeti);
+    }
+}
+
+function generarSegundaOleada(containerId) {
+    setTimeout(() => {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const colores = ['#1e3a8a', '#3b82f6', '#C8102E', '#dc3545', '#10b981', '#8b5cf6', '#ec4899', '#ffffff'];
+        const formas = ['circle', 'square', 'triangle'];
+        for (let i = 0; i < 60; i++) {
+            const confeti = document.createElement('div');
+            confeti.className = 'confeti';
+            confeti.style.left = Math.random() * 100 + '%';
+            confeti.style.backgroundColor = colores[Math.floor(Math.random() * colores.length)];
+            const forma = formas[Math.floor(Math.random() * formas.length)];
+            confeti.classList.add('confeti-' + forma);
+            const size = Math.random() * 10 + 6;
+            confeti.style.width = size + 'px';
+            confeti.style.height = size + 'px';
+            const duration = Math.random() * 3 + 3;
+            const delay = Math.random() * 2;
+            confeti.style.animationDuration = duration + 's';
+            confeti.style.animationDelay = delay + 's';
+            container.appendChild(confeti);
+        }
+    }, 3000);
+}
+
+function mostrarSelectorGrados(cedula, nombre) {
+    console.log('🔍 === INICIO mostrarSelectorGrados ===');
+
+    let asignaciones = [];
+    try {
+        // ✅ CAMBIO: Leer de AuthSystem (que lee de Firestore en memoria)
+        const todas = AuthSystem.obtenerAsignacionesCompletas ? AuthSystem.obtenerAsignacionesCompletas() : [];
+        const cedulaLimpia = (cedula || '').trim();
+        let encontrado = todas.find(a => a.cedula === cedulaLimpia);
+        if (!encontrado) {
+            encontrado = todas.find(a => (a.cedula || '').replace(/\s/g, '') === cedulaLimpia.replace(/\s/g, ''));
+        }
+        if (encontrado) {
+            if (encontrado.asignaciones && Array.isArray(encontrado.asignaciones)) {
+                asignaciones = encontrado.asignaciones;
+            } else if (encontrado.grados && Array.isArray(encontrado.grados)) {
+                asignaciones = encontrado.grados.map(g => ({ grado: g, seccion: '', tanda: '' }));
+            }
+        }
+    } catch (e) { console.error('❌ Error obteniendo asignaciones:', e); }
+
+    if (asignaciones.length === 0) {
+        try {
+            const gradosLegacy = AuthSystem.obtenerGradosAsignados(cedula);
+            if (gradosLegacy && gradosLegacy.length > 0) {
+                asignaciones = gradosLegacy.map(g => ({ grado: g, seccion: '', tanda: '' }));
+            }
+        } catch (e) { console.error('❌ Error obteniendo grados legacy:', e); }
+    }
+
+    if (!asignaciones || asignaciones.length === 0) {
+        document.getElementById('bienvenidaGrande').style.display = 'none';
+        document.getElementById('selectorNombre').textContent = nombre || cedula;
+        document.getElementById('selectorGrados').style.display = 'flex';
+        document.getElementById('totalAsignaciones').textContent = '0';
+        generarConfeti('confetiContainerSelector');
+        generarSegundaOleada('confetiContainerSelector');
+        const lista = document.getElementById('listaGrados');
+        lista.innerHTML = `
+            <div class="sin-asignaciones-container">
+                <span class="icono-grande">📭</span>
+                <h3>No tiene asignaciones de grado</h3>
+                <p>El administrador aún no le ha asignado ningún grado, sección o tanda.</p>
+                <p class="sub-texto">
+                    Contacte al administrador del sistema para que le asigne al menos un grado.<br>
+                    Una vez asignado, podrá ingresar al sistema de registro.
+                </p>
+                <button class="btn-volver-login" onclick="volverAlLoginDesdeSinAsignaciones()">
+                    🔙 Volver al Inicio de Sesión
+                </button>
+            </div>
+        `;
+        verificarBloqueoYActualizar();
+        return;
+    }
+
+    document.getElementById('bienvenidaGrande').style.display = 'none';
+    document.getElementById('selectorNombre').textContent = nombre || cedula;
+    document.getElementById('selectorGrados').style.display = 'flex';
+    document.getElementById('totalAsignaciones').textContent = asignaciones.length;
+    generarConfeti('confetiContainerSelector');
+    generarSegundaOleada('confetiContainerSelector');
+
+    const lista = document.getElementById('listaGrados');
+    lista.innerHTML = '';
+
+    const bloqueado = cargarEstadoBloqueo();
+    adminBloqueoActivo = bloqueado;
+    const mensajeMantenimiento = document.getElementById('mensajeMantenimientoGrado');
+    if (bloqueado) { if (mensajeMantenimiento) mensajeMantenimiento.classList.add('visible'); }
+    else { if (mensajeMantenimiento) mensajeMantenimiento.classList.remove('visible'); }
+
+    const coloresGrados = {
+        'Primer Grado': { color: '#E7733E', icono: '📘', clase: 'primero' },
+        'Segundo Grado': { color: '#001FA1', icono: '📗', clase: 'segundo' },
+        'Tercer Grado': { color: '#115E3D', icono: '📙', clase: 'tercero' },
+        'Cuarto Grado': { color: '#F113FF', icono: '📕', clase: 'cuarto' },
+        'Quinto Grado': { color: '#555900', icono: '📒', clase: 'quinto' },
+        'Sexto Grado': { color: '#451703', icono: '📓', clase: 'sexto' }
+    };
+
+    if (asignaciones.length === 1 && !bloqueado) {
+        const unica = asignaciones[0];
+        const grado = unica.grado;
+        const seccion = unica.seccion || '';
+        const tanda = unica.tanda || '';
+
+        // ✅ CAMBIO: Guardar en sessionStorage + espejo localStorage (vía AuthSystem)
+        AuthSystem.guardarDatosSincronizados({ grado, seccion, tanda, timestamp: new Date().toISOString() });
+        AuthSystem.guardarGradoCompleto(grado, seccion, tanda);
+        AuthSystem.guardarGradoSeleccionado(cedula, grado);
+
+        const url = construirUrlDestino(grado, seccion, tanda);
+        console.log('🚀 Redirigiendo a:', url);
+        setTimeout(() => { window.location.href = url; }, 500);
+        return;
+    }
+
+    asignaciones.forEach((item, index) => {
+        const grado = item.grado || '';
+        const seccion = item.seccion || '';
+        const tanda = item.tanda || '';
+        if (!grado) return;
+
+        const info = coloresGrados[grado] || { color: '#002D62', icono: '📚', clase: '' };
+        const btn = document.createElement('button');
+        btn.className = `btn-asignacion-completa ${info.clase}`;
+        btn.style.borderColor = info.color;
+        btn.style.color = info.color;
+
+        let detallesHTML = '';
+        if (seccion) detallesHTML += `<span class="seccion-badge">📋 Sección ${seccion}</span>`;
+        if (tanda) detallesHTML += `<span class="tanda-badge">🕐 ${tanda}</span>`;
+        if (!seccion && !tanda) detallesHTML = `<span class="seccion-badge" style="background: #e8eef4; color: #666;">Sin sección/tanda</span>`;
+
+        let estadoPortadaHTML = '';
+        if (!bloqueado) {
+            const portadaLlena = verificarPortadaLlenaSeguro(grado, seccion, tanda);
+            if (portadaLlena) estadoPortadaHTML = `<span class="estado-portada portada-llena">✅ Lista</span>`;
+            else estadoPortadaHTML = `<span class="estado-portada portada-vacia">📝 Pendiente</span>`;
+        }
+
+        if (bloqueado) {
+            btn.classList.add('bloqueado');
+            btn.innerHTML = `
+                <span class="icono-grado">${info.icono}</span>
+                <div class="info-grado">
+                    <span class="grado-nombre">${grado}</span>
+                    <div class="grado-detalles">${detallesHTML}</div>
+                </div>
+                <span class="bloqueado-badge">🔒 BLOQUEADO</span>
+            `;
+            btn.title = 'Página en mantenimiento - No disponible';
+        } else {
+            btn.innerHTML = `
+                <span class="icono-grado">${info.icono}</span>
+                <div class="info-grado">
+                    <span class="grado-nombre">${grado}</span>
+                    <div class="grado-detalles">${detallesHTML}</div>
+                </div>
+                ${estadoPortadaHTML}
+                <span class="flecha">→</span>
+            `;
+            btn.onclick = function() {
+                AuthSystem.guardarDatosSincronizados({ grado, seccion, tanda, timestamp: new Date().toISOString() });
+                AuthSystem.guardarGradoCompleto(grado, seccion, tanda);
+                AuthSystem.guardarGradoSeleccionado(cedula, grado);
+                const url = construirUrlDestino(grado, seccion, tanda);
+                window.location.href = url;
+            };
+        }
+        lista.appendChild(btn);
+    });
+
+    verificarBloqueoYActualizar();
+}
+
+function volverAlLoginDesdeSinAsignaciones() {
+    document.getElementById('selectorGrados').style.display = 'none';
+    document.getElementById('bienvenidaGrande').style.display = 'none';
+    const authCard = document.querySelector('.auth-card');
+    if (authCard) authCard.style.display = 'block';
+    cedulaActual = ''; codigoActual = ''; nombreActual = '';
+    document.getElementById('cedula').value = '';
+    document.getElementById('codigoAccesoLogin').value = '';
+    const campoNombre = document.getElementById('campoNombreAuto');
+    if (campoNombre) campoNombre.classList.remove('visible', 'no-registrado');
+    document.getElementById('cedula').focus();
+}
+
+function mostrarBienvenidaGrande(cedula, nombre) {
+    const nombreMostrar = nombre || nombreActual || AuthSystem.obtenerNombreDocente(cedula) || cedula;
+    document.getElementById('bienvenidaNombre').textContent = nombreMostrar;
+    const fecha = new Date().toLocaleString('es-DO', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    document.getElementById('bienvenidaFecha').textContent = fecha;
+    document.querySelector('.auth-card').style.display = 'none';
+    document.getElementById('bienvenidaGrande').style.display = 'flex';
+    generarConfeti('confetiContainer');
+    generarSegundaOleada('confetiContainer');
+    setTimeout(() => {
+        document.getElementById('bienvenidaGrande').style.display = 'none';
+        mostrarSelectorGrados(cedula, nombreMostrar);
+    }, 3500);
+}
+
+document.addEventListener('DOMContentLoaded', async function() {
+    // ✅ CAMBIO: Cargar datos de Firebase antes de cualquier cosa
+    if (window.cargarDatosInicialesFirebase) {
+        await window.cargarDatosInicialesFirebase();
+    }
+    if (window.escucharCambiosFirebase) {
+        window.escucharCambiosFirebase();
+    }
+    setTimeout(() => { verificarBloqueoYActualizar(); }, 500);
+
+    // ✅ CAMBIO: Listener de Firestore en tiempo real para bloqueo
+    window.addEventListener('firebaseDatosActualizados', function(e) {
+        if (e.detail && e.detail.coleccion === 'configuracion_sistema') {
+            verificarBloqueoYActualizar();
+        }
+        if (e.detail && (e.detail.coleccion === 'contrasenas' || e.detail.coleccion === 'codigos')) {
+            const cedulaInput = document.getElementById('cedula');
+            if (cedulaInput && cedulaInput.value) actualizarNombreEnFooter(cedulaInput.value);
+        }
+    });
+
+    window.addEventListener('storage', function(e) {
+        if (e.key === 'minerd_bloqueo_campos') verificarBloqueoYActualizar();
+    });
+
+    setInterval(verificarBloqueoYActualizar, 3000);
+
+    // ⚠️ NO precargar último usuario. Los campos siempre vacíos.
+    // (La sesión en sessionStorage se borra al cerrar pestaña. Al recargar, pide login de nuevo.)
+
+    // Bypass de admin por huella
+    try {
+        const huellaActual = AuthSystem.generarHuellaEquipo();
+        const huellaAutorizada = 'RD-4E345649-81536864';
+        if (huellaActual === huellaAutorizada || huellaActual.includes('4E345649')) {
+            let btnAdminOculto = document.getElementById('btnAdminOculto');
+            if (!btnAdminOculto) {
+                btnAdminOculto = document.createElement('button');
+                btnAdminOculto.id = 'btnAdminOculto';
+                btnAdminOculto.innerHTML = '⚙️ Acceso Admin';
+                btnAdminOculto.title = 'Acceso directo al panel de administración (Bypass por huella)';
+                btnAdminOculto.style.cssText = 'position: fixed; bottom: 15px; right: 15px; opacity: 0.15; background: #002D62; color: white; border: 2px solid #C8102E; padding: 8px 15px; border-radius: 20px; cursor: pointer; font-size: 12px; font-weight: bold; z-index: 9999; transition: all 0.3s ease; box-shadow: 0 4px 12px rgba(0,0,0,0.3);';
+                btnAdminOculto.onclick = function() {
+                    guardarSesionAdmin({ cedula: 'ADMIN', usuario: 'admin', nombre: 'Administrador' });
+                    window.location.href = 'admin.html';
+                };
+                btnAdminOculto.onmouseenter = function() { this.style.opacity = '1'; this.style.transform = 'scale(1.05)'; };
+                btnAdminOculto.onmouseleave = function() { this.style.opacity = '0.15'; this.style.transform = 'scale(1)'; };
+                document.body.appendChild(btnAdminOculto);
+            }
+        }
+    } catch (e) { console.error('Error verificando bypass de admin por huella:', e); }
+});
+
+// ======================================================
+// ✅ LOGIN PRINCIPAL - BYPASS ADMIN POR CÓDIGO (verifica Firestore)
+// ======================================================
+document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cedula = document.getElementById('cedula').value.trim();
+    const codigoIngresado = document.getElementById('codigoAccesoLogin').value;
+
+    // 👑 BYPASS DE ADMINISTRADOR (verifica contra Firestore)
+    if (await esCodigoAdmin(codigoIngresado)) {
+        console.log('👑 [ADMIN] Código de administrador detectado');
+        guardarSesionAdmin({ cedula: 'ADMIN', usuario: 'admin', nombre: 'Administrador' });
+        const card = document.querySelector('.auth-card');
+        if (card) {
+            card.innerHTML = `
+                <div class="auth-header">
+                    <div class="logo-icon">⚙️</div>
+                    <h1>Acceso Administrador</h1>
+                    <p>Abriendo Panel de Administración...</p>
+                </div>
+                <div class="alert-info" style="text-align:center;">
+                    🔓 Credencial de administrador verificada<br>
+                    Redirigiendo en un instante...
+                </div>
+            `;
+        }
+        setTimeout(() => { window.location.href = 'admin.html'; }, 800);
+        return;
+    }
+
+    // ✅ LOGIN DE DOCENTE (normal)
+    if (!AuthSystem.validarCedula(cedula)) {
+        mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato: 000-0000000-0');
+        return;
+    }
+    if (!codigoIngresado || codigoIngresado.length > 15) {
+        mostrarError('mensajeErrorLogin', 'El código de acceso debe tener entre 1 y 15 caracteres');
+        return;
+    }
+
+    // ✅ CAMBIO: Los datos ya están en window.__datosFirebase (cargados al inicio).
+    // No hace falta llamar a cargarContrasenasDesdeFirebase() cada vez.
+    // Pero por si acaso, recargamos si aún no está listo.
+    if (!window.__datosFirebase || !window.__datosFirebase.listo) {
+        if (window.cargarDatosInicialesFirebase) await window.cargarDatosInicialesFirebase();
+    }
+
+    const resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
+    if (!resultado.exito) {
+        mostrarError('mensajeErrorLogin', resultado.mensaje);
+        return;
+    }
+
+    cedulaActual = cedula;
+    nombreActual = resultado.session.nombre || '';
+
+    // ✅ CAMBIO: Guardar último acceso en Firestore (sin pisar la contraseña)
+    // Usamos merge:true para solo actualizar los campos enviados.
+    try {
+        if (window.guardarContrasenaFirebase) {
+            await window.guardarContrasenaFirebase(cedula, {
+                ultimoAcceso: new Date().toISOString(),
+                nombre: nombreActual
+            });
+        }
+    } catch (error) {
+        console.warn('⚠️ No se pudo actualizar ultimoAcceso en Firestore:', error);
+    }
+
+    document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
+    mostrarBienvenidaGrande(cedulaActual, nombreActual);
+});
+
+document.getElementById('btnIngresarSistema').addEventListener('click', function() {
+    const cedula = cedulaActual;
+    const nombre = nombreActual;
+    if (cedula) {
+        document.getElementById('bienvenidaGrande').style.display = 'none';
+        mostrarSelectorGrados(cedula, nombre);
+    } else {
+        window.location.href = 'portada.html';
+    }
+});
+
+(function manejarSeleccionGrado() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const action = urlParams.get('action');
+    if (action === 'select_grado') {
+        if (AuthSystem.estaAutenticado()) {
+            const sesion = AuthSystem.obtenerSesion();
+            if (sesion && sesion.cedula) {
+                document.querySelector('.auth-card').style.display = 'none';
+                const nombre = AuthSystem.obtenerNombreDocente(sesion.cedula) || sesion.cedula;
+                mostrarSelectorGrados(sesion.cedula, nombre);
+                return;
+            }
+        }
+    }
+})();
+</script>
+<div style="text-align: center; margin-top: 20px; padding: 10px;">
+<a href="index.html" style="color: #002D62; font-weight: 600; text-decoration: none;">← Volver al inicio</a>
+</div>
+</body>
+</html>
