@@ -25,10 +25,14 @@ const AuthSystem = {
     // 🔥 HELPERS DE DATOS (Firestore en memoria)
     // ============================================
     _datos() {
-        return window.__datosFirebase || {
-            contrasenas: [], codigos: [], asignaciones: [],
-            huellas: {}, portadas: {}, portadasDatos: {}, config: {}
-        };
+        // Inicialización segura si window.__datosFirebase no existe aún
+        if (!window.__datosFirebase) {
+            window.__datosFirebase = {
+                contrasenas: [], codigos: [], asignaciones: [],
+                huellas: {}, portadas: {}, portadasDatos: {}, config: {}, listo: false
+            };
+        }
+        return window.__datosFirebase;
     },
 
     _esperarDatosFirebase() {
@@ -116,6 +120,13 @@ const AuthSystem = {
 
     async agregarHuellaUsuario(cedula, huella) {
         try {
+            // Actualizar memoria local primero
+            const huellas = this._datos().huellas;
+            if (!huellas[cedula]) huellas[cedula] = [];
+            if (!huellas[cedula].includes(huella)) {
+                huellas[cedula].push(huella);
+            }
+            
             if (window.guardarHuellaFirebase) {
                 await window.guardarHuellaFirebase(cedula, huella);
             }
@@ -175,11 +186,10 @@ const AuthSystem = {
     },
 
     async guardarCodigos(codigos, cedula = null) {
-        // Ya no se guarda en localStorage. La fuente de verdad es Firestore.
-        // Esta función se mantiene por compatibilidad, pero la escritura real
-        // la hace guardarCodigoFirebase() llamada desde admin.js.
-        // Solo actualizamos el espejo en memoria para UI inmediata.
+        // 1. ACTUALIZAR MEMORIA GLOBAL INMEDIATAMENTE
         window.__datosFirebase.codigos = codigos;
+        
+        // 2. SINCRONIZAR CON FIREBASE
         if (window.SyncQueue && window.SyncQueue.encolar && cedula) {
             const cod = codigos.find(c => c.cedula === cedula);
             if (cod) {
@@ -209,8 +219,13 @@ const AuthSystem = {
     },
 
     async guardarContrasenas(contrasenas, cedula = null) {
-        // Actualizar espejo en memoria
+        // 1. ACTUALIZAR MEMORIA GLOBAL INMEDIATAMENTE
         window.__datosFirebase.contrasenas = contrasenas;
+        
+        // Disparar evento para UI
+        window.dispatchEvent(new Event('passwordChanged'));
+
+        // 2. SINCRONIZAR CON FIREBASE
         if (window.SyncQueue && window.SyncQueue.encolar && cedula) {
             const con = contrasenas.find(c => c.cedula === cedula);
             if (con) {
@@ -248,16 +263,19 @@ const AuthSystem = {
                 } catch (e) { console.error('❌ Error guardando contraseña en Firebase:', e); }
             }
         }
-        window.dispatchEvent(new Event('passwordChanged'));
     },
 
+    // ✅ FUNCIÓN CRÍTICA CORREGIDA PARA CREAR DOCENTES
     async guardarCodigoAccesoDocente(cedula, codigoRegistro, codigoAcceso, huellaEquipo, nombre) {
         if (!this.validarCodigoAcceso(codigoAcceso)) {
             return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
         }
+        
         const contrasenas = this.obtenerContrasenas();
         const existente = contrasenas.find(c => c.cedula === cedula);
+        
         if (existente) {
+            // Actualizar existente
             existente.codigoAcceso = codigoAcceso;
             existente.codigo = codigoRegistro;
             existente.huellaEquipo = huellaEquipo;
@@ -265,21 +283,29 @@ const AuthSystem = {
             existente.estado = 'activo';
             if (nombre) existente.nombre = nombre;
         } else {
+            // Crear nuevo registro
             contrasenas.push({
-                cedula, codigo: codigoRegistro, codigoAcceso,
-                contrasenaAlternativa: null, huellaEquipo,
+                cedula, 
+                codigo: codigoRegistro, 
+                codigoAcceso,
+                contrasenaAlternativa: null, 
+                huellaEquipo,
                 nombre: nombre || '',
                 fechaCreacion: new Date().toISOString(),
                 fechaActualizacion: new Date().toISOString(),
                 estado: 'activo'
             });
         }
+        
         try {
+            // Esto actualiza window.__datosFirebase.contrasenas inmediatamente
             await this.guardarContrasenas(contrasenas, cedula);
-            console.log('✅ Código de acceso guardado y sincronizado');
+            console.log('✅ Código de acceso guardado en memoria y sincronizado');
         } catch (error) {
             console.error('❌ Fallo al sincronizar con Firebase:', error);
+            // Aunque falle Firebase, queda en memoria local para esta sesión
         }
+        
         await this.agregarHuellaUsuario(cedula, huellaEquipo);
         return { exito: true, mensaje: 'Código de acceso guardado exitosamente' };
     },
@@ -351,7 +377,10 @@ const AuthSystem = {
         const indice = contrasenas.findIndex(c => c.cedula === cedula);
         if (indice === -1) return { exito: false, mensaje: 'No se encontró registro para esta cédula' };
         contrasenas.splice(indice, 1);
+        
+        // Actualizar memoria global
         window.__datosFirebase.contrasenas = contrasenas;
+        
         if (window.SyncQueue && window.SyncQueue.encolar) {
             window.SyncQueue.encolar({
                 tipo: 'eliminarContrasena', clave: cedula, payload: null,
