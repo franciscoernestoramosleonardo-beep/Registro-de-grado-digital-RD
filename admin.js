@@ -5,6 +5,7 @@ ADMIN.JS - CON ASIGNACIÓN DE SECCIÓN Y TANDA
 ✅ Contraseña del admin en Firestore
 ✅ Apariencia en localStorage (UI)
 ✅ Listener en tiempo real para re-renderizar tablas
+✅ CORREGIDO: Validación de cédula y escape de comillas
 ============================================ */
 
 // ============================================
@@ -53,7 +54,6 @@ function aplicarApariencia() {
     root.style.setProperty('--tamano-fuente', configApariencia.tamanoFuente + 'px');
     document.body.style.fontSize = configApariencia.tamanoFuente + 'px';
 
-    // Sincronizar inputs con el estado actual
     const elOscuro = document.getElementById('aparienciaOscuro');
     if (elOscuro) elOscuro.checked = configApariencia.modoOscuro;
     const elLabelOscuro = document.getElementById('aparienciaOscuroLabel');
@@ -151,7 +151,6 @@ const CONFIG_DEFAULT = { bloqueoCampos: false, temaOscuro: false, notificaciones
 
 async function cargarConfiguracion() {
     try {
-        // Leer de window.__datosFirebase.config.estado (cargado por onSnapshot)
         const estado = (window.__datosFirebase && window.__datosFirebase.config && window.__datosFirebase.config.estado) || {};
         configActual = { ...CONFIG_DEFAULT, ...estado };
     } catch (e) {
@@ -163,7 +162,6 @@ async function cargarConfiguracion() {
 async function guardarConfiguracionCompleta(config) {
     try {
         configActual = { ...configActual, ...config };
-        // Escribir directo a Firestore
         if (window.guardarConfigSistemaFirebase) {
             await window.guardarConfigSistemaFirebase('estado', {
                 ...config,
@@ -236,14 +234,12 @@ async function toggleDesbloqueo() {
     actualizarUIBloqueo();
 
     try {
-        // Escribir directo a Firestore (sin SyncQueue)
         if (window.guardarConfigSistemaFirebase) {
             await window.guardarConfigSistemaFirebase('estado', {
                 bloqueado: configActual.bloqueoCampos,
                 fechaCambio: new Date().toISOString()
             });
         }
-        // Espejo en localStorage para que las páginas de login/portada lo lean rápido
         localStorage.setItem('minerd_bloqueo_campos', JSON.stringify({
             bloqueado: configActual.bloqueoCampos,
             timestamp: new Date().toISOString()
@@ -696,7 +692,7 @@ async function eliminarDocentesSeleccionados() {
 }
 
 // ============================================
-// ASIGNACIÓN DE GRADOS
+// ASIGNACIÓN DE GRADOS (CORREGIDO)
 // ============================================
 let cedulaAsignacionActual = '';
 let asignacionesActuales = [];
@@ -710,22 +706,78 @@ function obtenerDocentesConAsignaciones() {
     const codigos = AuthSystem.obtenerCodigos();
     const map = {};
     
+    console.log('🔍 [Debug] Datos crudos:', {
+        contrasenas: contrasenas.length,
+        codigos: codigos.length,
+        asignaciones: asignaciones.length
+    });
+    
+    // Procesar contraseñas
     contrasenas.forEach(c => {
-        if (!map[c.cedula]) map[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: c.estado || 'activo', tienePassword: true };
-        else { if (c.nombre) map[c.cedula].nombre = c.nombre; map[c.cedula].estado = c.estado || 'activo'; map[c.cedula].tienePassword = true; }
+        if (!c.cedula || c.cedula.trim() === '') {
+            console.warn('⚠️ Contraseña sin cédula:', c);
+            return;
+        }
+        const cedulaLimpia = c.cedula.trim();
+        if (!map[cedulaLimpia]) {
+            map[cedulaLimpia] = { 
+                cedula: cedulaLimpia, 
+                nombre: c.nombre || 'Sin nombre', 
+                asignaciones: [], 
+                estado: c.estado || 'activo', 
+                tienePassword: true 
+            };
+        } else {
+            if (c.nombre) map[cedulaLimpia].nombre = c.nombre;
+            map[cedulaLimpia].estado = c.estado || 'activo';
+            map[cedulaLimpia].tienePassword = true;
+        }
     });
     
+    // Procesar códigos
     codigos.forEach(c => {
-        if (!map[c.cedula]) map[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: 'pendiente', tienePassword: false };
-        else { if (c.nombre) map[c.cedula].nombre = c.nombre; }
+        if (!c.cedula || c.cedula.trim() === '') {
+            console.warn('⚠️ Código sin cédula:', c);
+            return;
+        }
+        const cedulaLimpia = c.cedula.trim();
+        if (!map[cedulaLimpia]) {
+            map[cedulaLimpia] = { 
+                cedula: cedulaLimpia, 
+                nombre: c.nombre || 'Sin nombre', 
+                asignaciones: [], 
+                estado: 'pendiente', 
+                tienePassword: false 
+            };
+        } else {
+            if (c.nombre) map[cedulaLimpia].nombre = c.nombre;
+        }
     });
     
+    // Procesar asignaciones
     asignaciones.forEach(a => {
-        if (map[a.cedula]) map[a.cedula].asignaciones = a.asignaciones || [];
-        else map[a.cedula] = { cedula: a.cedula, nombre: 'Sin nombre', asignaciones: a.asignaciones || [], estado: 'activo', tienePassword: false };
+        if (!a.cedula || a.cedula.trim() === '') {
+            console.warn('⚠️ Asignación sin cédula:', a);
+            return;
+        }
+        const cedulaLimpia = a.cedula.trim();
+        if (map[cedulaLimpia]) {
+            map[cedulaLimpia].asignaciones = a.asignaciones || [];
+        } else {
+            map[cedulaLimpia] = { 
+                cedula: cedulaLimpia, 
+                nombre: 'Sin nombre', 
+                asignaciones: a.asignaciones || [], 
+                estado: 'activo', 
+                tienePassword: false 
+            };
+        }
     });
     
-    return Object.values(map).sort((a, b) => {
+    const docentes = Object.values(map);
+    console.log('✅ [Debug] Docentes procesados:', docentes.length, docentes);
+    
+    return docentes.sort((a, b) => {
         const aTiene = a.asignaciones && a.asignaciones.length > 0;
         const bTiene = b.asignaciones && b.asignaciones.length > 0;
         if (aTiene && !bTiene) return -1;
@@ -744,7 +796,10 @@ function cargarListaDocentesAsignacion(filtro = '') {
     
     if (filtro && filtro.trim() !== '') {
         const termino = filtro.trim().toLowerCase();
-        docentes = docentes.filter(d => (d.nombre || '').toLowerCase().includes(termino) || d.cedula.includes(termino));
+        docentes = docentes.filter(d => 
+            (d.nombre || '').toLowerCase().includes(termino) || 
+            (d.cedula || '').includes(termino)
+        );
     }
     
     contador.textContent = `${docentes.length} docentes`;
@@ -763,13 +818,16 @@ function cargarListaDocentesAsignacion(filtro = '') {
                      '<span class="badge-estado-docente activo">✅</span>');
         const checked = docentesSeleccionados.has(d.cedula) ? 'checked' : '';
         
-        return `<div class="docente-item ${sel}" data-cedula="${d.cedula}" onclick="seleccionarDocenteAsignacion('${d.cedula}')">
+        const nombreEscapado = (d.nombre || 'Sin nombre').replace(/'/g, "\\'");
+        const cedulaEscapada = (d.cedula || '').replace(/'/g, "\\'");
+        
+        return `<div class="docente-item ${sel}" data-cedula="${d.cedula}" onclick="seleccionarDocenteAsignacion('${cedulaEscapada}')">
             <div class="checkbox-docente-item" onclick="event.stopPropagation()">
-                <input type="checkbox" ${checked} onchange="toggleSeleccionDocente('${d.cedula}', event)" title="Seleccionar para eliminar">
+                <input type="checkbox" ${checked} onchange="toggleSeleccionDocente('${cedulaEscapada}', event)" title="Seleccionar para eliminar">
             </div>
             <div class="docente-info">
-                <span class="docente-nombre">${d.nombre || 'Sin nombre'} ${badge}</span>
-                <span class="docente-cedula">📋 ${d.cedula}</span>
+                <span class="docente-nombre">${nombreEscapado} ${badge}</span>
+                <span class="docente-cedula">📋 ${d.cedula || 'Sin cédula'}</span>
             </div>
             <span class="docente-grados-count ${cero}">${cant}/8</span>
         </div>`;
@@ -799,11 +857,9 @@ function limpiarBusquedaDocentes() {
     if (cedulaAsignacionActual) seleccionarDocenteAsignacion(cedulaAsignacionActual);
 }
 
-// ✅ FUNCIÓN CORREGIDA PARA SELECCIONAR DOCENTE
 function seleccionarDocenteAsignacion(cedula) {
     console.log("👆 Intentando seleccionar docente:", cedula);
     
-    // 1. Buscar el docente en la caché actual
     const docente = listaDocentesCache.find(d => d.cedula === cedula);
     
     if (!docente) {
@@ -812,25 +868,20 @@ function seleccionarDocenteAsignacion(cedula) {
         return;
     }
 
-    // 2. Actualizar variables globales
     cedulaAsignacionActual = cedula;
-    // Clonar las asignaciones para no modificar la referencia directa hasta guardar
     asignacionesActuales = (docente.asignaciones || []).map(a => ({ ...a }));
     
     console.log("✅ Docente seleccionado. Asignaciones cargadas:", asignacionesActuales.length);
 
-    // 3. Mostrar/Ocultar paneles
     const panelSin = document.getElementById('panelSinSeleccion');
     const panelEd = document.getElementById('panelEdicionDocente');
     
     if (panelSin) panelSin.style.display = 'none';
     if (panelEd) {
         panelEd.style.display = 'block';
-        // Forzar scroll hacia arriba del panel de edición
         panelEd.scrollTop = 0; 
     }
 
-    // 4. Actualizar datos visuales del header del panel
     const elNombre = document.getElementById('asignacionNombre'); 
     if (elNombre) elNombre.textContent = docente.nombre || 'Sin nombre';
     
@@ -845,10 +896,7 @@ function seleccionarDocenteAsignacion(cedula) {
         else badge.innerHTML = '<span class="badge-estado-docente activo">✅ Activo</span>';
     }
 
-    // 5. Renderizar los grados ya asignados
     renderizarGradosAsignados();
-    
-    // 6. Actualizar visualmente la lista izquierda (para marcar el seleccionado)
     cargarListaDocentesAsignacion(busquedaActual);
 }
 
@@ -907,7 +955,11 @@ function agregarAsignacionCompleta() {
 async function guardarAsignacionFinal() {
     if (!cedulaAsignacionActual) { mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error'); return; }
     
+    console.log('💾 Guardando asignaciones para:', cedulaAsignacionActual, asignacionesActuales);
+    
     const res = await AuthSystem.guardarAsignacionesDocente(cedulaAsignacionActual, asignacionesActuales);
+    
+    console.log('📡 Resultado:', res);
     
     if (res.exito) {
         mostrarMensajeAsignacion('✅ Guardadas correctamente', 'exito');
@@ -1023,24 +1075,19 @@ async function restablecerPasswordAdmin() {
 document.addEventListener('DOMContentLoaded', async function() {
     console.log("🚀 Inicializando admin.js...");
 
-    // 1) Cargar datos de Firebase
     if (window.cargarDatosInicialesFirebase) {
         await window.cargarDatosInicialesFirebase();
     }
-    // 2) Escuchar cambios en tiempo real
     if (window.escucharCambiosFirebase) {
         window.escucharCambiosFirebase();
     }
 
-    // 3) Cargar apariencia (localStorage)
     cargarApariencia();
     aplicarApariencia();
 
-    // 4) Cargar configuración (Firestore)
     await cargarConfiguracion();
     actualizarUIBloqueo();
 
-    // 5) Renderizar tablas
     actualizarEstadisticas();
     actualizarTablaContrasenas();
     actualizarTablaHistorial();
@@ -1049,7 +1096,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     const huellaInfo = document.getElementById('huellaInfo');
     if (huellaInfo) huellaInfo.textContent = AuthSystem.generarHuellaEquipo();
 
-    // 6) Formulario de generar código
     const formGenerar = document.getElementById('formGenerarCodigo');
     if (formGenerar) {
         formGenerar.addEventListener('submit', async (e) => {
@@ -1072,10 +1118,8 @@ document.addEventListener('DOMContentLoaded', async function() {
 
             const huellaEquipo = AuthSystem.generarHuellaEquipo();
 
-            // Guardar código de acceso (escribe a Firestore dentro de AuthSystem)
             await AuthSystem.guardarCodigoAccesoDocente(cedula, '', codigoAcceso, huellaEquipo, nombre);
 
-            // Guardar en historial de códigos (Firestore)
             try {
                 if (window.guardarCodigoFirebase) {
                     await window.guardarCodigoFirebase(cedula, {
@@ -1090,7 +1134,6 @@ document.addEventListener('DOMContentLoaded', async function() {
                 return;
             }
 
-            // Mostrar resultado
             document.getElementById('codigoAccesoResultado').textContent = codigoAcceso;
             document.getElementById('cedulaResultado').textContent = cedula;
             document.getElementById('nombreResultado').textContent = nombre;
@@ -1108,7 +1151,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         });
     }
 
-    // 7) Formateo de cédula
     const inputCedula = document.getElementById('cedulaAdmin');
     if (inputCedula) {
         inputCedula.addEventListener('input', function(e) {
@@ -1121,7 +1163,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         });
     }
 
-    // 8) Límite de 15 caracteres en código de acceso
     const inputCodigoAcceso = document.getElementById('codigoAccesoAdmin');
     if (inputCodigoAcceso) {
         inputCodigoAcceso.addEventListener('input', function(e) {
@@ -1129,7 +1170,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         });
     }
 
-    // 9) Listener en tiempo real: cuando Firestore actualiza, re-renderizar
     window.addEventListener('firebaseDatosActualizados', function(e) {
         const coleccion = e.detail && e.detail.coleccion;
         console.log('🔄 [Admin] Datos actualizados en tiempo real:', coleccion);
@@ -1217,7 +1257,7 @@ function copiarCodigoFallback(codigo, callbackOcultar) {
 }
 
 // ============================================
-// 👑 SESIÓN DE ADMINISTRADOR (sessionStorage vía AuthSystem)
+// 👑 SESIÓN DE ADMINISTRADOR
 // ============================================
 function guardarSesionAdmin(datosAdmin = {}) {
     return AuthSystem.guardarSesionAdmin(datosAdmin);
