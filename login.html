@@ -9,7 +9,6 @@
 <title>Validación de Acceso - MINERD</title>
 <link rel="stylesheet" href="auth.css">
 <style>
-/* Estilos completos mantenidos igual */
 #selectorGrados .bienvenida-contenido { max-width: 700px !important; }
 #selectorGrados #listaGrados { max-height: 400px; overflow-y: auto; padding: 5px; }
 #selectorGrados #listaGrados::-webkit-scrollbar { width: 6px; }
@@ -358,13 +357,11 @@ function actualizarNombreEnFooter(cedula) {
         return;
     }
 
-    // ✅ CORRECCIÓN: Verificar si AuthSystem y los datos están listos
     if (typeof AuthSystem === 'undefined') {
         console.warn('⚠️ AuthSystem no definido aún');
         return;
     }
 
-    // Si los datos de Firebase aún no han cargado, esperar un poco y reintentar
     if (!window.__datosFirebase || !window.__datosFirebase.listo) {
         console.log('⏳ Esperando datos de Firebase para reconocer cédula...');
         setTimeout(() => actualizarNombreEnFooter(cedula), 500);
@@ -703,7 +700,6 @@ function mostrarBienvenidaGrande(cedula, nombre) {
 }
 
 document.addEventListener('DOMContentLoaded', async function() {
-    // ✅ CAMBIO: Cargar datos de Firebase antes de cualquier cosa
     if (window.cargarDatosInicialesFirebase) {
         await window.cargarDatosInicialesFirebase();
     }
@@ -712,7 +708,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
     setTimeout(() => { verificarBloqueoYActualizar(); }, 500);
 
-    // ✅ CAMBIO: Listener de Firestore en tiempo real para bloqueo
     window.addEventListener('firebaseDatosActualizados', function(e) {
         if (e.detail && e.detail.coleccion === 'configuracion_sistema') {
             verificarBloqueoYActualizar();
@@ -729,7 +724,6 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     setInterval(verificarBloqueoYActualizar, 3000);
 
-    // Bypass de admin por huella
     try {
         const huellaActual = AuthSystem.generarHuellaEquipo();
         const huellaAutorizada = 'RD-4E345649-81536864';
@@ -754,14 +748,14 @@ document.addEventListener('DOMContentLoaded', async function() {
 });
 
 // ======================================================
-// ✅ LOGIN PRINCIPAL - BYPASS ADMIN POR CÓDIGO (verifica Firestore)
+// ✅ LOGIN PRINCIPAL - CON VERIFICACIÓN DIRECTA A FIREBASE
 // ======================================================
 document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
     e.preventDefault();
     const cedula = document.getElementById('cedula').value.trim();
     const codigoIngresado = document.getElementById('codigoAccesoLogin').value;
 
-    // 👑 BYPASS DE ADMINISTRADOR (verifica contra Firestore)
+    // 👑 BYPASS DE ADMINISTRADOR
     if (await esCodigoAdmin(codigoIngresado)) {
         console.log('👑 [ADMIN] Código de administrador detectado');
         guardarSesionAdmin({ cedula: 'ADMIN', usuario: 'admin', nombre: 'Administrador' });
@@ -783,7 +777,7 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
         return;
     }
 
-    // ✅ LOGIN DE DOCENTE (normal)
+    // ✅ VALIDACIONES BÁSICAS
     if (!AuthSystem.validarCedula(cedula)) {
         mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato: 000-0000000-0');
         return;
@@ -793,29 +787,109 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
         return;
     }
 
-    // ✅ CORRECCIÓN: Asegurar que los datos estén listos antes de validar
+    // ✅ ESPERAR A QUE LOS DATOS ESTÉN LISTOS
     if (!window.__datosFirebase || !window.__datosFirebase.listo) {
-        mostrarError('mensajeErrorLogin', 'Cargando datos del sistema... Por favor espere un momento e intente nuevamente.');
-        if (window.cargarDatosInicialesFirebase) await window.cargarDatosInicialesFirebase();
-        // Reintentar validación después de cargar
-        setTimeout(() => {
-             const resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
-             if (resultado.exito) {
-                 procesarLoginExitoso(cedula, resultado);
-             } else {
-                 mostrarError('mensajeErrorLogin', resultado.mensaje);
-             }
-        }, 1000);
+        mostrarError('mensajeErrorLogin', '⏳ Cargando datos del sistema... Por favor espere.');
+        if (window.cargarDatosInicialesFirebase) {
+            await window.cargarDatosInicialesFirebase();
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+
+    // ✅ INTENTO 1: Buscar en memoria local
+    let resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
+    
+    if (resultado.exito) {
+        procesarLoginExitoso(cedula, resultado);
         return;
     }
 
-    const resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
-    if (!resultado.exito) {
-        mostrarError('mensajeErrorLogin', resultado.mensaje);
+    // ✅ INTENTO 2: Recargar datos de Firebase y reintentar
+    console.log('⚠️ No encontrado en memoria, recargando desde Firebase...');
+    mostrarError('mensajeErrorLogin', '🔄 Verificando credenciales con el servidor...');
+    
+    if (window.cargarContrasenasDesdeFirebase) {
+        await window.cargarContrasenasDesdeFirebase();
+    } else if (window.cargarDatosInicialesFirebase) {
+        await window.cargarDatosInicialesFirebase();
+    }
+    
+    await new Promise(resolve => setTimeout(resolve, 1500));
+
+    // ✅ INTENTO 3: Buscar nuevamente en memoria
+    resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
+    
+    if (resultado.exito) {
+        procesarLoginExitoso(cedula, resultado);
         return;
     }
 
-    procesarLoginExitoso(cedula, resultado);
+    // ✅ INTENTO 4: Consulta DIRECTA a Firebase (último recurso)
+    console.log('⚠️ Intentando consulta directa a Firebase...');
+    try {
+        if (window.db && window.doc && window.getDoc) {
+            const docRef = window.doc(window.db, 'contrasenas', cedula);
+            const docSnap = await window.getDoc(docRef);
+            
+            if (docSnap.exists()) {
+                const data = docSnap.data();
+                console.log('📄 Documento encontrado directamente en Firebase:', data);
+                
+                if (data.estado === 'bloqueado') {
+                    mostrarError('mensajeErrorLogin', `🔒 Su acceso ha sido bloqueado.\nMotivo: ${data.motivoBloqueo || 'Sin motivo'}`);
+                    return;
+                }
+                if (data.estado === 'pausado') {
+                    mostrarError('mensajeErrorLogin', '⏸️ Su acceso ha sido pausado por el administrador.');
+                    return;
+                }
+                
+                if (data.codigoAcceso && data.codigoAcceso === codigoIngresado) {
+                    const session = {
+                        cedula: cedula,
+                        codigo: data.codigo || '',
+                        nombre: data.nombre || '',
+                        fechaAcceso: new Date().toISOString(),
+                        huellaEquipo: AuthSystem.generarHuellaEquipo(),
+                        tipoAcceso: 'codigoAcceso'
+                    };
+                    sessionStorage.setItem(AuthSystem.SESSION_KEY, JSON.stringify(session));
+                    
+                    resultado = { exito: true, mensaje: 'Acceso exitoso', session: session };
+                    procesarLoginExitoso(cedula, resultado);
+                    return;
+                }
+                
+                if (data.contrasenaAlternativa) {
+                    const hashIngresado = AuthSystem.hashPassword(codigoIngresado);
+                    if (data.contrasenaAlternativa === hashIngresado) {
+                        const session = {
+                            cedula: cedula,
+                            codigo: data.codigo || '',
+                            nombre: data.nombre || '',
+                            fechaAcceso: new Date().toISOString(),
+                            huellaEquipo: AuthSystem.generarHuellaEquipo(),
+                            tipoAcceso: 'contrasenaAlternativa'
+                        };
+                        sessionStorage.setItem(AuthSystem.SESSION_KEY, JSON.stringify(session));
+                        resultado = { exito: true, mensaje: 'Acceso exitoso', session: session };
+                        procesarLoginExitoso(cedula, resultado);
+                        return;
+                    }
+                }
+                
+                mostrarError('mensajeErrorLogin', '❌ Código de acceso incorrecto');
+                return;
+            } else {
+                mostrarError('mensajeErrorLogin', '❌ No se encontró un código de acceso para esta cédula. Contacte al administrador.');
+                return;
+            }
+        }
+    } catch (error) {
+        console.error('❌ Error en consulta directa a Firebase:', error);
+    }
+
+    mostrarError('mensajeErrorLogin', resultado.mensaje || '❌ No se pudo validar el acceso. Intente nuevamente.');
 });
 
 function procesarLoginExitoso(cedula, resultado) {
