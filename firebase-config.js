@@ -3,6 +3,7 @@
 // PROYECTO: Registro de Grado Digital RD
 // ✅ CONEXIÓN CENTRALIZADA + TODAS LAS FUNCIONES DE SYNC
 // ✅ MIGRACIÓN: Todo va directo a Firestore (sin SyncQueue)
+// ✅ EXPORTA TAMBIÉN doc, setDoc, etc. para admin.html
 // ======================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -303,7 +304,7 @@ async function eliminarDocenteCompleto(cedula) {
 
     // 1) contrasenas
     await deleteDoc(doc(db, 'contrasenas', cedulaLimpia)).catch(() => {});
-    // 2) codigos (puede haber varios docs con esa cédula como id)
+    // 2) codigos
     await deleteDoc(doc(db, 'codigos', cedulaLimpia)).catch(() => {});
     // 3) asignaciones
     await deleteDoc(doc(db, 'asignaciones', cedulaLimpia)).catch(() => {});
@@ -481,8 +482,16 @@ window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
 document.dispatchEvent(new CustomEvent('firebaseListo'));
 console.log('✅ Firebase Centralizado: CARGADO Y DISPONIBLE (con todas las funciones de sync)');
 
+// ======================================================
+// ✅ EXPORTACIONES (para import { ... } from './firebase-config.js')
+// ======================================================
 export {
+  // Servicios
   db, auth, storage, firebaseDisponible,
+  // Funciones de Firestore (para admin.html y otros)
+  collection, doc, setDoc, getDoc, getDocs, deleteDoc,
+  onSnapshot, addDoc, updateDoc, query, where,
+  // Funciones de sincronización
   cargarDatosInicialesFirebase,
   escucharCambiosFirebase,
   guardarCodigoFirebase,
