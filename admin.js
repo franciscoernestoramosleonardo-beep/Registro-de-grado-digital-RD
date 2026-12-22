@@ -5,6 +5,7 @@ ADMIN.JS - CON ASIGNACIÓN DE SECCIÓN Y TANDA
 ✅ MODIFICACIÓN 1: Código corto automático (6-15 dígitos numéricos si se deja vacío)
 ✅ MODIFICACIÓN 2: Contraseña alternativa del docente
 ✅ CORREGIDO: Eliminación en Firebase + Listener tiempo real + await en guardarAsignacionFinal
+✅ CORREGIDO: Lista de docentes en asignación se actualiza correctamente
 ============================================ */
 
 // ============================================
@@ -755,31 +756,105 @@ let listaDocentesCache = [];
 let busquedaActual = '';
 const COLORES_GRADOS = { 'Primer Grado': 'primero', 'Segundo Grado': 'segundo', 'Tercer Grado': 'tercero', 'Cuarto Grado': 'cuarto', 'Quinto Grado': 'quinto', 'Sexto Grado': 'sexto' };
 
-// ✅ CORRECCIÓN: Validación de cédulas nulas/vacías
+// ✅ FUNCIÓN CORREGIDA: Obtener todos los docentes registrados
 function obtenerDocentesConAsignaciones() {
+    console.log('🔍 Obteniendo docentes con asignaciones...');
+    
     const asignaciones = AuthSystem.obtenerAsignacionesCompletas ? AuthSystem.obtenerAsignacionesCompletas() : [];
     const contrasenas = AuthSystem.obtenerContrasenas();
     const codigos = AuthSystem.obtenerCodigos();
+    
+    console.log('📊 Datos disponibles:', {
+        contrasenas: contrasenas.length,
+        codigos: codigos.length,
+        asignaciones: asignaciones.length
+    });
+    
     const map = {};
     
+    // Función helper para validar cédula
     const safeCed = c => c && c.cedula && String(c.cedula).trim() !== '' ? String(c.cedula).trim() : null;
 
+    // 1. Procesar contraseñas (docentes con código de acceso)
     contrasenas.forEach(c => {
-        const ced = safeCed(c); if (!ced) return;
-        if (!map[ced]) map[ced] = { cedula: ced, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: c.estado || 'activo', tienePassword: true };
-        else { if (c.nombre) map[ced].nombre = c.nombre; map[ced].estado = c.estado || 'activo'; map[ced].tienePassword = true; }
+        const ced = safeCed(c);
+        if (!ced) {
+            console.warn('⚠️ Contraseña sin cédula válida:', c);
+            return;
+        }
+        
+        if (!map[ced]) {
+            map[ced] = {
+                cedula: ced,
+                nombre: c.nombre || 'Sin nombre',
+                asignaciones: [],
+                estado: c.estado || 'activo',
+                tienePassword: true,
+                codigoAcceso: c.codigoAcceso || ''
+            };
+        } else {
+            if (c.nombre) map[ced].nombre = c.nombre;
+            map[ced].estado = c.estado || 'activo';
+            map[ced].tienePassword = true;
+            if (c.codigoAcceso) map[ced].codigoAcceso = c.codigoAcceso;
+        }
     });
+    
+    // 2. Procesar códigos (historial)
     codigos.forEach(c => {
-        const ced = safeCed(c); if (!ced) return;
-        if (!map[ced]) map[ced] = { cedula: ced, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: 'pendiente', tienePassword: false };
-        else { if (c.nombre) map[ced].nombre = c.nombre; }
+        const ced = safeCed(c);
+        if (!ced) {
+            console.warn('⚠️ Código sin cédula válida:', c);
+            return;
+        }
+        
+        if (!map[ced]) {
+            map[ced] = {
+                cedula: ced,
+                nombre: c.nombre || 'Sin nombre',
+                asignaciones: [],
+                estado: c.estado || 'pendiente',
+                tienePassword: false,
+                codigoAcceso: ''
+            };
+        } else {
+            if (c.nombre) map[ced].nombre = c.nombre;
+        }
     });
+    
+    // 3. Procesar asignaciones
     asignaciones.forEach(a => {
-        const ced = safeCed(a); if (!ced) return;
-        if (map[ced]) map[ced].asignaciones = a.asignaciones || [];
-        else map[ced] = { cedula: ced, nombre: 'Sin nombre', asignaciones: a.asignaciones || [], estado: 'activo', tienePassword: false };
+        const ced = safeCed(a);
+        if (!ced) {
+            console.warn('⚠️ Asignación sin cédula válida:', a);
+            return;
+        }
+        
+        if (map[ced]) {
+            map[ced].asignaciones = a.asignaciones || [];
+            map[ced].fechaAsignacion = a.fechaAsignacion || null;
+            map[ced].fechaActualizacion = a.fechaActualizacion || null;
+        } else {
+            map[ced] = {
+                cedula: ced,
+                nombre: 'Sin nombre',
+                asignaciones: a.asignaciones || [],
+                estado: 'activo',
+                tienePassword: false,
+                codigoAcceso: '',
+                fechaAsignacion: a.fechaAsignacion || null,
+                fechaActualizacion: a.fechaActualizacion || null
+            };
+        }
     });
-    return Object.values(map).sort((a, b) => {
+    
+    const docentes = Object.values(map);
+    
+    console.log('✅ Total de docentes encontrados:', docentes.length);
+    console.log('📋 Lista de docentes:', docentes);
+    
+    // Ordenar: primero los que tienen asignaciones, luego por nombre
+    return docentes.sort((a, b) => {
         const aTiene = a.asignaciones && a.asignaciones.length > 0;
         const bTiene = b.asignaciones && b.asignaciones.length > 0;
         if (aTiene && !bTiene) return -1;
@@ -788,21 +863,38 @@ function obtenerDocentesConAsignaciones() {
     });
 }
 
+// ✅ FUNCIÓN CORREGIDA: Cargar lista de docentes en el panel de asignación
 function cargarListaDocentesAsignacion(filtro = '') {
+    console.log('🔄 Cargando lista de docentes con filtro:', filtro);
+    
     const container = document.getElementById('listaDocentesAsignacion');
     const contador = document.getElementById('contadorDocentesLista');
-    if (!container || !contador) return;
-    let docentes = obtenerDocentesConAsignaciones();
-    listaDocentesCache = docentes;
-    if (filtro && filtro.trim() !== '') {
-        const termino = filtro.trim().toLowerCase();
-        docentes = docentes.filter(d => (d.nombre || '').toLowerCase().includes(termino) || (d.cedula || '').includes(termino));
-    }
-    contador.textContent = `${docentes.length} docentes`;
-    if (docentes.length === 0) {
-        container.innerHTML = `<div class="lista-vacia"><span class="icono">📭</span>${filtro ? 'Sin resultados' : 'No hay docentes'}</div>`;
+    
+    if (!container || !contador) {
+        console.error('❌ No se encontraron los elementos del DOM');
         return;
     }
+    
+    let docentes = obtenerDocentesConAsignaciones();
+    listaDocentesCache = docentes;
+    
+    // Aplicar filtro si existe
+    if (filtro && filtro.trim() !== '') {
+        const termino = filtro.trim().toLowerCase();
+        docentes = docentes.filter(d => 
+            (d.nombre || '').toLowerCase().includes(termino) || 
+            (d.cedula || '').includes(termino)
+        );
+    }
+    
+    contador.textContent = `${docentes.length} docentes`;
+    
+    if (docentes.length === 0) {
+        container.innerHTML = `<div class="lista-vacia"><span class="icono">📭</span>${filtro ? 'Sin resultados' : 'No hay docentes registrados'}</div>`;
+        console.log('📭 No hay docentes para mostrar');
+        return;
+    }
+    
     container.innerHTML = docentes.map(d => {
         const cant = (d.asignaciones && d.asignaciones.length) || 0;
         const sel = (d.cedula === cedulaAsignacionActual) ? 'seleccionado' : '';
@@ -813,6 +905,7 @@ function cargarListaDocentesAsignacion(filtro = '') {
         const checked = docentesSeleccionados.has(d.cedula) ? 'checked' : '';
         const nomEsc = (d.nombre || 'Sin nombre').replace(/'/g, "\\'");
         const cedEsc = (d.cedula || '').replace(/'/g, "\\'");
+        
         return `<div class="docente-item ${sel}" data-cedula="${d.cedula}" onclick="seleccionarDocenteAsignacion('${cedEsc}')">
             <div class="checkbox-docente-item" onclick="event.stopPropagation()">
                 <input type="checkbox" ${checked} onchange="toggleSeleccionDocente('${cedEsc}', event)" title="Seleccionar para eliminar">
@@ -824,7 +917,9 @@ function cargarListaDocentesAsignacion(filtro = '') {
             <span class="docente-grados-count ${cero}">${cant}/8</span>
         </div>`;
     }).join('');
+    
     actualizarUISeleccion();
+    console.log('✅ Lista de docentes renderizada correctamente');
 }
 
 function filtrarListaDocentes() {
