@@ -437,7 +437,7 @@ window.guardarPasswordAdminFirebase = guardarPasswordAdminFirebase;
 window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
 
 document.dispatchEvent(new CustomEvent('firebaseListo'));
-console.log('✅ Firebase Centralizado: CARGADO Y DISPONIBLE (con todas las funciones de sync)');
+console.log('✅ firebase centralizado: cargado y disponible (con todas las funciones de sync)');
 
 export {
   db, auth, storage, firebaseDisponible,

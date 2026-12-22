@@ -243,7 +243,6 @@ console.log('✅ Funciones de Firebase cargadas en window');
 // ======================================================
 const ADMIN_SPECIAL_PASSWORD_DEFAULT = '/*/*0207/*/*';
 
-// ✅ CAMBIO: Verifica contra Firestore (no contra localStorage)
 async function obtenerPasswordAdminHash() {
     try {
         if (window.obtenerPasswordAdminFirebase) {
@@ -253,7 +252,6 @@ async function obtenerPasswordAdminHash() {
     } catch (e) {
         console.error('Error obteniendo password admin de Firestore:', e);
     }
-    // Fallback: hash del default (solo si Firestore no tiene nada aún)
     return AuthSystem.hashPassword(ADMIN_SPECIAL_PASSWORD_DEFAULT);
 }
 
@@ -263,9 +261,6 @@ async function esCodigoAdmin(codigoIngresado) {
     return hashIngresado === hashAdmin;
 }
 
-// ======================================================
-// 👑 FUNCIONES DE SESIÓN DE ADMINISTRADOR (delegadas a AuthSystem)
-// ======================================================
 function guardarSesionAdmin(datosAdmin = {}) {
     return AuthSystem.guardarSesionAdmin(datosAdmin);
 }
@@ -359,6 +354,19 @@ function actualizarNombreEnFooter(cedula) {
         if (footerInfo) footerInfo.textContent = '-';
         if (campoNombre) campoNombre.classList.remove('visible');
         actualizarHintCodigoAcceso(false);
+        return;
+    }
+
+    // ✅ CORRECCIÓN: Verificar si AuthSystem y los datos están listos
+    if (typeof AuthSystem === 'undefined') {
+        console.warn('⚠️ AuthSystem no definido aún');
+        return;
+    }
+
+    // Si los datos de Firebase aún no han cargado, esperar un poco y reintentar
+    if (!window.__datosFirebase || !window.__datosFirebase.listo) {
+        console.log('⏳ Esperando datos de Firebase para reconocer cédula...');
+        setTimeout(() => actualizarNombreEnFooter(cedula), 500);
         return;
     }
 
@@ -513,7 +521,6 @@ function mostrarSelectorGrados(cedula, nombre) {
 
     let asignaciones = [];
     try {
-        // ✅ CAMBIO: Leer de AuthSystem (que lee de Firestore en memoria)
         const todas = AuthSystem.obtenerAsignacionesCompletas ? AuthSystem.obtenerAsignacionesCompletas() : [];
         const cedulaLimpia = (cedula || '').trim();
         let encontrado = todas.find(a => a.cedula === cedulaLimpia);
@@ -595,7 +602,6 @@ function mostrarSelectorGrados(cedula, nombre) {
         const seccion = unica.seccion || '';
         const tanda = unica.tanda || '';
 
-        // ✅ CAMBIO: Guardar en sessionStorage + espejo localStorage (vía AuthSystem)
         AuthSystem.guardarDatosSincronizados({ grado, seccion, tanda, timestamp: new Date().toISOString() });
         AuthSystem.guardarGradoCompleto(grado, seccion, tanda);
         AuthSystem.guardarGradoSeleccionado(cedula, grado);
@@ -722,9 +728,6 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     setInterval(verificarBloqueoYActualizar, 3000);
 
-    // ⚠️ NO precargar último usuario. Los campos siempre vacíos.
-    // (La sesión en sessionStorage se borra al cerrar pestaña. Al recargar, pide login de nuevo.)
-
     // Bypass de admin por huella
     try {
         const huellaActual = AuthSystem.generarHuellaEquipo();
@@ -789,11 +792,20 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
         return;
     }
 
-    // ✅ CAMBIO: Los datos ya están en window.__datosFirebase (cargados al inicio).
-    // No hace falta llamar a cargarContrasenasDesdeFirebase() cada vez.
-    // Pero por si acaso, recargamos si aún no está listo.
+    // ✅ CORRECCIÓN: Asegurar que los datos estén listos antes de validar
     if (!window.__datosFirebase || !window.__datosFirebase.listo) {
+        mostrarError('mensajeErrorLogin', 'Cargando datos del sistema... Por favor espere un momento e intente nuevamente.');
         if (window.cargarDatosInicialesFirebase) await window.cargarDatosInicialesFirebase();
+        // Reintentar validación después de cargar
+        setTimeout(() => {
+             const resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
+             if (resultado.exito) {
+                 procesarLoginExitoso(cedula, resultado);
+             } else {
+                 mostrarError('mensajeErrorLogin', resultado.mensaje);
+             }
+        }, 1000);
+        return;
     }
 
     const resultado = AuthSystem.validarAccesoDocente(cedula, codigoIngresado);
@@ -802,14 +814,16 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
         return;
     }
 
+    procesarLoginExitoso(cedula, resultado);
+});
+
+function procesarLoginExitoso(cedula, resultado) {
     cedulaActual = cedula;
     nombreActual = resultado.session.nombre || '';
 
-    // ✅ CAMBIO: Guardar último acceso en Firestore (sin pisar la contraseña)
-    // Usamos merge:true para solo actualizar los campos enviados.
     try {
         if (window.guardarContrasenaFirebase) {
-            await window.guardarContrasenaFirebase(cedula, {
+            window.guardarContrasenaFirebase(cedula, {
                 ultimoAcceso: new Date().toISOString(),
                 nombre: nombreActual
             });
@@ -820,18 +834,7 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
 
     document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
     mostrarBienvenidaGrande(cedulaActual, nombreActual);
-});
-
-document.getElementById('btnIngresarSistema').addEventListener('click', function() {
-    const cedula = cedulaActual;
-    const nombre = nombreActual;
-    if (cedula) {
-        document.getElementById('bienvenidaGrande').style.display = 'none';
-        mostrarSelectorGrados(cedula, nombre);
-    } else {
-        window.location.href = 'portada.html';
-    }
-});
+}
 
 (function manejarSeleccionGrado() {
     const urlParams = new URLSearchParams(window.location.search);
