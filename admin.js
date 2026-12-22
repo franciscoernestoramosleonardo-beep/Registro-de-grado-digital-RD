@@ -6,6 +6,7 @@ ADMIN.JS - CON ASIGNACIÓN DE SECCIÓN Y TANDA
 ✅ Apariencia en localStorage (UI)
 ✅ Listener en tiempo real para re-renderizar tablas
 ============================================ */
+
 // ============================================
 // CONFIGURACIÓN DE APARIENCIA (localStorage - UI)
 // ============================================
@@ -17,6 +18,7 @@ let configApariencia = {
     colorPrincipal: '#002D62',
     tamanoFuente: '14'
 };
+
 function cargarApariencia() {
     try {
         const guardado = localStorage.getItem(APARIENCIA_KEY);
@@ -27,11 +29,13 @@ function cargarApariencia() {
     } catch (e) { console.error('Error cargando apariencia:', e); }
     return configApariencia;
 }
+
 function guardarApariencia() {
     try {
         localStorage.setItem(APARIENCIA_KEY, JSON.stringify(configApariencia));
     } catch (e) { console.error('Error guardando apariencia:', e); }
 }
+
 function aplicarApariencia() {
     const root = document.documentElement;
     if (configApariencia.modoOscuro) {
@@ -48,10 +52,13 @@ function aplicarApariencia() {
     root.style.setProperty('--color-principal', configApariencia.colorPrincipal);
     root.style.setProperty('--tamano-fuente', configApariencia.tamanoFuente + 'px');
     document.body.style.fontSize = configApariencia.tamanoFuente + 'px';
+
+    // Sincronizar inputs con el estado actual
     const elOscuro = document.getElementById('aparienciaOscuro');
     if (elOscuro) elOscuro.checked = configApariencia.modoOscuro;
     const elLabelOscuro = document.getElementById('aparienciaOscuroLabel');
     if (elLabelOscuro) elLabelOscuro.textContent = configApariencia.modoOscuro ? 'Activo' : 'Inactivo';
+    
     const elFondo = document.getElementById('aparienciaFondo');
     if (elFondo) elFondo.value = configApariencia.colorFondo;
     const elTexto = document.getElementById('aparienciaTexto');
@@ -60,11 +67,13 @@ function aplicarApariencia() {
     if (elPrincipal) elPrincipal.value = configApariencia.colorPrincipal;
     const elFuente = document.getElementById('aparienciaFuente');
     if (elFuente) elFuente.value = configApariencia.tamanoFuente;
+
     const elToggle2 = document.getElementById('toggleTemaOscuro2');
     if (elToggle2) elToggle2.checked = configApariencia.modoOscuro;
     const elLabelToggle2 = document.getElementById('toggleTemaOscuroLabel2');
     if (elLabelToggle2) elLabelToggle2.textContent = configApariencia.modoOscuro ? 'Activo' : 'Inactivo';
 }
+
 function aplicarModoOscuro(activado) {
     configApariencia.modoOscuro = activado;
     const elLabelOscuro = document.getElementById('aparienciaOscuroLabel');
@@ -73,6 +82,7 @@ function aplicarModoOscuro(activado) {
     if (elToggle2) elToggle2.checked = activado;
     const elLabelToggle2 = document.getElementById('toggleTemaOscuroLabel2');
     if (elLabelToggle2) elLabelToggle2.textContent = activado ? 'Activo' : 'Inactivo';
+    
     const root = document.documentElement;
     if (activado) {
         root.style.setProperty('--color-fondo', '#1a202c');
@@ -88,32 +98,38 @@ function aplicarModoOscuro(activado) {
     guardarApariencia();
     mostrarNotificacionAdmin(activado ? '🌙 Modo oscuro activado' : '☀️ Modo claro activado', 'info');
 }
+
 function aplicarColorFondo(color) {
     configApariencia.colorFondo = color;
     if (!configApariencia.modoOscuro) document.documentElement.style.setProperty('--color-fondo', color);
     guardarApariencia();
 }
+
 function aplicarColorTexto(color) {
     configApariencia.colorTexto = color;
     if (!configApariencia.modoOscuro) document.documentElement.style.setProperty('--color-texto', color);
     guardarApariencia();
 }
+
 function aplicarColorPrincipal(color) {
     configApariencia.colorPrincipal = color;
     document.documentElement.style.setProperty('--color-principal', color);
     guardarApariencia();
 }
+
 function aplicarTamanoFuente(tamano) {
     configApariencia.tamanoFuente = tamano;
     document.documentElement.style.setProperty('--tamano-fuente', tamano + 'px');
     document.body.style.fontSize = tamano + 'px';
     guardarApariencia();
 }
+
 function guardarConfigApariencia() {
     guardarApariencia();
     mostrarNotificacionAdmin('✅ Configuración de apariencia guardada', 'exito');
     cerrarModalConfig('modalApariencia');
 }
+
 function resetearApariencia() {
     if (!confirm('¿Restablecer todos los valores de apariencia a los predeterminados?')) return;
     configApariencia = { modoOscuro: false, colorFondo: '#f0f4f8', colorTexto: '#1a202c', colorPrincipal: '#002D62', tamanoFuente: '14' };
@@ -121,6 +137,7 @@ function resetearApariencia() {
     aplicarApariencia();
     mostrarNotificacionAdmin('🔄 Apariencia restablecida', 'exito');
 }
+
 function toggleTemaOscuro2() {
     const toggle = document.getElementById('toggleTemaOscuro2');
     if (toggle) aplicarModoOscuro(toggle.checked);
@@ -170,6 +187,7 @@ function abrirModalConfig(modalId) {
         document.body.style.overflow = 'hidden';
     }
 }
+
 function cerrarModalConfig(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
@@ -177,6 +195,7 @@ function cerrarModalConfig(modalId) {
         document.body.style.overflow = '';
     }
 }
+
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
         document.querySelectorAll('.modal-config.activo').forEach(modal => {
@@ -185,6 +204,7 @@ document.addEventListener('keydown', function(e) {
         });
     }
 });
+
 document.querySelectorAll('.modal-config').forEach(modal => {
     modal.addEventListener('click', function(e) {
         if (e.target === this) {
@@ -193,15 +213,18 @@ document.querySelectorAll('.modal-config').forEach(modal => {
         }
     });
 });
+
 function guardarConfigModal(tipo) {
     mostrarNotificacionAdmin(`✅ Configuración de ${tipo} guardada`, 'exito');
     const modalMap = { 'Seguridad': 'modalSeguridad', 'Reportes': 'modalReportes', 'Notificaciones': 'modalNotificaciones', 'Respaldo': 'modalRespaldo', 'Permisos': 'modalPermisos' };
     if (modalMap[tipo]) cerrarModalConfig(modalMap[tipo]);
 }
+
 function guardarConfiguracionGeneral() {
     mostrarNotificacionAdmin('✅ Configuración general guardada', 'exito');
     cerrarModalConfig('modalGeneral');
 }
+
 function generarReporte() { mostrarNotificacionAdmin('📊 Reporte generado exitosamente', 'exito'); }
 function realizarRespaldo() { mostrarNotificacionAdmin('💾 Respaldo completado exitosamente', 'exito'); }
 
@@ -236,6 +259,7 @@ async function toggleDesbloqueo() {
         configActual.bloqueoCampos ? 'warning' : 'exito'
     );
 }
+
 function actualizarUIBloqueo() {
     const btn = document.getElementById('btnDesbloqueo');
     const estadoTexto = document.getElementById('estadoBloqueoTexto');
@@ -252,6 +276,7 @@ function actualizarUIBloqueo() {
         estadoTexto.style.color = '#28a745';
     }
 }
+
 function sincronizarConRegistro() {
     try {
         localStorage.setItem('minerd_bloqueo_campos', JSON.stringify({
@@ -260,6 +285,7 @@ function sincronizarConRegistro() {
         }));
     } catch (e) {}
 }
+
 function mostrarNotificacionAdmin(texto, tipo) {
     const anterior = document.querySelector('.mensaje-flotante-admin');
     if (anterior) anterior.remove();
@@ -293,10 +319,12 @@ function actualizarEstadisticas() {
         const activos = contrasenas.filter(c => (c.estado || 'activo') !== 'bloqueado' && (c.estado || 'activo') !== 'pausado').length;
         const usados = historial.filter(h => h.estado === 'usado').length;
         const pausados = contrasenas.filter(c => c.estado === 'pausado').length;
+        
         const elActivos = document.getElementById('statActivos'); if (elActivos) elActivos.textContent = activos;
         const elUsados = document.getElementById('statUsados'); if (elUsados) elUsados.textContent = usados;
         const elConPass = document.getElementById('statConPassword'); if (elConPass) elConPass.textContent = contrasenas.length;
         const elPausados = document.getElementById('statPausados'); if (elPausados) elPausados.textContent = pausados;
+        
         const elTotalCon = document.getElementById('totalContrasenas'); if (elTotalCon) elTotalCon.textContent = contrasenas.length;
         const elTotalHis = document.getElementById('totalHistorial'); if (elTotalHis) elTotalHis.textContent = historial.length;
     } catch (e) { console.error('Error estadísticas:', e); }
@@ -321,10 +349,12 @@ function actualizarTablaContrasenas(filtro = '') {
     const contador = document.getElementById('contadorResultadosContrasenas');
     if (contador) contador.innerHTML = `Mostrando <strong>${datosFiltrados.length}</strong> de <strong>${contrasenas.length}</strong> resultados`;
     if (!tbody) return;
+    
     if (datosFiltrados.length === 0) {
         tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #718096;">${filtro ? '🔍 Sin resultados' : '📭 No hay contraseñas registradas'}</td></tr>`;
         return;
     }
+    
     tbody.innerHTML = datosFiltrados.map(c => {
         const estado = c.estado || 'activo';
         const esBloqueado = estado === 'bloqueado';
@@ -332,14 +362,18 @@ function actualizarTablaContrasenas(filtro = '') {
         let estadoBadge = esBloqueado ? '<span class="estado-badge bloqueado">🔒 Bloqueado</span>' :
                          (esPausado ? '<span class="estado-badge pausado">⏸️ Pausado</span>' :
                          '<span class="estado-badge activo">✅ Activo</span>');
+        
         const botonBloqueo = esBloqueado ?
             `<button class="btn-bloqueo-tabla desbloquear" onclick="desbloquearDocenteTabla('${c.cedula}')">🔓 Desbloquear</button>` :
             `<button class="btn-bloqueo-tabla" onclick="bloquearDocenteTabla('${c.cedula}')">🔒 Bloquear</button>`;
+            
         const tienePassAlt = c.contrasenaAlternativa && c.contrasenaAlternativa.trim() !== '';
         const celdaPassAlt = tienePassAlt ?
             `<span class="estado-badge usado" title="Tiene contraseña alternativa">🔑 Sí</span>` :
             `<span style="color:#a0aec0;font-size:11px;">— Sin —</span>`;
+            
         const nombreEscapado = (c.nombre || '').replace(/'/g, "\\'");
+        
         return `<tr>
             <td><strong>${c.cedula}</strong></td>
             <td>${c.nombre || 'Sin nombre'}</td>
@@ -360,6 +394,7 @@ function actualizarTablaContrasenas(filtro = '') {
         </tr>`;
     }).join('');
 }
+
 function filtrarContrasenas() { actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim()); }
 function limpiarBusquedaContrasenas() { document.getElementById('buscadorContrasenas').value = ''; actualizarTablaContrasenas(''); }
 
@@ -378,10 +413,12 @@ function actualizarTablaHistorial(filtro = '') {
     const contador = document.getElementById('contadorResultadosHistorial');
     if (contador) contador.innerHTML = `Mostrando <strong>${datosFiltrados.length}</strong> de <strong>${codigos.length}</strong> resultados`;
     if (!tbody) return;
+    
     if (datosFiltrados.length === 0) {
         tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #718096;">${filtro ? '🔍 Sin resultados' : '📭 No hay códigos generados'}</td></tr>`;
         return;
     }
+    
     tbody.innerHTML = datosFiltrados.map(c => `<tr>
         <td><code>${c.codigo}</code></td>
         <td><strong>${c.cedula}</strong></td>
@@ -395,6 +432,7 @@ function actualizarTablaHistorial(filtro = '') {
         </td>
     </tr>`).join('');
 }
+
 function filtrarHistorial() { actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim()); }
 function limpiarBusquedaHistorial() { document.getElementById('buscadorHistorial').value = ''; actualizarTablaHistorial(''); }
 
@@ -410,6 +448,7 @@ async function bloquearDocenteTabla(cedula) {
     actualizarEstadisticas();
     cargarListaDocentesAsignacion();
 }
+
 async function desbloquearDocenteTabla(cedula) {
     if (!confirm('¿Desbloquear al docente ' + cedula + '?')) return;
     const res = await AuthSystem.desbloquearDocente(cedula);
@@ -418,12 +457,14 @@ async function desbloquearDocenteTabla(cedula) {
     actualizarEstadisticas();
     cargarListaDocentesAsignacion();
 }
+
 async function editarNombreDocente(cedula, nombreActual) {
     const nuevo = prompt(`✏️ Editar nombre\nCédula: ${cedula}\nActual: ${nombreActual || '(sin nombre)'}\n\nNuevo nombre:`, nombreActual || '');
     if (nuevo === null || nuevo.trim() === '') return;
     const nombreLimpio = nuevo.trim().toUpperCase();
     if (nombreLimpio === (nombreActual || '').toUpperCase()) { mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); return; }
     if (!confirm(`¿Cambiar a: "${nombreLimpio}"?`)) return;
+    
     const res = await AuthSystem.actualizarNombreDocente(cedula, nombreLimpio);
     mostrarNotificacionAdmin(res.exito ? `✅ ${res.mensaje}` : `❌ ${res.mensaje}`, res.exito ? 'exito' : 'error');
     if (res.exito) {
@@ -433,6 +474,7 @@ async function editarNombreDocente(cedula, nombreActual) {
         actualizarEstadisticas();
     }
 }
+
 async function editarCedulaDocente(cedulaActual) {
     const nueva = prompt(`🆔 Editar cédula\nActual: ${cedulaActual}\n\nNueva (000-0000000-0):`, cedulaActual);
     if (nueva === null) return;
@@ -440,9 +482,11 @@ async function editarCedulaDocente(cedulaActual) {
     let formateada = soloNumeros.length > 0 ? soloNumeros.substring(0, 3) : '';
     if (soloNumeros.length > 3) formateada += '-' + soloNumeros.substring(3, 10);
     if (soloNumeros.length > 10) formateada += '-' + soloNumeros.substring(10, 11);
+    
     if (formateada === cedulaActual) { mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); return; }
     if (!/^\d{3}-\d{7}-\d{1}$/.test(formateada)) { alert('❌ Formato inválido. Use: 000-0000000-0'); return; }
     if (!confirm(`⚠️ ¿Cambiar cédula?\nDE: ${cedulaActual}\nA: ${formateada}\n\nEsto actualizará contraseñas, historial, asignaciones y huellas.`)) return;
+    
     const res = await AuthSystem.actualizarCedulaDocente(cedulaActual, formateada);
     mostrarNotificacionAdmin(res.exito ? `✅ ${res.mensaje}` : `❌ ${res.mensaje}`, res.exito ? 'exito' : 'error');
     if (res.exito) {
@@ -453,6 +497,7 @@ async function editarCedulaDocente(cedulaActual) {
         actualizarEstadisticas();
     }
 }
+
 async function cambiarPassword(cedula) {
     const nueva = prompt('Nueva contraseña para ' + cedula + ':');
     if (nueva && nueva.length >= 6) {
@@ -461,6 +506,7 @@ async function cambiarPassword(cedula) {
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
     } else if (nueva) { alert('❌ Mínimo 6 caracteres'); }
 }
+
 async function cambiarPasswordAlternativa(cedula) {
     const nueva = prompt(`🔐 Contraseña Alternativa para ${cedula}\n\n` +
         `• Esta contraseña es ADICIONAL al código de acceso.\n` +
@@ -469,6 +515,7 @@ async function cambiarPasswordAlternativa(cedula) {
         `• Mínimo 6 caracteres.\n\n` +
         `• Deje VACÍO para ELIMINAR la contraseña alternativa.\n\n` +
         `Nueva contraseña alternativa:`);
+        
     if (nueva === null) return;
     if (nueva.trim() === '') {
         if (!confirm(`¿ELIMINAR la contraseña alternativa del docente ${cedula}?\n\nEl docente solo podrá entrar con su código de acceso original.`)) return;
@@ -478,10 +525,12 @@ async function cambiarPasswordAlternativa(cedula) {
         return;
     }
     if (nueva.length < 6) { alert('❌ La contraseña alternativa debe tener mínimo 6 caracteres'); return; }
+    
     const res = await AuthSystem.cambiarPasswordAlternativa(cedula, nueva);
     mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
     actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
 }
+
 async function pausarDocente(cedula) {
     const res = await AuthSystem.pausarAccesoDocente(cedula);
     mostrarNotificacionAdmin(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje, res.exito ? 'exito' : 'error');
@@ -489,6 +538,7 @@ async function pausarDocente(cedula) {
     actualizarEstadisticas();
     cargarListaDocentesAsignacion();
 }
+
 async function eliminarPassword(cedula) {
     if (!confirm('¿Eliminar contraseña de ' + cedula + '?')) return;
     const res = await AuthSystem.eliminarPasswordDocente(cedula);
@@ -497,6 +547,7 @@ async function eliminarPassword(cedula) {
     actualizarEstadisticas();
     cargarListaDocentesAsignacion();
 }
+
 async function revocarCodigo(codigo) {
     if (!confirm('¿Revocar código ' + codigo + '?')) return;
     const res = await AuthSystem.revocarCodigo(codigo);
@@ -505,6 +556,7 @@ async function revocarCodigo(codigo) {
     actualizarEstadisticas();
     cargarListaDocentesAsignacion();
 }
+
 async function eliminarCodigo(codigo) {
     if (!confirm('¿Eliminar permanentemente el código ' + codigo + '?')) return;
     const res = await AuthSystem.eliminarCodigo(codigo);
@@ -518,6 +570,7 @@ async function eliminarCodigo(codigo) {
 // ELIMINACIÓN DE DOCENTES (individual y múltiple)
 // ============================================
 let docentesSeleccionados = new Set();
+
 function toggleSeleccionDocente(cedula, event) {
     if (event) event.stopPropagation();
     if (docentesSeleccionados.has(cedula)) docentesSeleccionados.delete(cedula);
@@ -525,6 +578,7 @@ function toggleSeleccionDocente(cedula, event) {
     actualizarUISeleccion();
     actualizarVisualSeleccion();
 }
+
 function toggleSeleccionarTodos() {
     const checkbox = document.getElementById('checkboxSeleccionarTodos');
     const docentes = listaDocentesCache;
@@ -533,18 +587,22 @@ function toggleSeleccionarTodos() {
     actualizarUISeleccion();
     actualizarVisualSeleccion();
 }
+
 function actualizarUISeleccion() {
     const contador = document.getElementById('contadorSeleccion');
     const btnEliminar = document.getElementById('btnEliminarMasivo');
     const checkboxTodos = document.getElementById('checkboxSeleccionarTodos');
+    
     if (contador) contador.textContent = `${docentesSeleccionados.size} seleccionados`;
     if (btnEliminar) btnEliminar.disabled = docentesSeleccionados.size === 0;
+    
     if (checkboxTodos) {
         const total = listaDocentesCache.length;
         checkboxTodos.checked = total > 0 && docentesSeleccionados.size === total;
         checkboxTodos.indeterminate = docentesSeleccionados.size > 0 && docentesSeleccionados.size < total;
     }
 }
+
 function actualizarVisualSeleccion() {
     document.querySelectorAll('.docente-item').forEach(item => {
         const cedula = item.getAttribute('data-cedula');
@@ -558,6 +616,7 @@ function actualizarVisualSeleccion() {
         }
     });
 }
+
 async function eliminarDocenteActual() {
     if (!cedulaAsignacionActual) {
         mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error');
@@ -565,7 +624,9 @@ async function eliminarDocenteActual() {
     }
     const docente = listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual);
     const nombre = docente ? (docente.nombre || 'Sin nombre') : cedulaAsignacionActual;
+    
     if (!confirm(`⚠️ ¿ELIMINAR COMPLETAMENTE al docente?\n\n 👤 ${nombre}\n📋 ${cedulaAsignacionActual}\n\nSe eliminará de:\n• Contraseñas\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Datos de boletines\n• Sesión activa\n\n⚠️ Esta acción NO se puede deshacer.`)) return;
+    
     const res = await AuthSystem.eliminarDocenteCompleto(cedulaAsignacionActual);
     if (res.exito) {
         mostrarNotificacionAdmin(`✅ ${res.mensaje}`, 'exito');
@@ -573,10 +634,12 @@ async function eliminarDocenteActual() {
         docentesSeleccionados.delete(cedulaAsignacionActual);
         cedulaAsignacionActual = '';
         asignacionesActuales = [];
+        
         const panelSin = document.getElementById('panelSinSeleccion');
         const panelEd = document.getElementById('panelEdicionDocente');
         if (panelSin) panelSin.style.display = 'block';
         if (panelEd) panelEd.style.display = 'none';
+        
         actualizarEstadisticas();
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
         actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
@@ -587,6 +650,7 @@ async function eliminarDocenteActual() {
         mostrarMensajeAsignacion('❌ ' + res.mensaje, 'error');
     }
 }
+
 async function eliminarDocentesSeleccionados() {
     if (docentesSeleccionados.size === 0) {
         mostrarNotificacionAdmin('⚠️ No hay docentes seleccionados', 'warning');
@@ -597,15 +661,19 @@ async function eliminarDocentesSeleccionados() {
         const d = listaDocentesCache.find(x => x.cedula === ced);
         return `• ${d ? (d.nombre || 'Sin nombre') : ced} (${ced})`;
     }).join('\n');
+    
     if (!confirm(`⚠️ ¿ELIMINAR ${cantidad} DOCENTE(S) COMPLETAMENTE?\n\n${listaNombres}\n\nSe eliminarán de TODOS los lugares del sistema:\n• Contraseñas\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Datos de boletines\n• Sesiones activas\n\n⚠️ Esta acción NO se puede deshacer.`)) return;
+    
     let exitosos = 0;
     let fallidos = 0;
     const lista = Array.from(docentesSeleccionados);
+    
     for (const ced of lista) {
         const res = await AuthSystem.eliminarDocenteCompleto(ced);
         if (res.exito) exitosos++;
         else fallidos++;
     }
+    
     docentesSeleccionados.clear();
     if (cedulaAsignacionActual && !listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual)) {
         cedulaAsignacionActual = '';
@@ -615,11 +683,13 @@ async function eliminarDocentesSeleccionados() {
         if (panelSin) panelSin.style.display = 'block';
         if (panelEd) panelEd.style.display = 'none';
     }
+    
     actualizarEstadisticas();
     actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
     actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
     cargarListaDocentesAsignacion(busquedaActual);
     actualizarUISeleccion();
+    
     let mensaje = `✅ ${exitosos} docente(s) eliminado(s) correctamente`;
     if (fallidos > 0) mensaje += `\n❌ ${fallidos} no se pudieron eliminar`;
     mostrarNotificacionAdmin(mensaje, fallidos > 0 ? 'warning' : 'exito');
@@ -639,18 +709,22 @@ function obtenerDocentesConAsignaciones() {
     const contrasenas = AuthSystem.obtenerContrasenas();
     const codigos = AuthSystem.obtenerCodigos();
     const map = {};
+    
     contrasenas.forEach(c => {
         if (!map[c.cedula]) map[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: c.estado || 'activo', tienePassword: true };
         else { if (c.nombre) map[c.cedula].nombre = c.nombre; map[c.cedula].estado = c.estado || 'activo'; map[c.cedula].tienePassword = true; }
     });
+    
     codigos.forEach(c => {
         if (!map[c.cedula]) map[c.cedula] = { cedula: c.cedula, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: 'pendiente', tienePassword: false };
         else { if (c.nombre) map[c.cedula].nombre = c.nombre; }
     });
+    
     asignaciones.forEach(a => {
         if (map[a.cedula]) map[a.cedula].asignaciones = a.asignaciones || [];
         else map[a.cedula] = { cedula: a.cedula, nombre: 'Sin nombre', asignaciones: a.asignaciones || [], estado: 'activo', tienePassword: false };
     });
+    
     return Object.values(map).sort((a, b) => {
         const aTiene = a.asignaciones && a.asignaciones.length > 0;
         const bTiene = b.asignaciones && b.asignaciones.length > 0;
@@ -659,21 +733,27 @@ function obtenerDocentesConAsignaciones() {
         return (a.nombre || '').localeCompare(b.nombre || '');
     });
 }
+
 function cargarListaDocentesAsignacion(filtro = '') {
     const container = document.getElementById('listaDocentesAsignacion');
     const contador = document.getElementById('contadorDocentesLista');
     if (!container || !contador) return;
+    
     let docentes = obtenerDocentesConAsignaciones();
     listaDocentesCache = docentes;
+    
     if (filtro && filtro.trim() !== '') {
         const termino = filtro.trim().toLowerCase();
         docentes = docentes.filter(d => (d.nombre || '').toLowerCase().includes(termino) || d.cedula.includes(termino));
     }
+    
     contador.textContent = `${docentes.length} docentes`;
+    
     if (docentes.length === 0) {
         container.innerHTML = `<div class="lista-vacia"><span class="icono">📭</span>${filtro ? 'Sin resultados' : 'No hay docentes'}</div>`;
         return;
     }
+    
     container.innerHTML = docentes.map(d => {
         const cant = (d.asignaciones && d.asignaciones.length) || 0;
         const sel = (d.cedula === cedulaAsignacionActual) ? 'seleccionado' : '';
@@ -682,6 +762,7 @@ function cargarListaDocentesAsignacion(filtro = '') {
                      (d.estado === 'pausado' ? '<span class="badge-estado-docente pausado">⏸️</span>' :
                      '<span class="badge-estado-docente activo">✅</span>');
         const checked = docentesSeleccionados.has(d.cedula) ? 'checked' : '';
+        
         return `<div class="docente-item ${sel}" data-cedula="${d.cedula}" onclick="seleccionarDocenteAsignacion('${d.cedula}')">
             <div class="checkbox-docente-item" onclick="event.stopPropagation()">
                 <input type="checkbox" ${checked} onchange="toggleSeleccionDocente('${d.cedula}', event)" title="Seleccionar para eliminar">
@@ -693,8 +774,10 @@ function cargarListaDocentesAsignacion(filtro = '') {
             <span class="docente-grados-count ${cero}">${cant}/8</span>
         </div>`;
     }).join('');
+    
     actualizarUISeleccion();
 }
+
 function filtrarListaDocentes() {
     const input = document.getElementById('busquedaDocenteAsignacion');
     if (!input) return;
@@ -707,6 +790,7 @@ function filtrarListaDocentes() {
     }
     cargarListaDocentesAsignacion(busquedaActual);
 }
+
 function limpiarBusquedaDocentes() {
     const input = document.getElementById('busquedaDocenteAsignacion');
     if (input) input.value = '';
@@ -714,17 +798,45 @@ function limpiarBusquedaDocentes() {
     cargarListaDocentesAsignacion('');
     if (cedulaAsignacionActual) seleccionarDocenteAsignacion(cedulaAsignacionActual);
 }
+
+// ✅ FUNCIÓN CORREGIDA PARA SELECCIONAR DOCENTE
 function seleccionarDocenteAsignacion(cedula) {
+    console.log("👆 Intentando seleccionar docente:", cedula);
+    
+    // 1. Buscar el docente en la caché actual
     const docente = listaDocentesCache.find(d => d.cedula === cedula);
-    if (!docente) return;
+    
+    if (!docente) {
+        console.error("❌ Docente no encontrado en la caché para la cédula:", cedula);
+        mostrarMensajeAsignacion('❌ Error: Docente no encontrado', 'error');
+        return;
+    }
+
+    // 2. Actualizar variables globales
     cedulaAsignacionActual = cedula;
+    // Clonar las asignaciones para no modificar la referencia directa hasta guardar
     asignacionesActuales = (docente.asignaciones || []).map(a => ({ ...a }));
+    
+    console.log("✅ Docente seleccionado. Asignaciones cargadas:", asignacionesActuales.length);
+
+    // 3. Mostrar/Ocultar paneles
     const panelSin = document.getElementById('panelSinSeleccion');
     const panelEd = document.getElementById('panelEdicionDocente');
+    
     if (panelSin) panelSin.style.display = 'none';
-    if (panelEd) panelEd.style.display = 'block';
-    const elNombre = document.getElementById('asignacionNombre'); if (elNombre) elNombre.textContent = docente.nombre || 'Sin nombre';
-    const elCedula = document.getElementById('asignacionCedula'); if (elCedula) elCedula.textContent = '📋 ' + docente.cedula;
+    if (panelEd) {
+        panelEd.style.display = 'block';
+        // Forzar scroll hacia arriba del panel de edición
+        panelEd.scrollTop = 0; 
+    }
+
+    // 4. Actualizar datos visuales del header del panel
+    const elNombre = document.getElementById('asignacionNombre'); 
+    if (elNombre) elNombre.textContent = docente.nombre || 'Sin nombre';
+    
+    const elCedula = document.getElementById('asignacionCedula'); 
+    if (elCedula) elCedula.textContent = '📋 ' + docente.cedula;
+    
     const badge = document.getElementById('asignacionEstadoBadge');
     if (badge) {
         if (docente.estado === 'bloqueado') badge.innerHTML = '<span class="badge-estado-docente bloqueado">🔒 Bloqueado</span>';
@@ -732,18 +844,26 @@ function seleccionarDocenteAsignacion(cedula) {
         else if (docente.estado === 'pendiente') badge.innerHTML = '<span class="badge-estado-docente" style="background:#fff3cd;color:#856404;">⏳ Pendiente</span>';
         else badge.innerHTML = '<span class="badge-estado-docente activo">✅ Activo</span>';
     }
+
+    // 5. Renderizar los grados ya asignados
     renderizarGradosAsignados();
+    
+    // 6. Actualizar visualmente la lista izquierda (para marcar el seleccionado)
     cargarListaDocentesAsignacion(busquedaActual);
 }
+
 function renderizarGradosAsignados() {
     const contenedor = document.getElementById('listaGradosAsignados');
     const contador = document.getElementById('asignacionContador');
     if (!contenedor || !contador) return;
+    
     contador.textContent = `${asignacionesActuales.length}/8 asignaciones`;
+    
     if (asignacionesActuales.length === 0) {
         contenedor.innerHTML = '<span class="sin-asignaciones-texto">📭 No tiene asignaciones</span>';
         return;
     }
+    
     contenedor.innerHTML = asignacionesActuales.map((item, idx) => {
         const clase = COLORES_GRADOS[item.grado] || '';
         return `<div class="grado-badge-completo ${clase}">
@@ -753,32 +873,42 @@ function renderizarGradosAsignados() {
         </div>`;
     }).join('');
 }
+
 function quitarAsignacionIndex(index) {
     if (index < 0 || index >= asignacionesActuales.length) return;
     asignacionesActuales.splice(index, 1);
     renderizarGradosAsignados();
 }
+
 function agregarAsignacionCompleta() {
     const grado = document.getElementById('selectAgregarGrado').value;
     const seccion = document.getElementById('selectAgregarSeccion').value;
     const tanda = document.getElementById('selectAgregarTanda').value;
+    
     if (!grado) { mostrarMensajeAsignacion('❌ Seleccione un grado', 'error'); return; }
     if (!seccion) { mostrarMensajeAsignacion('❌ Seleccione una sección', 'error'); return; }
     if (!tanda) { mostrarMensajeAsignacion('❌ Seleccione una tanda', 'error'); return; }
+    
     if (asignacionesActuales.length >= 8) { mostrarMensajeAsignacion('❌ Máximo 8 asignaciones', 'error'); return; }
+    
     if (asignacionesActuales.some(item => item.grado === grado && item.seccion === seccion && item.tanda === tanda)) {
         mostrarMensajeAsignacion('⚠️ Ya existe esa combinación', 'warning'); return;
     }
+    
     asignacionesActuales.push({ grado, seccion, tanda });
     renderizarGradosAsignados();
     mostrarMensajeAsignacion('✅ Agregada (no guardada aún)', 'exito');
+    
     document.getElementById('selectAgregarGrado').value = '';
     document.getElementById('selectAgregarSeccion').value = '';
     document.getElementById('selectAgregarTanda').value = '';
 }
+
 async function guardarAsignacionFinal() {
     if (!cedulaAsignacionActual) { mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error'); return; }
+    
     const res = await AuthSystem.guardarAsignacionesDocente(cedulaAsignacionActual, asignacionesActuales);
+    
     if (res.exito) {
         mostrarMensajeAsignacion('✅ Guardadas correctamente', 'exito');
         mostrarNotificacionAdmin('💾 Asignaciones guardadas', 'exito');
@@ -787,6 +917,7 @@ async function guardarAsignacionFinal() {
         mostrarMensajeAsignacion('❌ ' + res.mensaje, 'error');
     }
 }
+
 function mostrarMensajeAsignacion(texto, tipo) {
     const el = document.getElementById('mensajeAsignacion');
     if (!el) return;
@@ -822,15 +953,18 @@ async function abrirCambioPasswordAdmin() {
     document.body.style.overflow = 'hidden';
     setTimeout(() => document.getElementById('adminPassActual').focus(), 200);
 }
+
 function cerrarCambioPasswordAdmin() {
     document.getElementById('modalCambiarPasswordAdmin').classList.remove('activo');
     document.body.style.overflow = '';
 }
+
 function mostrarMensajePasswordAdmin(texto, tipo) {
     const el = document.getElementById('mensajePasswordAdmin');
     el.textContent = texto;
     el.className = `mensaje-password-admin visible ${tipo}`;
 }
+
 async function confirmarCambioPasswordAdmin() {
     const actual = document.getElementById('adminPassActual').value;
     const nueva = document.getElementById('adminPassNueva').value;
@@ -867,6 +1001,7 @@ async function confirmarCambioPasswordAdmin() {
         mostrarMensajePasswordAdmin('❌ Error al guardar en Firebase', 'error');
     }
 }
+
 async function restablecerPasswordAdmin() {
     if (!confirm('⚠️ ¿Restablecer al valor por defecto?')) return;
     try {
@@ -961,10 +1096,12 @@ document.addEventListener('DOMContentLoaded', async function() {
             document.getElementById('nombreResultado').textContent = nombre;
             document.getElementById('huellaResultado').textContent = huellaEquipo;
             document.getElementById('codigoResultado').classList.add('visible');
+            
             actualizarEstadisticas();
             actualizarTablaHistorial();
             actualizarTablaContrasenas();
             cargarListaDocentesAsignacion();
+            
             document.getElementById('cedulaAdmin').value = '';
             document.getElementById('nombreAdmin').value = '';
             if (codigoAccesoInput) codigoAccesoInput.value = '';
@@ -1020,11 +1157,14 @@ function copiarCodigo() {
     const codigoAccesoEl = document.getElementById('codigoAccesoResultado');
     const codigoAcceso = codigoAccesoEl ? codigoAccesoEl.textContent.trim() : '';
     if (!codigoAcceso || codigoAcceso === '-') { alert('⚠️ No hay código para copiar'); return; }
+    
     const cedula = document.getElementById('cedulaResultado').textContent.trim();
     const nombre = document.getElementById('nombreResultado').textContent.trim();
+    
     let textoACopiar = `Código de Acceso: ${codigoAcceso}`;
     if (cedula && cedula !== '-') textoACopiar += `\nCédula: ${cedula}`;
     if (nombre && nombre !== '-') textoACopiar += `\nDocente: ${nombre}`;
+    
     const ocultarCuadroCodigo = () => {
         const cuadro = document.getElementById('codigoResultado');
         if (cuadro) {
@@ -1039,6 +1179,7 @@ function copiarCodigo() {
             if (elCodigoAcceso) elCodigoAcceso.textContent = '-';
         }
     };
+    
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(textoACopiar).then(() => {
             mostrarNotificacionAdmin('✅ Código copiado al portapapeles: ' + codigoAcceso, 'exito');
@@ -1050,6 +1191,7 @@ function copiarCodigo() {
         copiarCodigoFallback(textoACopiar, ocultarCuadroCodigo);
     }
 }
+
 function copiarCodigoFallback(codigo, callbackOcultar) {
     const textarea = document.createElement('textarea');
     textarea.value = codigo;
