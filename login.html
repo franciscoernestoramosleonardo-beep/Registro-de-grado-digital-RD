@@ -134,7 +134,7 @@
 <div class="form-group">
 <label for="cedula">Cédula del Docente</label>
 
-<!-- ✅ CAMBIO 2: Se cambió autocomplete a "new-password", se agregó name único y readonly con onfocus -->
+<!-- ✅ CAMBIO 2: Input Cédula con name único, new-password y readonly+onfocus -->
 <input type="text" id="cedula" name="cedula_login_minerd" placeholder="000-0000000-0" maxlength="13" required autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
 
 <span class="input-hint">Formato: 000-0000000-0</span>
@@ -146,12 +146,11 @@
 </div>
 </div>
 </div>
-
 <div class="form-group">
 <label for="codigoAccesoLogin">Código de Acceso</label>
 <div class="password-wrapper">
 
-<!-- ✅ CAMBIO 3: Se cambió autocomplete a "new-password", se agregó name único y readonly con onfocus -->
+<!-- ✅ CAMBIO 3: Input Código con name único, new-password y readonly+onfocus -->
 <input type="password" id="codigoAccesoLogin" name="codigo_acceso_login_minerd" placeholder="Ingrese su código" autocomplete="new-password" required readonly onfocus="this.removeAttribute('readonly')">
 
 <button type="button" class="btn-ojo-password" id="btnOjoPassword" onclick="toggleMostrarPassword()" title="Mostrar/ocultar contraseña">
