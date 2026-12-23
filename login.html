@@ -144,7 +144,9 @@ input.no-autocomplete-password::-webkit-contacts-auto-fill-button {
 </div>
 <button class="btn-cambiar-usuario" onclick="cambiarDeUsuario()">Cambiar</button>
 </div>
+
 <form id="formLoginPrincipal" class="auth-form" autocomplete="off">
+
 <div class="form-group">
 <label for="cedula">Cédula del Docente</label>
 <input type="text" id="cedula" name="cedula_login_minerd" placeholder="000-0000000-0" maxlength="13" required autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
@@ -160,9 +162,14 @@ input.no-autocomplete-password::-webkit-contacts-auto-fill-button {
 <div class="form-group">
 <label for="codigoAccesoLogin">Código de Acceso</label>
 <div class="password-wrapper">
+
+<!-- ✅ CAMPO DUMMY OCULTO: Desvía el autocompletado del navegador -->
 <input type="text" name="dummy_username_minerd" id="dummy_username_minerd" autocomplete="username" style="display:none; position:absolute; left:-9999px; top:-9999px;" tabindex="-1" aria-hidden="true">
 <input type="text" name="dummy_password_minerd" id="dummy_password_minerd" autocomplete="current-password" style="display:none; position:absolute; left:-9999px; top:-9999px;" tabindex="-1" aria-hidden="true">
+
+<!-- ✅ CAMPO REAL: type="text" con máscara CSS (el navegador NO lo trata como contraseña) -->
 <input type="text" id="codigoAccesoLogin" name="codigo_acceso_login_minerd" class="no-autocomplete-password" placeholder="Ingrese su código" autocomplete="off" required readonly onfocus="this.removeAttribute('readonly')">
+
 <button type="button" class="btn-ojo-password" id="btnOjoPassword" onclick="toggleMostrarPassword()" title="Mostrar/ocultar contraseña">
 <span class="ojo-icono" id="ojoIcono">👁️</span>
 </button>
@@ -242,48 +249,21 @@ Total: <strong id="totalAsignaciones">0</strong> asignaciones
 </div>
 </div>
 </div>
-
-<!-- ✅ CORREGIDO: Se importan y exponen TODAS las funciones necesarias incluyendo getDoc y doc -->
 <script type="module">
 import {
-    cargarDatosInicialesFirebase,
-    escucharCambiosFirebase,
-    guardarContrasenaFirebase,
-    cargarContrasenasDesdeFirebase,
-    db,
-    doc,
-    setDoc,
-    getDoc,
-    deleteDoc,
-    getDocs,
-    collection
+cargarDatosInicialesFirebase,
+escucharCambiosFirebase,
+guardarContrasenaFirebase,
+cargarContrasenasDesdeFirebase
 } from './firebase-config.js';
-
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
 window.escucharCambiosFirebase = escucharCambiosFirebase;
 window.guardarContrasenaFirebase = guardarContrasenaFirebase;
 window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
-
-// ✅ Exposición completa de funciones de Firestore para el login
-window.db = db;
-window.doc = doc;
-window.setDoc = setDoc;
-window.getDoc = getDoc;
-window.deleteDoc = deleteDoc;
-window.getDocs = getDocs;
-window.collection = collection;
-
-console.log('✅ Funciones de Firebase cargadas en window (incluye getDoc, doc, setDoc, deleteDoc)');
+console.log('✅ Funciones de Firebase cargadas en window');
 </script>
-
 <script src="auth.js"></script>
 <script>
-// ======================================================
-// 🔑 CÉDULA ESPECIAL DEL ADMINISTRADOR DEL SISTEMA
-// ======================================================
-const CEDULA_ADMIN_SISTEMA = '023-0116694-4';
-const NOMBRE_ADMIN_SISTEMA = 'ADMINISTRADOR DEL SISTEMA';
-
 // ======================================================
 // 🔑 CREDENCIALES DE ADMINISTRADOR (BYPASS ESPECIAL)
 // ======================================================
@@ -327,7 +307,7 @@ let nombreActual = '';
 let adminBloqueoActivo = false;
 
 // ======================================================
-// 👁️ MOSTRAR / OCULTAR CONTRASEÑA
+// 👁️ MOSTRAR / OCULTAR CONTRASEÑA (AHORA USA MÁSCARA CSS)
 // ======================================================
 function toggleMostrarPassword() {
     const input = document.getElementById('codigoAccesoLogin');
@@ -335,13 +315,16 @@ function toggleMostrarPassword() {
     const icono = document.getElementById('ojoIcono');
     if (!input || !btn || !icono) return;
     
+    // Como ahora es type="text" con máscara CSS, alternamos la máscara
     if (input.style.webkitTextSecurity === 'none') {
+        // Ocultar (volver a puntos)
         input.style.webkitTextSecurity = 'disc';
         input.style.textSecurity = 'disc';
         icono.textContent = '👁️';
         btn.classList.remove('visible');
         btn.title = 'Mostrar contraseña';
     } else {
+        // Mostrar (quitar máscara)
         input.style.webkitTextSecurity = 'none';
         input.style.textSecurity = 'none';
         icono.textContent = '🙈';
@@ -384,7 +367,6 @@ function construirUrlDestino(grado, seccion, tanda) {
 
 // ======================================================
 // 📝 ACTUALIZAR NOMBRE AUTOMÁTICO AL ESCRIBIR CÉDULA
-// ✅ CORREGIDO: Reconoce la cédula 023-0116694-4 como ADMINISTRADOR DEL SISTEMA
 // ======================================================
 function actualizarNombreEnFooter(cedula) {
     const footerInfo = document.getElementById('usuarioInfo');
@@ -403,22 +385,6 @@ function actualizarNombreEnFooter(cedula) {
     if (!/^\d{3}-\d{7}-\d{1}$/.test(cedula)) {
         if (footerInfo) footerInfo.textContent = '-';
         if (campoNombre) campoNombre.classList.remove('visible');
-        actualizarHintCodigoAcceso(false);
-        return;
-    }
-
-    // ✅ CAMBIO: Reconocer la cédula especial del administrador del sistema
-    if (cedula === CEDULA_ADMIN_SISTEMA) {
-        console.log('👑 [LOGIN] Cédula de Administrador del Sistema detectada:', cedula);
-        if (footerInfo) {
-            footerInfo.textContent = NOMBRE_ADMIN_SISTEMA;
-            footerInfo.classList.add('nombre-encontrado');
-        }
-        if (campoNombre && nombreAuto) {
-            nombreAuto.textContent = NOMBRE_ADMIN_SISTEMA;
-            campoNombre.classList.add('visible');
-            campoNombre.classList.remove('no-registrado');
-        }
         actualizarHintCodigoAcceso(false);
         return;
     }
@@ -821,7 +787,7 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
     const cedula = document.getElementById('cedula').value.trim();
     const codigoIngresado = document.getElementById('codigoAccesoLogin').value;
 
-    // 👑 BYPASS DE ADMINISTRADOR (verifica contra Firestore)
+    // 👑 BYPASS DE ADMINISTRADOR
     if (await esCodigoAdmin(codigoIngresado)) {
         console.log('👑 [ADMIN] Código de administrador detectado');
         guardarSesionAdmin({ cedula: 'ADMIN', usuario: 'admin', nombre: 'Administrador' });
@@ -843,7 +809,7 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
         return;
     }
 
-    // ✅ VALIDACIONES BÁSICAS DE FORMATO
+    // ✅ VALIDACIONES BÁSICAS
     if (!AuthSystem.validarCedula(cedula)) {
         mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato: 000-0000000-0');
         return;

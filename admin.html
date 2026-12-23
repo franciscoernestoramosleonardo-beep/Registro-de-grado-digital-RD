@@ -833,7 +833,6 @@ No hay docentes con asignaciones
 <!-- ============================================
 FIREBASE CONFIGURATION
 ============================================ -->
-<!-- ✅ DESPUÉS (con getDoc y deleteDoc expuestos) -->
 <script type="module">
 import {
 cargarDatosInicialesFirebase,
@@ -843,7 +842,7 @@ guardarContrasenaFirebase,
 guardarAsignacionesFirebase,
 eliminarDocenteCompleto,
 eliminarContrasenaFirebase,
-db, doc, setDoc, getDoc, deleteDoc
+db, doc, setDoc
 } from './firebase-config.js';
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
 window.escucharCambiosFirebase = escucharCambiosFirebase;
@@ -855,9 +854,7 @@ window.eliminarContrasenaFirebase = eliminarContrasenaFirebase;
 window.db = db;
 window.doc = doc;
 window.setDoc = setDoc;
-window.getDoc = getDoc;
-window.deleteDoc = deleteDoc;
-console.log('✅ Funciones de Firebase cargadas y expuestas en window (incluye getDoc y deleteDoc)');
+console.log('✅ Funciones de Firebase cargadas y expuestas en window');
 </script>
 
 <script src="auth.js"></script>
