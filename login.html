@@ -107,6 +107,23 @@
 .campo-nombre-auto.no-registrado { background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-color: #ffc107; }
 .campo-nombre-auto.no-registrado .etiqueta-nombre, .campo-nombre-auto.no-registrado .valor-nombre { color: #856404; }
 @keyframes slideDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ✅ NUEVO: Campo de contraseña sin autocompletado del navegador */
+input.no-autocomplete-password {
+    -webkit-text-security: disc;
+    -moz-text-security: disc;
+    text-security: disc;
+}
+input.no-autocomplete-password::-webkit-credentials-auto-fill-button {
+    display: none !important;
+    visibility: hidden;
+    pointer-events: none;
+}
+input.no-autocomplete-password::-webkit-contacts-auto-fill-button {
+    display: none !important;
+    visibility: hidden;
+    pointer-events: none;
+}
 </style>
 </head>
 <body>
@@ -128,15 +145,11 @@
 <button class="btn-cambiar-usuario" onclick="cambiarDeUsuario()">Cambiar</button>
 </div>
 
-<!-- ✅ CAMBIO 1: Se agregó autocomplete="off" al form -->
 <form id="formLoginPrincipal" class="auth-form" autocomplete="off">
 
 <div class="form-group">
 <label for="cedula">Cédula del Docente</label>
-
-<!-- ✅ CAMBIO 2: Input Cédula con name único, new-password y readonly+onfocus -->
 <input type="text" id="cedula" name="cedula_login_minerd" placeholder="000-0000000-0" maxlength="13" required autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
-
 <span class="input-hint">Formato: 000-0000000-0</span>
 <div id="campoNombreAuto" class="campo-nombre-auto">
 <span class="icono-nombre">👨‍🏫</span>
@@ -150,8 +163,12 @@
 <label for="codigoAccesoLogin">Código de Acceso</label>
 <div class="password-wrapper">
 
-<!-- ✅ CAMBIO 3: Input Código con name único, new-password y readonly+onfocus -->
-<input type="password" id="codigoAccesoLogin" name="codigo_acceso_login_minerd" placeholder="Ingrese su código" autocomplete="new-password" required readonly onfocus="this.removeAttribute('readonly')">
+<!-- ✅ CAMPO DUMMY OCULTO: Desvía el autocompletado del navegador -->
+<input type="text" name="dummy_username_minerd" id="dummy_username_minerd" autocomplete="username" style="display:none; position:absolute; left:-9999px; top:-9999px;" tabindex="-1" aria-hidden="true">
+<input type="text" name="dummy_password_minerd" id="dummy_password_minerd" autocomplete="current-password" style="display:none; position:absolute; left:-9999px; top:-9999px;" tabindex="-1" aria-hidden="true">
+
+<!-- ✅ CAMPO REAL: type="text" con máscara CSS (el navegador NO lo trata como contraseña) -->
+<input type="text" id="codigoAccesoLogin" name="codigo_acceso_login_minerd" class="no-autocomplete-password" placeholder="Ingrese su código" autocomplete="off" required readonly onfocus="this.removeAttribute('readonly')">
 
 <button type="button" class="btn-ojo-password" id="btnOjoPassword" onclick="toggleMostrarPassword()" title="Mostrar/ocultar contraseña">
 <span class="ojo-icono" id="ojoIcono">👁️</span>
@@ -290,23 +307,29 @@ let nombreActual = '';
 let adminBloqueoActivo = false;
 
 // ======================================================
-// 👁️ MOSTRAR / OCULTAR CONTRASEÑA
+// 👁️ MOSTRAR / OCULTAR CONTRASEÑA (AHORA USA MÁSCARA CSS)
 // ======================================================
 function toggleMostrarPassword() {
     const input = document.getElementById('codigoAccesoLogin');
     const btn = document.getElementById('btnOjoPassword');
     const icono = document.getElementById('ojoIcono');
     if (!input || !btn || !icono) return;
-    if (input.type === 'password') {
-        input.type = 'text';
-        icono.textContent = '🙈';
-        btn.classList.add('visible');
-        btn.title = 'Ocultar contraseña';
-    } else {
-        input.type = 'password';
+    
+    // Como ahora es type="text" con máscara CSS, alternamos la máscara
+    if (input.style.webkitTextSecurity === 'none') {
+        // Ocultar (volver a puntos)
+        input.style.webkitTextSecurity = 'disc';
+        input.style.textSecurity = 'disc';
         icono.textContent = '👁️';
         btn.classList.remove('visible');
         btn.title = 'Mostrar contraseña';
+    } else {
+        // Mostrar (quitar máscara)
+        input.style.webkitTextSecurity = 'none';
+        input.style.textSecurity = 'none';
+        icono.textContent = '🙈';
+        btn.classList.add('visible');
+        btn.title = 'Ocultar contraseña';
     }
 }
 
@@ -758,14 +781,13 @@ document.addEventListener('DOMContentLoaded', async function() {
 
 // ======================================================
 // ✅ LOGIN PRINCIPAL - CONSULTA DIRECTA A FIRESTORE
-// (Ignora completamente la memoria local)
 // ======================================================
 document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
     e.preventDefault();
     const cedula = document.getElementById('cedula').value.trim();
     const codigoIngresado = document.getElementById('codigoAccesoLogin').value;
 
-    // 👑 BYPASS DE ADMINISTRADOR (verifica contra Firestore)
+    // 👑 BYPASS DE ADMINISTRADOR
     if (await esCodigoAdmin(codigoIngresado)) {
         console.log('👑 [ADMIN] Código de administrador detectado');
         guardarSesionAdmin({ cedula: 'ADMIN', usuario: 'admin', nombre: 'Administrador' });
@@ -787,7 +809,7 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
         return;
     }
 
-    // ✅ VALIDACIONES BÁSICAS DE FORMATO
+    // ✅ VALIDACIONES BÁSICAS
     if (!AuthSystem.validarCedula(cedula)) {
         mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato: 000-0000000-0');
         return;
@@ -797,50 +819,38 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
         return;
     }
 
-    // ✅ CONSULTA DIRECTA A FIRESTORE - SIN MEMORIA LOCAL
+    // ✅ CONSULTA DIRECTA A FIRESTORE
     console.log('🔍 [LOGIN] Consultando directamente Firestore para cédula:', cedula);
     mostrarError('mensajeErrorLogin', '🔄 Verificando credenciales...');
 
     try {
-        // Verificar que Firebase esté disponible
         if (!window.db || !window.doc || !window.getDoc) {
             mostrarError('mensajeErrorLogin', '❌ Firebase no está disponible. Recargue la página.');
             return;
         }
 
-        // Consulta directa a la colección "contrasenas"
         const docRef = window.doc(window.db, 'contrasenas', cedula);
         const docSnap = await window.getDoc(docRef);
 
-        // CASO 1: El documento NO existe
         if (!docSnap.exists()) {
-            console.log('❌ [LOGIN] Documento no encontrado en Firestore para:', cedula);
             mostrarError('mensajeErrorLogin', 'No se encontró un código de acceso para esta cédula. Contacte al administrador.');
             return;
         }
 
-        // Documento encontrado - obtener datos
         const data = docSnap.data();
-        console.log('✅ [LOGIN] Documento encontrado en Firestore:', data);
+        console.log('✅ [LOGIN] Documento encontrado:', data);
 
-        // CASO 2: Documento existe pero está BLOQUEADO
         if (data.estado === 'bloqueado') {
             const motivo = data.motivoBloqueo || 'Sin motivo especificado';
-            console.log('🔒 [LOGIN] Docente bloqueado:', cedula, 'Motivo:', motivo);
-            mostrarError('mensajeErrorLogin', `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${motivo}\nContacte al administrador.`);
+            mostrarError('mensajeErrorLogin', `🔒 Su acceso ha sido bloqueado.\nMotivo: ${motivo}`);
             return;
         }
-
-        // CASO 3: Documento existe pero está PAUSADO
         if (data.estado === 'pausado') {
-            console.log('⏸️ [LOGIN] Docente pausado:', cedula);
-            mostrarError('mensajeErrorLogin', '⏸️ Su acceso ha sido pausado por el administrador. Contacte al administrador.');
+            mostrarError('mensajeErrorLogin', '⏸️ Su acceso ha sido pausado por el administrador.');
             return;
         }
 
-        // CASO 4: Verificar CÓDIGO DE ACCESO
         if (data.codigoAcceso && data.codigoAcceso === codigoIngresado) {
-            console.log('✅ [LOGIN] Código de acceso correcto para:', cedula);
             const session = {
                 cedula: cedula,
                 codigo: data.codigo || '',
@@ -850,16 +860,13 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
                 tipoAcceso: 'codigoAcceso'
             };
             sessionStorage.setItem(AuthSystem.SESSION_KEY, JSON.stringify(session));
-            const resultado = { exito: true, mensaje: 'Acceso exitoso', session: session };
-            procesarLoginExitoso(cedula, resultado);
+            procesarLoginExitoso(cedula, { exito: true, mensaje: 'Acceso exitoso', session: session });
             return;
         }
 
-        // CASO 5: Verificar CONTRASEÑA ALTERNATIVA (hash)
         if (data.contrasenaAlternativa) {
             const hashIngresado = AuthSystem.hashPassword(codigoIngresado);
             if (data.contrasenaAlternativa === hashIngresado) {
-                console.log('✅ [LOGIN] Contraseña alternativa correcta para:', cedula);
                 const session = {
                     cedula: cedula,
                     codigo: data.codigo || '',
@@ -869,20 +876,17 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
                     tipoAcceso: 'contrasenaAlternativa'
                 };
                 sessionStorage.setItem(AuthSystem.SESSION_KEY, JSON.stringify(session));
-                const resultado = { exito: true, mensaje: 'Acceso exitoso', session: session };
-                procesarLoginExitoso(cedula, resultado);
+                procesarLoginExitoso(cedula, { exito: true, mensaje: 'Acceso exitoso', session: session });
                 return;
             }
         }
 
-        // CASO 6: Código incorrecto
-        console.log('❌ [LOGIN] Código incorrecto para:', cedula);
         mostrarError('mensajeErrorLogin', '❌ Código de acceso incorrecto');
         return;
 
     } catch (error) {
-        console.error('❌ [LOGIN] Error en consulta directa a Firebase:', error);
-        mostrarError('mensajeErrorLogin', '❌ Error de conexión con el servidor. Intente nuevamente.');
+        console.error('❌ [LOGIN] Error:', error);
+        mostrarError('mensajeErrorLogin', '❌ Error de conexión. Intente nuevamente.');
         return;
     }
 });
@@ -899,7 +903,7 @@ function procesarLoginExitoso(cedula, resultado) {
             });
         }
     } catch (error) {
-        console.warn('⚠️ No se pudo actualizar ultimoAcceso en Firestore:', error);
+        console.warn('⚠️ No se pudo actualizar ultimoAcceso:', error);
     }
 
     document.getElementById('usuarioInfo').textContent = nombreActual || cedula;
