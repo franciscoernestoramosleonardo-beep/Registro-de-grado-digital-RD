@@ -5,7 +5,7 @@
  * - Al seleccionar un centro, se llena automáticamente: código, regional y distrito
  * - Al escribir un código en el campo "Código" y presionar ENTER o ESPACIO, se buscan los datos
  * - El código completo del distrito (ej: "0101") contiene la regional (01) y el distrito (01)
- * - ✅ SOLO FIREBASE - NO localStorage
+ * - ✅ SOLO FIREBASE - NO localStorage para datos de portada
  * - VERIFICACIÓN DE AUTENTICACIÓN antes de redirigir
  * - Redirección a registro-de-grado.html (en minúsculas)
  * - GRADO SELECCIONADO Y BLOQUEADO - No permite cambiar el grado
@@ -14,6 +14,7 @@
  * - ✅ DATOS AISLADOS POR CÉDULA DEL DOCENTE
  *   Los datos se guardan en la colección "contrasenas" como campo "portada"
  *   Un docente nuevo ve la portada VACÍA (no los datos del docente anterior)
+ * - ✅ NUEVO: Verificación de portada activa/desactivada por admin
  */
 
 // ============================================
@@ -48,10 +49,68 @@ function obtenerGradoSeleccionado() {
 }
 
 // ============================================
+// 🚫 VERIFICAR SI LA PORTADA ESTÁ ACTIVA
+// ============================================
+async function verificarPortadaActiva() {
+  try {
+    const sesion = AuthSystem.obtenerSesion();
+    const cedula = sesion && sesion.cedula ? sesion.cedula : null;
+    
+    if (!cedula) {
+      console.log('📭 Sin sesión activa');
+      return false;
+    }
+    
+    // Buscar en los datos de contrasenas si portadaActiva es false
+    const contrasenas = AuthSystem.obtenerContrasenas();
+    const docente = contrasenas.find(c => c.cedula === cedula);
+    
+    if (docente && docente.portadaActiva === false) {
+      console.log('🚫 Portada desactivada para docente:', cedula);
+      return false;
+    }
+    
+    // Si no existe el campo o es true, la portada está activa
+    return true;
+  } catch (error) {
+    console.error('❌ Error verificando portada activa:', error);
+    return true; // Por defecto activa si hay error
+  }
+}
+
+// ============================================
+// 🚫 MOSTRAR MENSAJE DE BLOQUEO DE PORTADA
+// ============================================
+function mostrarMensajeBloqueoPortada() {
+  const container = document.querySelector('.registro-container');
+  if (!container) return;
+  
+  container.innerHTML = `
+    <div style="text-align:center; padding:60px 20px;">
+      <div style="font-size:80px; margin-bottom:20px;">🔒</div>
+      <h2 style="color:#dc3545; margin-bottom:15px; font-family:'Times New Roman', serif;">Portada No Disponible</h2>
+      <p style="color:#718096; font-size:16px; margin-bottom:10px; font-family:'Times New Roman', serif;">
+        Su portada ha sido desactivada por el administrador.
+      </p>
+      <p style="color:#718096; font-size:14px; margin-bottom:30px; font-family:'Times New Roman', serif;">
+        Contacte al administrador del sistema para más información.
+      </p>
+      <button onclick="cerrarSesionYVolver()" style="padding:12px 30px; background:#002D62; color:white; border:none; border-radius:8px; font-size:14px; cursor:pointer; font-family:'Times New Roman', serif; font-weight:700;">
+        🔙 Volver al Inicio
+      </button>
+    </div>
+  `;
+}
+
+function cerrarSesionYVolver() {
+  if (AuthSystem && AuthSystem.cerrarSesion) {
+    AuthSystem.cerrarSesion();
+  }
+  window.location.href = 'index.html';
+}
+
+// ============================================
 // 📌 CARGAR SECCIÓN Y TANDA
-// ✅ CORREGIDO v2: La asignación se lee EN BLOQUE (sección + tanda juntas)
-// de la primera fuente completa, para evitar mezclar datos
-// de asignaciones distintas (ej: sección nueva con tanda vieja).
 // ============================================
 function cargarSeccionYTanda() {
     const seccionInput = document.getElementById('seccionAsignada');
@@ -265,9 +324,6 @@ async function guardarDatos() {
 
 // ============================================
 // 📌 CARGAR DATOS DEL GRADO
-// ✅ CORREGIDO: El boletín del grado ya NO pisa la sección/tanda
-// de la asignación actual (URL/login siempre manda)
-// ✅ NUEVO: Verifica que los datos sean del docente actual
 // ============================================
 function cargarDatosGrado() {
     const grado = gradoSeleccionado || obtenerGradoSeleccionado();
@@ -1179,8 +1235,6 @@ async function limpiarTodo() {
 
 // ============================================
 // ENTRAR AL SISTEMA
-// ✅ CORREGIDO: No envía el placeholder "Sin asignar" como dato real
-// ✅ CORREGIDO: Redirección en minúsculas 'registro-de-grado.html'
 // ============================================
 function entrarAlSistema() {
     if (!window.formularioValidado) {
@@ -1601,9 +1655,17 @@ async function cargarDatosGuardados() {
 
 // ============================================
 // INICIALIZACIÓN PRINCIPAL
-// ✅ async para cargar desde Firebase
+// ✅ MODIFICADO: Ahora verifica si la portada está activa antes de cargar
 // ============================================
 async function inicializar() {
+    // ✅ PRIMERO: Verificar si la portada está activa
+    const portadaActiva = await verificarPortadaActiva();
+    if (!portadaActiva) {
+        mostrarMensajeBloqueoPortada();
+        return; // Detener la inicialización
+    }
+    
+    // Si la portada está activa, continuar con la inicialización normal
     construirMapas();
     actualizarAnioEscolar();
     setInterval(actualizarAnioEscolar, 60000);
@@ -1624,6 +1686,7 @@ async function inicializar() {
     console.log('%c🔄 Al editar un campo, se desbloquea automáticamente', 'font-size: 12px; color: #1a3a6b;');
     console.log('%c🔧 Mensaje de mantenimiento por admin listo', 'font-size: 12px; color: #ff6b6b;');
     console.log('%c🆕 DATOS DE PORTADA EN FIREBASE (colección contrasenas)', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
+    console.log('%c🆕 VERIFICACIÓN DE PORTADA ACTIVA/INACTIVA', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
 
     setTimeout(() => {
         const totalCentros = Object.keys(mapaCentrosPorNombre).length;

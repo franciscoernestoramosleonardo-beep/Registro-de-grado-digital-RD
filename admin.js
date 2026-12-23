@@ -1,7 +1,13 @@
 /* ============================================
 ADMIN.JS - CON ASIGNACIÓN DE SECCIÓN Y TANDA
+✅ CORRECCIÓN DEFINITIVA: Espera a que Firebase cargue antes de renderizar
+✅ Los docentes aparecen inmediatamente después de ser creados
+✅ NUEVO: Control de portada individual y global
 ============================================ */
 
+// ============================================
+// CONFIGURACIÓN DE APARIENCIA
+// ============================================
 const APARIENCIA_KEY = 'minerd_apariencia';
 let configApariencia = {
     modoOscuro: false,
@@ -136,6 +142,9 @@ function toggleTemaOscuro2() {
     if (toggle) aplicarModoOscuro(toggle.checked);
 }
 
+// ============================================
+// CONFIGURACIÓN GENERAL
+// ============================================
 const CONFIG_KEY = 'minerd_configuracion';
 let configActual = {};
 const CONFIG_DEFAULT = { bloqueoCampos: false, temaOscuro: false, notificaciones: false, respaldo: false, estadisticas: true, mantenimiento: false };
@@ -159,6 +168,9 @@ function guardarConfiguracionCompleta(config) {
     }
 }
 
+// ============================================
+// MODALES
+// ============================================
 function abrirModalConfig(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
@@ -207,6 +219,9 @@ function guardarConfiguracionGeneral() {
 function generarReporte() { mostrarNotificacionAdmin('📊 Reporte generado exitosamente', 'exito'); }
 function realizarRespaldo() { mostrarNotificacionAdmin('💾 Respaldo completado exitosamente', 'exito'); }
 
+// ============================================
+// TOGGLE DESBLOQUEO
+// ============================================
 async function toggleDesbloqueo() {
     configActual.bloqueoCampos = !configActual.bloqueoCampos;
     guardarConfiguracionCompleta(configActual);
@@ -263,6 +278,9 @@ function mostrarNotificacionAdmin(texto, tipo) {
     }, 4000);
 }
 
+// ============================================
+// GENERAR CÓDIGO DE ACCESO AUTOMÁTICO
+// ============================================
 function generarCodigoAccesoAutomatico() {
     const longitud = Math.floor(Math.random() * 10) + 6;
     let codigo = '';
@@ -272,6 +290,9 @@ function generarCodigoAccesoAutomatico() {
     return codigo;
 }
 
+// ============================================
+// ESTADÍSTICAS Y TABLAS
+// ============================================
 function actualizarEstadisticas() {
     try {
         const contrasenas = AuthSystem.obtenerContrasenas();
@@ -303,7 +324,8 @@ function actualizarTablaContrasenas(filtro = '') {
     if (contador) contador.innerHTML = `Mostrando <strong>${datosFiltrados.length}</strong> de <strong>${contrasenas.length}</strong> resultados`;
     if (!tbody) return;
     if (datosFiltrados.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #718096;">${filtro ? '🔍 Sin resultados' : '📭 No hay contraseñas registradas'}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #718096;">${filtro ? '🔍 Sin resultados' : '📭 No hay contraseñas registradas'}</td></tr>`;
+        actualizarContadorPortadas();
         return;
     }
     tbody.innerHTML = datosFiltrados.map(c => {
@@ -320,6 +342,18 @@ function actualizarTablaContrasenas(filtro = '') {
         const celdaPassAlt = tienePassAlt ?
             `<span class="estado-badge usado" title="Tiene contraseña alternativa">🔑 Sí</span>` :
             `<span style="color:#a0aec0;font-size:11px;">— Sin —</span>`;
+        
+        // ✅ NUEVO: Toggle de portada
+        const portadaActiva = c.portadaActiva !== false; // Por defecto true si no existe
+        const togglePortada = `
+            <label class="toggle-switch" style="transform:scale(0.8);">
+                <input type="checkbox" ${portadaActiva ? 'checked' : ''} 
+                       onchange="togglePortadaIndividual('${c.cedula}', this.checked)"
+                       title="${portadaActiva ? 'Portada activa - Clic para desactivar' : 'Portada inactiva - Clic para activar'}">
+                <span class="toggle-slider"></span>
+            </label>
+        `;
+        
         const nombreEscapado = (c.nombre || '').replace(/'/g, "\\'");
         return `<tr>
             <td><strong>${c.cedula}</strong></td>
@@ -327,6 +361,7 @@ function actualizarTablaContrasenas(filtro = '') {
             <td><code>${c.codigoAcceso || 'N/A'}</code></td>
             <td style="text-align:center;">${celdaPassAlt}</td>
             <td>${estadoBadge}</td>
+            <td style="text-align:center;">${togglePortada}</td>
             <td>${AuthSystem.formatearFecha(c.fechaCreacion)}</td>
             <td>${AuthSystem.formatearFecha(c.fechaActualizacion)}</td>
             <td>
@@ -340,6 +375,9 @@ function actualizarTablaContrasenas(filtro = '') {
             </td>
         </tr>`;
     }).join('');
+    
+    // Actualizar contador de portadas
+    actualizarContadorPortadas();
 }
 
 function filtrarContrasenas() { actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim()); }
@@ -386,165 +424,217 @@ function actualizarTablaHistorial(filtro = '') {
 function filtrarHistorial() { actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim()); }
 function limpiarBusquedaHistorial() { document.getElementById('buscadorHistorial').value = ''; actualizarTablaHistorial(''); }
 
+// ============================================
+// ✅ FUNCIONES DE GESTIÓN DIRECTA A FIREBASE
+// ============================================
+
 async function bloquearDocenteTabla(cedula) {
-    const motivo = prompt('Motivo del bloqueo:', 'Bloqueado por el administrador');
-    if (motivo === null) return;
-    const res = await AuthSystem.bloquearDocente(cedula, motivo);
-    alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
-    actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-    actualizarEstadisticas();
-    cargarListaDocentesAsignacion();
-}
+    try {
+        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) { alert('❌ Firebase no está disponible.'); return; }
+        const docRef = window.doc(window.db, 'contrasenas', cedula);
+        const docSnap = await window.getDoc(docRef);
+        if (!docSnap.exists()) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
+        
+        const motivo = prompt('Motivo del bloqueo:', 'Bloqueado por el administrador');
+        if (motivo === null) return;
 
-async function desbloquearDocenteTabla(cedula) {
-    if (!confirm('¿Desbloquear al docente ' + cedula + '?')) return;
-    const res = await AuthSystem.desbloquearDocente(cedula);
-    alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
-    actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-    actualizarEstadisticas();
-    cargarListaDocentesAsignacion();
-}
+        await window.setDoc(docRef, {
+            estado: 'bloqueado',
+            motivoBloqueo: motivo,
+            fechaBloqueo: new Date().toISOString(),
+            fechaActualizacion: new Date().toISOString()
+        }, { merge: true });
 
-async function editarNombreDocente(cedula, nombreActual) {
-    const nuevo = prompt(`✏️ Editar nombre\nCédula: ${cedula}\nActual: ${nombreActual || '(sin nombre)'}\n\nNuevo nombre:`, nombreActual || '');
-    if (nuevo === null || nuevo.trim() === '') return;
-    const nombreLimpio = nuevo.trim().toUpperCase();
-    if (nombreLimpio === (nombreActual || '').toUpperCase()) { mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); return; }
-    if (!confirm(`¿Cambiar a: "${nombreLimpio}"?`)) return;
-    const res = await AuthSystem.actualizarNombreDocente(cedula, nombreLimpio);
-    mostrarNotificacionAdmin(res.exito ? `✅ ${res.mensaje}` : `❌ ${res.mensaje}`, res.exito ? 'exito' : 'error');
-    if (res.exito) {
+        alert('✅ Docente bloqueado correctamente');
+        mostrarNotificacionAdmin('✅ Docente bloqueado', 'exito');
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-        actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
-        cargarListaDocentesAsignacion(busquedaActual);
         actualizarEstadisticas();
+        cargarListaDocentesAsignacion();
+    } catch (error) {
+        console.error('❌ Error bloqueando docente:', error);
+        alert('❌ Error al bloquear: ' + error.message);
     }
 }
 
-async function editarCedulaDocente(cedulaActual) {
-    const nueva = prompt(`🆔 Editar cédula\nActual: ${cedulaActual}\n\nNueva (000-0000000-0):`, cedulaActual);
-    if (nueva === null) return;
-    let soloNumeros = nueva.replace(/\D/g, '').substring(0, 11);
-    let formateada = soloNumeros.length > 0 ? soloNumeros.substring(0, 3) : '';
-    if (soloNumeros.length > 3) formateada += '-' + soloNumeros.substring(3, 10);
-    if (soloNumeros.length > 10) formateada += '-' + soloNumeros.substring(10, 11);
-    if (formateada === cedulaActual) { mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); return; }
-    if (!/^\d{3}-\d{7}-\d{1}$/.test(formateada)) { alert('❌ Formato inválido. Use: 000-0000000-0'); return; }
-    if (!confirm(`⚠️ ¿Cambiar cédula?\nDE: ${cedulaActual}\nA: ${formateada}\n\nEsto actualizará contraseñas, historial, asignaciones y huellas.`)) return;
-    const res = await AuthSystem.actualizarCedulaDocente(cedulaActual, formateada);
-    mostrarNotificacionAdmin(res.exito ? `✅ ${res.mensaje}` : `❌ ${res.mensaje}`, res.exito ? 'exito' : 'error');
-    if (res.exito) {
-        if (cedulaAsignacionActual === cedulaActual) cedulaAsignacionActual = formateada;
+async function desbloquearDocenteTabla(cedula) {
+    try {
+        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) { alert('❌ Firebase no está disponible.'); return; }
+        const docRef = window.doc(window.db, 'contrasenas', cedula);
+        const docSnap = await window.getDoc(docRef);
+        if (!docSnap.exists()) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
+        
+        if (!confirm('¿Desbloquear al docente ' + cedula + '?')) return;
+
+        await window.setDoc(docRef, {
+            estado: 'activo',
+            motivoBloqueo: null,
+            fechaBloqueo: null,
+            fechaActualizacion: new Date().toISOString()
+        }, { merge: true });
+
+        alert('✅ Docente desbloqueado correctamente');
+        mostrarNotificacionAdmin('✅ Docente desbloqueado', 'exito');
+        actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
+        actualizarEstadisticas();
+        cargarListaDocentesAsignacion();
+    } catch (error) {
+        console.error('❌ Error desbloqueando docente:', error);
+        alert('❌ Error al desbloquear: ' + error.message);
+    }
+}
+
+async function editarNombreDocente(cedula, nombreActual) {
+    try {
+        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) { alert('❌ Firebase no está disponible.'); return; }
+        const docRef = window.doc(window.db, 'contrasenas', cedula);
+        const docSnap = await window.getDoc(docRef);
+        if (!docSnap.exists()) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
+        
+        const nuevo = prompt(`✏️ Editar nombre\nCédula: ${cedula}\nActual: ${nombreActual || '(sin nombre)'}\n\nNuevo nombre:`, nombreActual || '');
+        if (nuevo === null || nuevo.trim() === '') return;
+        const nombreLimpio = nuevo.trim().toUpperCase();
+        if (nombreLimpio === (nombreActual || '').toUpperCase()) { mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); return; }
+        if (!confirm(`¿Cambiar a: "${nombreLimpio}"?`)) return;
+
+        await window.setDoc(docRef, {
+            nombre: nombreLimpio,
+            fechaActualizacion: new Date().toISOString()
+        }, { merge: true });
+
+        mostrarNotificacionAdmin(`✅ Nombre actualizado a "${nombreLimpio}"`, 'exito');
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
         actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
         cargarListaDocentesAsignacion(busquedaActual);
         actualizarEstadisticas();
+    } catch (error) {
+        console.error('❌ Error editando nombre:', error);
+        alert('❌ Error: ' + error.message);
     }
 }
 
 async function cambiarPassword(cedula) {
-    const nueva = prompt('Nueva contraseña para ' + cedula + ':');
-    if (nueva && nueva.length >= 6) {
-        const res = await AuthSystem.cambiarPasswordAdmin(cedula, nueva);
-        if (res.exito && window.guardarContrasenaFirebase) {
-            const nombre = AuthSystem.obtenerNombreDocente(cedula) || '';
-            const passwordHasheada = AuthSystem.hashPassword(nueva);
-            console.log("🔑 Enviando contraseña a Firebase: ", passwordHasheada);
-            try {
-                await window.guardarContrasenaFirebase(cedula, {
-                    nombre: nombre,
-                    password: passwordHasheada,
-                    tienePassword: true,
-                    estado: 'activo'
-                });
-                console.log("✅ Contraseña GUARDADA en Firebase correctamente");
-            } catch (error) {
-                console.error("❌ Error al guardar en Firebase: ", error);
-                alert("⚠️ La contraseña se guardó localmente pero hubo un problema con Firebase");
-            }
-        }
-        alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
+    try {
+        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) { alert('❌ Firebase no está disponible.'); return; }
+        const docRef = window.doc(window.db, 'contrasenas', cedula);
+        const docSnap = await window.getDoc(docRef);
+        if (!docSnap.exists()) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
+        
+        const nueva = prompt('Nueva contraseña para ' + cedula + ' (mínimo 6 caracteres):');
+        if (!nueva) return;
+        if (nueva.length < 6) { alert('❌ Mínimo 6 caracteres'); return; }
+
+        const passwordHasheada = AuthSystem.hashPassword(nueva);
+
+        await window.setDoc(docRef, {
+            password: passwordHasheada,
+            tienePassword: true,
+            estado: 'activo',
+            fechaActualizacion: new Date().toISOString()
+        }, { merge: true });
+
+        alert('✅ Contraseña actualizada correctamente');
+        mostrarNotificacionAdmin('✅ Contraseña actualizada', 'exito');
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-    } else if (nueva) { alert('❌ Mínimo 6 caracteres'); }
+    } catch (error) {
+        console.error('❌ Error cambiando contraseña:', error);
+        alert('❌ Error al cambiar contraseña: ' + error.message);
+    }
 }
 
 async function cambiarPasswordAlternativa(cedula) {
-    const nueva = prompt(`🔐 Contraseña Alternativa para ${cedula}\n\n` +
-        `• Esta contraseña es ADICIONAL al código de acceso.\n` +
-        `• El docente podrá entrar con CUALQUIERA de las dos.\n` +
-        `• El código de acceso original SIEMPRE seguirá funcionando.\n` +
-        `• Mínimo 6 caracteres.\n\n` +
-        `• Deje VACÍO para ELIMINAR la contraseña alternativa.\n\n` +
-        `Nueva contraseña alternativa:`);
-    if (nueva === null) return;
-    if (nueva.trim() === '') {
-        if (!confirm(`¿ELIMINAR la contraseña alternativa del docente ${cedula}?\n\nEl docente solo podrá entrar con su código de acceso original.`)) return;
-        const res = await AuthSystem.eliminarPasswordAlternativa(cedula);
-        if (res.exito && window.guardarContrasenaFirebase) {
-            try {
-                const contrasenas = AuthSystem.obtenerContrasenas();
-                const docente = contrasenas.find(c => c.cedula === cedula);
-                if (docente) {
-                    await window.guardarContrasenaFirebase(cedula, {
-                        nombre: docente.nombre || '',
-                        codigoAcceso: docente.codigoAcceso || '',
-                        contrasenaAlternativa: null,
-                        tieneContrasenaAlternativa: false,
-                        estado: docente.estado || 'activo'
-                    });
-                }
-            } catch (error) {
-                console.error("❌ Error eliminando contraseña alternativa en Firebase: ", error);
-            }
+    try {
+        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) { alert('❌ Firebase no está disponible.'); return; }
+        const docRef = window.doc(window.db, 'contrasenas', cedula);
+        const docSnap = await window.getDoc(docRef);
+        if (!docSnap.exists()) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
+        
+        const nueva = prompt(`🔐 Contraseña Alternativa para ${cedula}\n\n` +
+            `• Esta contraseña es ADICIONAL al código de acceso.\n` +
+            `• Mínimo 6 caracteres.\n\n` +
+            `• Deje VACÍO para ELIMINAR la contraseña alternativa.\n\n` +
+            `Nueva contraseña alternativa:`);
+        
+        if (nueva === null) return;
+
+        if (nueva.trim() === '') {
+            if (!confirm(`¿ELIMINAR la contraseña alternativa del docente ${cedula}?`)) return;
+            await window.setDoc(docRef, {
+                contrasenaAlternativa: null,
+                tieneContrasenaAlternativa: false,
+                fechaActualizacion: new Date().toISOString()
+            }, { merge: true });
+            alert('✅ Contraseña alternativa eliminada');
+        } else {
+            if (nueva.length < 6) { alert('❌ Mínimo 6 caracteres'); return; }
+            const passwordAltHasheada = AuthSystem.hashPassword(nueva);
+            await window.setDoc(docRef, {
+                contrasenaAlternativa: passwordAltHasheada,
+                tieneContrasenaAlternativa: true,
+                fechaActualizacion: new Date().toISOString()
+            }, { merge: true });
+            alert('✅ Contraseña alternativa guardada');
         }
-        alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
+        
+        mostrarNotificacionAdmin('✅ Actualizado', 'exito');
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-        return;
+    } catch (error) {
+        console.error('❌ Error cambiando contraseña alternativa:', error);
+        alert('❌ Error: ' + error.message);
     }
-    if (nueva.length < 6) {
-        alert('❌ La contraseña alternativa debe tener mínimo 6 caracteres');
-        return;
-    }
-    const res = await AuthSystem.cambiarPasswordAlternativa(cedula, nueva);
-    if (res.exito && window.guardarContrasenaFirebase) {
-        try {
-            const contrasenas = AuthSystem.obtenerContrasenas();
-            const docente = contrasenas.find(c => c.cedula === cedula);
-            if (docente) {
-                const passwordAltHasheada = AuthSystem.hashPassword(nueva);
-                await window.guardarContrasenaFirebase(cedula, {
-                    nombre: docente.nombre || '',
-                    codigoAcceso: docente.codigoAcceso || '',
-                    contrasenaAlternativa: passwordAltHasheada,
-                    tieneContrasenaAlternativa: true,
-                    estado: docente.estado || 'activo'
-                });
-                console.log("✅ Contraseña alternativa guardada en Firebase");
-            }
-        } catch (error) {
-            console.error("❌ Error guardando contraseña alternativa en Firebase: ", error);
-            alert("⚠️ Se guardó localmente pero hubo un problema con Firebase");
-        }
-    }
-    alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
-    actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
 }
 
 async function pausarDocente(cedula) {
-    const res = await AuthSystem.pausarAccesoDocente(cedula);
-    alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
-    actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-    actualizarEstadisticas();
-    cargarListaDocentesAsignacion();
+    try {
+        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) { alert('❌ Firebase no está disponible.'); return; }
+        const docRef = window.doc(window.db, 'contrasenas', cedula);
+        const docSnap = await window.getDoc(docRef);
+        if (!docSnap.exists()) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
+
+        const data = docSnap.data();
+        const estadoActual = data.estado || 'activo';
+        const nuevoEstado = estadoActual === 'pausado' ? 'activo' : 'pausado';
+        const mensaje = nuevoEstado === 'pausado' ? '⏸️ ¿Desea PAUSAR el acceso de este docente?' : '▶️ ¿Desea REACTIVAR el acceso de este docente?';
+
+        if (!confirm(mensaje)) return;
+
+        await window.setDoc(docRef, {
+            estado: nuevoEstado,
+            fechaActualizacion: new Date().toISOString()
+        }, { merge: true });
+
+        const mensajeExito = nuevoEstado === 'pausado' ? '✅ Docente pausado correctamente' : '✅ Docente reactivado correctamente';
+        alert(mensajeExito);
+        mostrarNotificacionAdmin(mensajeExito, 'exito');
+        
+        actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
+        actualizarEstadisticas();
+        cargarListaDocentesAsignacion();
+    } catch (error) {
+        console.error('❌ Error pausando docente:', error);
+        alert('❌ Error al pausar el docente: ' + error.message);
+    }
 }
 
 async function eliminarPassword(cedula) {
-    if (!confirm('¿Eliminar contraseña de ' + cedula + '?')) return;
-    const res = await AuthSystem.eliminarPasswordDocente(cedula);
-    alert(res.exito ? '✅ ' + res.mensaje : '❌ ' + res.mensaje);
-    actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-    actualizarEstadisticas();
-    cargarListaDocentesAsignacion();
+    try {
+        if (!window.db || !window.doc || !window.getDoc || !window.deleteDoc) { alert('❌ Firebase no está disponible.'); return; }
+        const docRef = window.doc(window.db, 'contrasenas', cedula);
+        const docSnap = await window.getDoc(docRef);
+        if (!docSnap.exists()) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
+        
+        if (!confirm('¿Eliminar contraseña de ' + cedula + '?')) return;
+
+        await window.deleteDoc(docRef);
+
+        alert('✅ Contraseña eliminada correctamente');
+        mostrarNotificacionAdmin('✅ Contraseña eliminada', 'exito');
+        actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
+        actualizarEstadisticas();
+        cargarListaDocentesAsignacion();
+    } catch (error) {
+        console.error('❌ Error eliminando contraseña:', error);
+        alert('❌ Error al eliminar: ' + error.message);
+    }
 }
 
 async function revocarCodigo(codigo) {
@@ -565,6 +655,100 @@ async function eliminarCodigo(codigo) {
     cargarListaDocentesAsignacion();
 }
 
+// ============================================
+// ✅ NUEVO: FUNCIONES PARA ACTIVAR/DESACTIVAR PORTADA
+// ============================================
+
+/**
+ * Toggle de portada individual para un docente
+ */
+async function togglePortadaIndividual(cedula, activa) {
+    try {
+        if (!window.togglePortadaDocenteFirebase) {
+            alert('❌ Función no disponible. Recargue la página.');
+            return;
+        }
+        
+        const resultado = await window.togglePortadaDocenteFirebase(cedula, activa);
+        
+        if (resultado.exito) {
+            mostrarNotificacionAdmin(
+                activa ? `✅ Portada activada para el docente` : `⛔ Portada desactivada para el docente`,
+                'exito'
+            );
+            
+            // Actualizar la tabla para reflejar el cambio
+            actualizarTablaContrasenas(document.getElementById('buscadorContrasenas')?.value.trim() || '');
+        } else {
+            alert('❌ Error: ' + resultado.mensaje);
+        }
+    } catch (error) {
+        console.error('❌ Error toggleando portada individual:', error);
+        alert('❌ Error al cambiar el estado de la portada: ' + error.message);
+    }
+}
+
+/**
+ * Toggle de portada global para todos los docentes
+ */
+async function togglePortadaGlobal(activa) {
+    try {
+        if (!window.togglePortadaGlobalFirebase) {
+            alert('❌ Función no disponible. Recargue la página.');
+            return;
+        }
+        
+        const mensaje = activa 
+            ? '¿Activar la portada para TODOS los docentes?' 
+            : '¿Desactivar la portada para TODOS los docentes?';
+        
+        if (!confirm(mensaje)) return;
+        
+        mostrarNotificacionAdmin('⏳ Procesando...', 'info');
+        
+        const resultado = await window.togglePortadaGlobalFirebase(activa);
+        
+        if (resultado.exito) {
+            mostrarNotificacionAdmin(
+                activa 
+                    ? `✅ Portadas activadas para ${resultado.actualizados} docente(s)` 
+                    : `⛔ Portadas desactivadas para ${resultado.actualizados} docente(s)`,
+                'exito'
+            );
+            
+            // Actualizar la tabla
+            actualizarTablaContrasenas(document.getElementById('buscadorContrasenas')?.value.trim() || '');
+        } else {
+            alert('❌ Error en la operación global');
+        }
+    } catch (error) {
+        console.error('❌ Error en toggle global:', error);
+        alert('❌ Error: ' + error.message);
+    }
+}
+
+/**
+ * Actualiza el contador de portadas activas/inactivas
+ */
+function actualizarContadorPortadas() {
+    const contrasenas = AuthSystem.obtenerContrasenas();
+    const activas = contrasenas.filter(c => c.portadaActiva !== false).length;
+    const inactivas = contrasenas.filter(c => c.portadaActiva === false).length;
+    const total = contrasenas.length;
+    
+    const contador = document.getElementById('contadorPortadasActivas');
+    if (contador) {
+        contador.innerHTML = `📊 <strong>${activas}</strong> activas | <strong>${inactivas}</strong> inactivas | Total: <strong>${total}</strong>`;
+    }
+}
+
+// Hacer las funciones disponibles globalmente
+window.togglePortadaIndividual = togglePortadaIndividual;
+window.togglePortadaGlobal = togglePortadaGlobal;
+
+// ============================================
+// ELIMINACIÓN DE DOCENTES (DIRECTO A FIREBASE)
+// ============================================
 let docentesSeleccionados = new Set();
 
 function toggleSeleccionDocente(cedula, event) {
@@ -618,95 +802,129 @@ function actualizarVisualSeleccion() {
 }
 
 async function eliminarDocenteActual() {
-    if (!cedulaAsignacionActual) {
-        mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error');
-        return;
-    }
-    const docente = listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual);
-    const nombre = docente ? (docente.nombre || 'Sin nombre') : cedulaAsignacionActual;
-    if (!confirm(`⚠️ ¿ELIMINAR COMPLETAMENTE al docente?\n\n 👤 ${nombre}\n📋 ${cedulaAsignacionActual}\n\nSe eliminará de:\n• Contraseñas\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Datos de boletines\n• Sesión activa\n\n⚠️ Esta acción NO se puede deshacer.`)) {
-        return;
-    }
-    
-    const res = await AuthSystem.eliminarDocenteCompleto(cedulaAsignacionActual);
-    
-    if (window.eliminarDocenteCompleto) {
-        try {
-            await window.eliminarDocenteCompleto(cedulaAsignacionActual);
-            console.log('✅ Docente eliminado de Firebase:', cedulaAsignacionActual);
-        } catch (error) {
-            console.error('❌ Error eliminando docente de Firebase:', error);
+    try {
+        if (!cedulaAsignacionActual) {
+            mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error');
+            return;
         }
-    }
-    
-    if (res.exito) {
-        mostrarNotificacionAdmin(`✅ ${res.mensaje}`, 'exito');
+        if (!window.db || !window.doc || !window.deleteDoc) {
+            alert('❌ Firebase no está disponible. Recargue la página.');
+            return;
+        }
+
+        const docente = listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual);
+        const nombre = docente ? (docente.nombre || 'Sin nombre') : cedulaAsignacionActual;
+        
+        if (!confirm(`⚠️ ¿ELIMINAR COMPLETAMENTE al docente?\n\n 👤 ${nombre}\n📋 ${cedulaAsignacionActual}\n\nSe eliminará de:\n• Contraseñas\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n\n⚠️ Esta acción NO se puede deshacer.`)) {
+            return;
+        }
+
+        const cedulaLimpia = cedulaAsignacionActual;
+        const colecciones = ['contrasenas', 'codigos', 'asignaciones', 'huellas'];
+        
+        for (const coleccion of colecciones) {
+            try {
+                const docRef = window.doc(window.db, coleccion, cedulaLimpia);
+                await window.deleteDoc(docRef);
+                console.log(`✅ Eliminado de ${coleccion}:`, cedulaLimpia);
+            } catch (e) {
+                console.warn(`⚠️ No se pudo eliminar de ${coleccion}:`, e);
+            }
+        }
+
+        mostrarNotificacionAdmin(`✅ Docente ${cedulaLimpia} eliminado completamente`, 'exito');
         mostrarMensajeAsignacion('✅ Docente eliminado completamente', 'exito');
+        
         docentesSeleccionados.delete(cedulaAsignacionActual);
         cedulaAsignacionActual = '';
         asignacionesActuales = [];
+        
         const panelSin = document.getElementById('panelSinSeleccion');
         const panelEd = document.getElementById('panelEdicionDocente');
         if (panelSin) panelSin.style.display = 'block';
         if (panelEd) panelEd.style.display = 'none';
+        
         actualizarEstadisticas();
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
         actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
         cargarListaDocentesAsignacion(busquedaActual);
         actualizarUISeleccion();
-    } else {
-        mostrarNotificacionAdmin(`❌ ${res.mensaje}`, 'error');
-        mostrarMensajeAsignacion('❌ ' + res.mensaje, 'error');
+        
+    } catch (error) {
+        console.error('❌ Error eliminando docente:', error);
+        alert('❌ Error al eliminar: ' + error.message);
     }
 }
 
 async function eliminarDocentesSeleccionados() {
-    if (docentesSeleccionados.size === 0) {
-        mostrarNotificacionAdmin('⚠️ No hay docentes seleccionados', 'warning');
-        return;
-    }
-    const cantidad = docentesSeleccionados.size;
-    const listaNombres = Array.from(docentesSeleccionados).map(ced => {
-        const d = listaDocentesCache.find(x => x.cedula === ced);
-        return `• ${d ? (d.nombre || 'Sin nombre') : ced} (${ced})`;
-    }).join('\n');
-    if (!confirm(`⚠️ ¿ELIMINAR ${cantidad} DOCENTE(S) COMPLETAMENTE?\n\n${listaNombres}\n\nSe eliminarán de TODOS los lugares del sistema.\n\n⚠️ Esta acción NO se puede deshacer.`)) {
-        return;
-    }
-    let exitosos = 0;
-    let fallidos = 0;
-    const lista = Array.from(docentesSeleccionados);
-    for (const ced of lista) {
-        const res = await AuthSystem.eliminarDocenteCompleto(ced);
-        if (window.eliminarDocenteCompleto) {
+    try {
+        if (docentesSeleccionados.size === 0) {
+            mostrarNotificacionAdmin('⚠️ No hay docentes seleccionados', 'warning');
+            return;
+        }
+        if (!window.db || !window.doc || !window.deleteDoc) {
+            alert('❌ Firebase no está disponible. Recargue la página.');
+            return;
+        }
+
+        const cantidad = docentesSeleccionados.size;
+        const listaNombres = Array.from(docentesSeleccionados).map(ced => {
+            const d = listaDocentesCache.find(x => x.cedula === ced);
+            return `• ${d ? (d.nombre || 'Sin nombre') : ced} (${ced})`;
+        }).join('\n');
+        
+        if (!confirm(`⚠️ ¿ELIMINAR ${cantidad} DOCENTE(S) COMPLETAMENTE?\n\n${listaNombres}\n\nSe eliminarán de TODOS los lugares del sistema.\n\n⚠️ Esta acción NO se puede deshacer.`)) {
+            return;
+        }
+
+        let exitosos = 0;
+        let fallidos = 0;
+        const lista = Array.from(docentesSeleccionados);
+        const colecciones = ['contrasenas', 'codigos', 'asignaciones', 'huellas'];
+
+        for (const ced of lista) {
             try {
-                await window.eliminarDocenteCompleto(ced);
+                for (const coleccion of colecciones) {
+                    const docRef = window.doc(window.db, coleccion, ced);
+                    await window.deleteDoc(docRef);
+                }
+                exitosos++;
             } catch (error) {
-                console.error('❌ Error eliminando de Firebase:', ced, error);
+                console.error('❌ Error eliminando:', ced, error);
+                fallidos++;
             }
         }
-        if (res.exito) exitosos++;
-        else fallidos++;
+
+        docentesSeleccionados.clear();
+        
+        if (cedulaAsignacionActual && !listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual)) {
+            cedulaAsignacionActual = '';
+            asignacionesActuales = [];
+            const panelSin = document.getElementById('panelSinSeleccion');
+            const panelEd = document.getElementById('panelEdicionDocente');
+            if (panelSin) panelSin.style.display = 'block';
+            if (panelEd) panelEd.style.display = 'none';
+        }
+
+        actualizarEstadisticas();
+        actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
+        actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
+        cargarListaDocentesAsignacion(busquedaActual);
+        actualizarUISeleccion();
+
+        let mensaje = `✅ ${exitosos} docente(s) eliminado(s) correctamente`;
+        if (fallidos > 0) mensaje += `\n❌ ${fallidos} no se pudieron eliminar`;
+        mostrarNotificacionAdmin(mensaje, fallidos > 0 ? 'warning' : 'exito');
+        
+    } catch (error) {
+        console.error('❌ Error en eliminación masiva:', error);
+        alert('❌ Error: ' + error.message);
     }
-    docentesSeleccionados.clear();
-    if (cedulaAsignacionActual && !listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual)) {
-        cedulaAsignacionActual = '';
-        asignacionesActuales = [];
-        const panelSin = document.getElementById('panelSinSeleccion');
-        const panelEd = document.getElementById('panelEdicionDocente');
-        if (panelSin) panelSin.style.display = 'block';
-        if (panelEd) panelEd.style.display = 'none';
-    }
-    actualizarEstadisticas();
-    actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-    actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
-    cargarListaDocentesAsignacion(busquedaActual);
-    actualizarUISeleccion();
-    let mensaje = `✅ ${exitosos} docente(s) eliminado(s) correctamente`;
-    if (fallidos > 0) mensaje += `\n❌ ${fallidos} no se pudieron eliminar`;
-    mostrarNotificacionAdmin(mensaje, fallidos > 0 ? 'warning' : 'exito');
 }
 
+// ============================================
+// ASIGNACIÓN DE GRADOS
+// ============================================
 let cedulaAsignacionActual = '';
 let asignacionesActuales = [];
 let listaDocentesCache = [];
@@ -748,16 +966,8 @@ function obtenerDocentesConAsignaciones() {
     contrasenas.forEach(c => {
         const ced = safeCed(c);
         if (!ced) return;
-        
         if (!map[ced]) {
-            map[ced] = {
-                cedula: ced,
-                nombre: c.nombre || 'Sin nombre',
-                asignaciones: [],
-                estado: c.estado || 'activo',
-                tienePassword: true,
-                codigoAcceso: c.codigoAcceso || ''
-            };
+            map[ced] = { cedula: ced, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: c.estado || 'activo', tienePassword: true, codigoAcceso: c.codigoAcceso || '' };
         } else {
             if (c.nombre) map[ced].nombre = c.nombre;
             map[ced].estado = c.estado || 'activo';
@@ -769,16 +979,8 @@ function obtenerDocentesConAsignaciones() {
     codigos.forEach(c => {
         const ced = safeCed(c);
         if (!ced) return;
-        
         if (!map[ced]) {
-            map[ced] = {
-                cedula: ced,
-                nombre: c.nombre || 'Sin nombre',
-                asignaciones: [],
-                estado: c.estado || 'pendiente',
-                tienePassword: false,
-                codigoAcceso: ''
-            };
+            map[ced] = { cedula: ced, nombre: c.nombre || 'Sin nombre', asignaciones: [], estado: c.estado || 'pendiente', tienePassword: false, codigoAcceso: '' };
         } else {
             if (c.nombre) map[ced].nombre = c.nombre;
         }
@@ -787,18 +989,10 @@ function obtenerDocentesConAsignaciones() {
     asignaciones.forEach(a => {
         const ced = safeCed(a);
         if (!ced) return;
-        
         if (map[ced]) {
             map[ced].asignaciones = a.asignaciones || [];
         } else {
-            map[ced] = {
-                cedula: ced,
-                nombre: 'Sin nombre',
-                asignaciones: a.asignaciones || [],
-                estado: 'activo',
-                tienePassword: false,
-                codigoAcceso: ''
-            };
+            map[ced] = { cedula: ced, nombre: 'Sin nombre', asignaciones: a.asignaciones || [], estado: 'activo', tienePassword: false, codigoAcceso: '' };
         }
     });
     
@@ -816,31 +1010,21 @@ function obtenerDocentesConAsignaciones() {
 
 function cargarListaDocentesAsignacion(filtro = '') {
     console.log('🔄 [ASIGNACIÓN] Cargando lista con filtro:', filtro);
-    
     const container = document.getElementById('listaDocentesAsignacion');
     const contador = document.getElementById('contadorDocentesLista');
-    
-    if (!container || !contador) {
-        console.error('❌ [ASIGNACIÓN] No se encontraron los elementos del DOM');
-        return;
-    }
+    if (!container || !contador) { console.error('❌ [ASIGNACIÓN] No se encontraron los elementos del DOM'); return; }
     
     let docentes = obtenerDocentesConAsignaciones();
     listaDocentesCache = docentes;
     
     if (filtro && filtro.trim() !== '') {
         const termino = filtro.trim().toLowerCase();
-        docentes = docentes.filter(d => 
-            (d.nombre || '').toLowerCase().includes(termino) || 
-            (d.cedula || '').includes(termino)
-        );
+        docentes = docentes.filter(d => (d.nombre || '').toLowerCase().includes(termino) || (d.cedula || '').includes(termino));
     }
     
     contador.textContent = `${docentes.length} docentes`;
-    
     if (docentes.length === 0) {
         container.innerHTML = `<div class="lista-vacia"><span class="icono">📭</span>${filtro ? 'Sin resultados' : 'No hay docentes registrados'}</div>`;
-        console.log('📭 [ASIGNACIÓN] No hay docentes para mostrar');
         return;
     }
     
@@ -849,8 +1033,7 @@ function cargarListaDocentesAsignacion(filtro = '') {
         const sel = (d.cedula === cedulaAsignacionActual) ? 'seleccionado' : '';
         const cero = cant === 0 ? 'cero' : '';
         const badge = d.estado === 'bloqueado' ? '<span class="badge-estado-docente bloqueado">🔒</span>' :
-            (d.estado === 'pausado' ? '<span class="badge-estado-docente pausado">⏸️</span>' :
-                '<span class="badge-estado-docente activo">✅</span>');
+            (d.estado === 'pausado' ? '<span class="badge-estado-docente pausado">⏸️</span>' : '<span class="badge-estado-docente activo">✅</span>');
         const checked = docentesSeleccionados.has(d.cedula) ? 'checked' : '';
         const nomEsc = (d.nombre || 'Sin nombre').replace(/'/g, "\\'");
         const cedEsc = (d.cedula || '').replace(/'/g, "\\'");
@@ -877,14 +1060,12 @@ async function esperarDatosFirebase() {
             console.log('✅ [ESPERA] Datos de Firebase ya estaban listos');
             return resolve();
         }
-        
         const handler = () => {
             console.log('✅ [ESPERA] Evento firebaseDatosListos recibido');
             window.removeEventListener('firebaseDatosListos', handler);
             resolve();
         };
         window.addEventListener('firebaseDatosListos', handler);
-        
         setTimeout(() => {
             console.warn('⚠️ [ESPERA] Timeout de 5 segundos, continuando de todos modos');
             window.removeEventListener('firebaseDatosListos', handler);
@@ -1003,6 +1184,9 @@ function mostrarMensajeAsignacion(texto, tipo) {
     setTimeout(() => { if (el.textContent === texto) el.textContent = ''; }, 4000);
 }
 
+// ============================================
+// CONTRASEÑA ADMIN
+// ============================================
 const ADMIN_PASSWORD_DEFAULT = '/*/*0207/*/*';
 
 async function obtenerPasswordAdminHashActual() {
@@ -1080,6 +1264,9 @@ async function restablecerPasswordAdmin() {
     } catch (e) { mostrarMensajePasswordAdmin('❌ Error al restablecer', 'error'); }
 }
 
+// ============================================
+// 🛡️ INICIALIZACIÓN SEGURA (DOM LOADED)
+// ============================================
 document.addEventListener('DOMContentLoaded', async function() {
     console.log("🚀 Inicializando admin.js...");
     
@@ -1101,6 +1288,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     actualizarEstadisticas();
     actualizarTablaContrasenas();
     actualizarTablaHistorial();
+    actualizarContadorPortadas();
     
     console.log("📋 Cargando lista de docentes para asignación...");
     cargarListaDocentesAsignacion();
@@ -1132,7 +1320,6 @@ document.addEventListener('DOMContentLoaded', async function() {
             
             await AuthSystem.guardarCodigoAccesoDocente(cedula, '', codigoAcceso, huellaEquipo, nombre);
             
-            // ✅ CORRECCIÓN: Crear objeto completo del código para el historial
             const nuevoCodigoHistorial = {
                 id: cedula,
                 nombre: nombre,
@@ -1145,7 +1332,6 @@ document.addEventListener('DOMContentLoaded', async function() {
                 huellaEquipo: huellaEquipo
             };
             
-            // ✅ NUEVO: Asegurar que window.__datosFirebase exista
             if (!window.__datosFirebase) {
                 window.__datosFirebase = {
                     contrasenas: [], codigos: [], asignaciones: [],
@@ -1153,13 +1339,11 @@ document.addEventListener('DOMContentLoaded', async function() {
                 };
             }
             
-            // ✅ NUEVO: Remover duplicado si existe y agregar el nuevo al array en memoria
             window.__datosFirebase.codigos = window.__datosFirebase.codigos.filter(c => c.cedula !== cedula);
             window.__datosFirebase.codigos.push(nuevoCodigoHistorial);
             
             console.log('✅ Código agregado a memoria local. Total en historial:', window.__datosFirebase.codigos.length);
             
-            // ✅ NUEVO: Guardar en Firebase
             if (window.guardarCodigoFirebase) {
                 await window.guardarCodigoFirebase(cedula, nuevoCodigoHistorial);
             }
@@ -1224,6 +1408,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     console.log("✅ admin.js inicializado correctamente");
 });
 
+// ============================================
+// COPIAR CÓDIGO
+// ============================================
 function copiarCodigo() {
     const codigoAccesoEl = document.getElementById('codigoAccesoResultado');
     const codigoAcceso = codigoAccesoEl ? codigoAccesoEl.textContent.trim() : '';
