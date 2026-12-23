@@ -4,7 +4,7 @@
 // ✅ CONEXIÓN CENTRALIZADA + TODAS LAS FUNCIONES DE SYNC
 // ✅ MIGRACIÓN: Todo va directo a Firestore (sin SyncQueue)
 // ✅ EXPORTA TAMBIÉN doc, setDoc, etc. para admin.html
-// ✅ NUEVO: Funciones para portadas_docentes
+// ✅ NUEVO: Funciones para portada dentro de "contrasenas"
 // ======================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -201,12 +201,6 @@ function escucharCambiosFirebase() {
       snap.docs.forEach(d => { configObj[d.id] = d.data(); });
       window.__datosFirebase.config = configObj;
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'configuracion_sistema' } }));
-    });
-
-    // ✅ NUEVO: Listener para portadas_docentes
-    onSnapshot(collection(db, 'portadas_docentes'), (snap) => {
-      console.log('🔄 [Firebase] portadas_docentes actualizado:', snap.docs.length, 'documentos');
-      window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'portadas_docentes' } }));
     });
 
     console.log('✅ [Firebase] Listeners activos');
@@ -425,13 +419,14 @@ async function cargarContrasenasDesdeFirebase() {
 }
 
 // ======================================================
-// ✅ NUEVO: FUNCIONES PARA PORTADAS_DOCENTES
-// Colección: "portadas_docentes"
-// Documento ID: cédula del docente
+// ✅ NUEVO: FUNCIONES PARA PORTADA DENTRO DE "contrasenas"
+// Los datos de la portada se guardan como un campo "portada"
+// dentro del documento del docente en la colección "contrasenas"
+// NO se crea colección nueva, NO se usa localStorage
 // ======================================================
 
 /**
- * Guarda los datos de la portada vinculados a la cédula del docente
+ * Guarda los datos de la portada dentro del documento del docente en "contrasenas"
  */
 async function guardarPortadaDocenteFirebase(cedula, datos) {
   try {
@@ -440,56 +435,64 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
       return { exito: false, mensaje: 'Cédula requerida' };
     }
     
-    const ref = doc(db, 'portadas_docentes', cedula);
+    // Guardar dentro del documento del docente en "contrasenas"
+    const ref = doc(db, 'contrasenas', cedula);
     await setDoc(ref, {
-      cedula: cedula,
-      datos: datos || {},
-      fechaActualizacion: new Date().toISOString()
+      portada: datos || {},
+      portadaFechaActualizacion: new Date().toISOString()
     }, { merge: true });
     
-    console.log('✅ [Firebase] Portada guardada para docente:', cedula);
+    console.log('✅ [Firebase] Portada guardada en contrasenas para docente:', cedula);
     return { exito: true };
   } catch (error) {
-    console.error('❌ [Firebase] Error guardando portada de docente:', error);
+    console.error('❌ [Firebase] Error guardando portada en contrasenas:', error);
     throw error;
   }
 }
 
 /**
- * Obtiene los datos de la portada por cédula del docente
+ * Obtiene los datos de la portada del documento del docente en "contrasenas"
  */
 async function obtenerPortadaDocenteFirebase(cedula) {
   try {
     if (!cedula) return null;
     
-    const ref = doc(db, 'portadas_docentes', cedula);
+    const ref = doc(db, 'contrasenas', cedula);
     const snap = await getDoc(ref);
     
     if (snap.exists()) {
-      console.log('✅ [Firebase] Portada encontrada para docente:', cedula);
-      return snap.data();
+      const data = snap.data();
+      if (data.portada) {
+        console.log('✅ [Firebase] Portada encontrada en contrasenas para docente:', cedula);
+        return { cedula: cedula, datos: data.portada, ...data };
+      }
     }
     
     console.log('📭 [Firebase] No hay portada guardada para docente:', cedula);
     return null;
   } catch (error) {
-    console.error('❌ [Firebase] Error obteniendo portada de docente:', error);
+    console.error('❌ [Firebase] Error obteniendo portada de contrasenas:', error);
     return null;
   }
 }
 
 /**
- * Elimina los datos de la portada por cédula del docente
+ * Elimina los datos de la portada del documento del docente en "contrasenas"
  */
 async function eliminarPortadaDocenteFirebase(cedula) {
   try {
     if (!cedula) return { exito: false };
     
-    await deleteDoc(doc(db, 'portadas_docentes', cedula));
-    console.log('✅ [Firebase] Portada eliminada para docente:', cedula);
+    const ref = doc(db, 'contrasenas', cedula);
+    await setDoc(ref, {
+      portada: null,
+      portadaFechaActualizacion: null
+    }, { merge: true });
+    
+    console.log('✅ [Firebase] Portada eliminada de contrasenas para docente:', cedula);
     return { exito: true };
   } catch (error) {
-    console.error('❌ [Firebase] Error eliminando portada de docente:', error);
+    console.error('❌ [Firebase] Error eliminando portada de contrasenas:', error);
     throw error;
   }
 }
@@ -544,7 +547,7 @@ export {
   obtenerPasswordAdminFirebase,
   guardarPasswordAdminFirebase,
   cargarContrasenasDesdeFirebase,
-  // ✅ NUEVO: Funciones para portadas_docentes
+  // ✅ NUEVO: Funciones para portada dentro de "contrasenas"
   guardarPortadaDocenteFirebase,
   obtenerPortadaDocenteFirebase,
   eliminarPortadaDocenteFirebase

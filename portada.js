@@ -5,18 +5,15 @@
  * - Al seleccionar un centro, se llena automáticamente: código, regional y distrito
  * - Al escribir un código en el campo "Código" y presionar ENTER o ESPACIO, se buscan los datos
  * - El código completo del distrito (ej: "0101") contiene la regional (01) y el distrito (01)
- * - Guardado automático en localStorage Y Firebase
+ * - ✅ SOLO FIREBASE - NO localStorage
  * - VERIFICACIÓN DE AUTENTICACIÓN antes de redirigir
  * - Redirección a registro-de-grado.html (en minúsculas)
  * - GRADO SELECCIONADO Y BLOQUEADO - No permite cambiar el grado
  * - SECCIÓN Y TANDA BLOQUEADAS - Solo el administrador las asigna
  * - VARIABLE DE DATOS: datosdelcentroeducativo (cargada desde datos-del centro-educativo.js)
  * - ✅ DATOS AISLADOS POR CÉDULA DEL DOCENTE
- *   Cada docente tiene su propio registroGradoData_{cedula}
+ *   Los datos se guardan en la colección "contrasenas" como campo "portada"
  *   Un docente nuevo ve la portada VACÍA (no los datos del docente anterior)
- * - ✅ SINCRONIZACIÓN CON FIREBASE
- *   Los datos se guardan en la colección "portadas_docentes" de Firestore
- *   Documento ID = cédula del docente
  */
 
 // ============================================
@@ -101,21 +98,6 @@ function cargarSeccionYTanda() {
             seccion: localStorage.getItem('minerd_seccion_actual') || '',
             tanda: localStorage.getItem('minerd_tanda_actual') || ''
         });
-
-        // 5. registroGradoData del docente actual (último recurso)
-        const sesionActual = AuthSystem.obtenerSesion();
-        if (sesionActual && sesionActual.cedula) {
-            const registroGradoPorDocente = JSON.parse(
-                localStorage.getItem('registroGradoData_' + sesionActual.cedula) || 'null'
-            );
-            if (registroGradoPorDocente) {
-                candidatos.push({
-                    nombre: 'registroGradoData_' + sesionActual.cedula,
-                    seccion: registroGradoPorDocente.seccion || '',
-                    tanda: registroGradoPorDocente.tanda || ''
-                });
-            }
-        }
     } catch (e) {
         console.warn('⚠️ Error cargando sección y tanda:', e);
     }
@@ -230,14 +212,20 @@ function cambiarGrado() {
 }
 
 // ============================================
-// 📌 FUNCIÓN PARA GUARDAR DATOS (CON GRADO, SECCIÓN Y TANDA)
-// ✅ MODIFICADO: Guarda en localStorage Y en Firebase
-// ✅ AISLADO POR CÉDULA DEL DOCENTE
+// 📌 FUNCIÓN PARA GUARDAR DATOS
+// ✅ SOLO FIREBASE - NO localStorage
+// ✅ Se guarda en colección "contrasenas" como campo "portada"
 // ============================================
 async function guardarDatos() {
     const grado = gradoSeleccionado || obtenerGradoSeleccionado();
     const sesion = AuthSystem.obtenerSesion();
-    const cedula = sesion && sesion.cedula ? sesion.cedula : 'SIN_SESION';
+    const cedula = sesion && sesion.cedula ? sesion.cedula : null;
+
+    // ✅ Si no hay cédula, no guardar nada
+    if (!cedula) {
+        console.warn('⚠️ No hay sesión activa, no se pueden guardar datos');
+        return;
+    }
 
     // ✅ Limpiar placeholder antes de guardar
     let seccionGuardar = seccionAsignada || document.getElementById('seccionAsignada')?.value || '';
@@ -261,36 +249,17 @@ async function guardarDatos() {
         timestamp: new Date().toISOString()
     };
 
-    try {
-        // ✅ Guardar en localStorage por cédula del docente (aislado)
-        const clavePorDocente = 'registroGradoData_' + cedula;
-        localStorage.setItem(clavePorDocente, JSON.stringify(datos));
-
-        // ⚠️ También guardar la clave global como respaldo
-        localStorage.setItem('registroGradoData', JSON.stringify(datos));
-
-        console.log('💾 Datos guardados en localStorage para docente', cedula, ':', datos);
-        
-        // ✅ NUEVO: Guardar en Firebase (colección "portadas_docentes")
-        if (cedula !== 'SIN_SESION' && window.guardarPortadaDocenteFirebase) {
-            try {
-                await window.guardarPortadaDocenteFirebase(cedula, datos);
-                console.log('✅ Datos de portada guardados en Firebase para docente:', cedula);
-            } catch (firebaseError) {
-                console.warn('⚠️ No se pudo guardar en Firebase:', firebaseError);
-                // No fallar si Firebase no está disponible
-            }
+    // ✅ GUARDAR SOLO EN FIREBASE (colección "contrasenas" como campo "portada")
+    if (window.guardarPortadaDocenteFirebase) {
+        try {
+            await window.guardarPortadaDocenteFirebase(cedula, datos);
+            console.log('✅ Datos de portada guardados en Firebase para docente:', cedula);
+        } catch (firebaseError) {
+            console.error('❌ Error guardando en Firebase:', firebaseError);
+            mostrarMensaje('❌ Error al guardar los datos', 'error');
         }
-    } catch (e) {
-        console.error('❌ Error al guardar:', e);
-    }
-
-    // Si hay grado y sesión, guardar en el sistema de grados
-    if (grado && sesion && sesion.cedula) {
-        if (AuthSystem.guardarDatosGrado) {
-            AuthSystem.guardarDatosGrado(sesion.cedula, grado, datos);
-            console.log(`💾 Datos guardados para ${grado}`);
-        }
+    } else {
+        console.error('❌ Función guardarPortadaDocenteFirebase no disponible');
     }
 }
 
@@ -1122,8 +1091,7 @@ function validarTodos() {
 
 // ============================================
 // LIMPIAR TODO
-// ✅ NUEVO: Limpia también los datos guardados del docente actual
-// ✅ NUEVO: Elimina también de Firebase
+// ✅ SOLO FIREBASE - NO localStorage
 // ============================================
 async function limpiarTodo() {
     if (!confirm('¿Estás seguro de que quieres limpiar todos los campos?')) return;
@@ -1192,27 +1160,19 @@ async function limpiarTodo() {
     });
 
     actualizarAnioEscolar();
-    guardarDatos();
 
-    // ✅ Limpiar también los datos guardados de ESTE docente
+    // ✅ Eliminar datos de portada SOLO en Firebase
     try {
         const sesion = AuthSystem.obtenerSesion();
         if (sesion && sesion.cedula) {
-            localStorage.removeItem('registroGradoData_' + sesion.cedula);
-            console.log('🧹 Datos del docente', sesion.cedula, 'eliminados de localStorage');
-            
-            // ✅ NUEVO: Eliminar también de Firebase
             if (window.eliminarPortadaDocenteFirebase) {
-                try {
-                    await window.eliminarPortadaDocenteFirebase(sesion.cedula);
-                    console.log('🧹 Datos de portada eliminados de Firebase para docente:', sesion.cedula);
-                } catch (e) {
-                    console.warn('⚠️ No se pudo eliminar de Firebase:', e);
-                }
+                await window.eliminarPortadaDocenteFirebase(sesion.cedula);
+                console.log('🧹 Datos de portada eliminados de Firebase para docente:', sesion.cedula);
             }
         }
-        localStorage.removeItem('registroGradoData');
-    } catch (e) {}
+    } catch (e) {
+        console.error('❌ Error eliminando de Firebase:', e);
+    }
 
     mostrarMensaje('🧹 Todos los campos han sido limpiados - Puede validar nuevamente', 'exito');
 }
@@ -1544,71 +1504,37 @@ camposEdicion.forEach(id => {
 });
 
 // ============================================
-// 📂 CARGAR DATOS GENERALES GUARDADOS (BASE)
-// ✅ MODIFICADO: Primero intenta cargar desde Firebase, luego localStorage
-// ✅ AISLADO POR CÉDULA DEL DOCENTE
+// 📂 CARGAR DATOS GUARDADOS
+// ✅ SOLO FIREBASE - NO localStorage
+// ✅ Lee el campo "portada" del documento en "contrasenas"
 // ============================================
 async function cargarDatosGuardados() {
     try {
         const sesion = AuthSystem.obtenerSesion();
         const cedula = sesion && sesion.cedula ? sesion.cedula : null;
 
-        // ✅ Si no hay sesión o cédula → NO cargar nada (portada vacía)
+        // ✅ Si no hay sesión o cédula → portada vacía
         if (!cedula) {
             console.log('📭 Sin sesión activa → portada vacía');
             return;
         }
 
         let datos = null;
-        let fuente = '';
 
-        // ✅ 1. PRIMERO: Intentar cargar desde Firebase
+        // ✅ Cargar SOLO desde Firebase (colección "contrasenas")
         if (window.obtenerPortadaDocenteFirebase) {
             try {
-                const datosFirebase = await window.obtenerPortadaDocenteFirebase(cedula);
-                if (datosFirebase && datosFirebase.datos) {
-                    datos = datosFirebase.datos;
-                    fuente = 'Firebase';
+                const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
+                if (resultado && resultado.datos) {
+                    datos = resultado.datos;
                     console.log('✅ Datos cargados desde Firebase para docente:', cedula);
                 }
             } catch (e) {
-                console.warn('⚠️ Error cargando desde Firebase:', e);
+                console.error('❌ Error cargando desde Firebase:', e);
             }
         }
 
-        // ✅ 2. Si no hay datos en Firebase, buscar en localStorage
-        if (!datos) {
-            const clavePorDocente = 'registroGradoData_' + cedula;
-            let guardado = localStorage.getItem(clavePorDocente);
-
-            // ✅ MIGRACIÓN: si existe la clave global pero no la del docente,
-            // migrar SOLO si la cédula coincide
-            if (!guardado) {
-                const globalData = localStorage.getItem('registroGradoData');
-                if (globalData) {
-                    try {
-                        const datosGlobal = JSON.parse(globalData);
-                        if (datosGlobal && datosGlobal.cedulaDocente === cedula) {
-                            localStorage.setItem(clavePorDocente, globalData);
-                            guardado = globalData;
-                            console.log('✅ Datos globales migrados a clave por docente');
-                        }
-                    } catch (e) {}
-                }
-            }
-
-            if (guardado) {
-                try {
-                    datos = JSON.parse(guardado);
-                    fuente = 'localStorage';
-                    console.log('✅ Datos cargados desde localStorage para docente:', cedula);
-                } catch (e) {
-                    console.error('❌ Error parseando datos de localStorage:', e);
-                }
-            }
-        }
-
-        // ✅ Si este docente no tiene datos guardados → portada vacía
+        // ✅ Si no hay datos → portada vacía
         if (!datos) {
             console.log('📭 Docente', cedula, 'sin datos previos → portada vacía');
             centroInput.value = '';
@@ -1637,7 +1563,7 @@ async function cargarDatosGuardados() {
         // ✅ Detectar si el docente cambió de grado
         const cambioDeGrado = datos.grado && gradoActual && datos.grado !== gradoActual;
 
-        // Restaurar datos del centro (siempre, porque suele ser el mismo)
+        // Restaurar datos del centro
         if (datos.centro) centroInput.value = datos.centro;
         if (datos.codigo) codigoInput.value = datos.codigo;
         if (datos.regional) regionalSelect.value = datos.regional;
@@ -1667,7 +1593,7 @@ async function cargarDatosGuardados() {
             }
         }
 
-        console.log(`📂 Datos cargados para docente ${cedula} desde ${fuente}`);
+        console.log('📂 Datos cargados para docente', cedula, 'desde Firebase');
     } catch (e) {
         console.error('❌ Error al cargar:', e);
     }
@@ -1675,7 +1601,7 @@ async function cargarDatosGuardados() {
 
 // ============================================
 // INICIALIZACIÓN PRINCIPAL
-// ✅ MODIFICADO: Ahora es async para cargar desde Firebase
+// ✅ async para cargar desde Firebase
 // ============================================
 async function inicializar() {
     construirMapas();
@@ -1683,12 +1609,10 @@ async function inicializar() {
     setInterval(actualizarAnioEscolar, 60000);
     restaurarGradoDefault();
 
-    // ✅ 1. PRIMERO: cargar datos generales guardados (ahora async, busca en Firebase primero)
+    // ✅ 1. PRIMERO: cargar datos desde Firebase (SOLO Firebase)
     await cargarDatosGuardados();
 
-    // ✅ 2. SEGUNDO: inicializar el grado seleccionado.
-    // La asignación actual (URL / minerd_grado_actual) SOBREESCRIBE
-    // los datos viejos cargados en el paso anterior.
+    // ✅ 2. SEGUNDO: inicializar el grado seleccionado
     inicializarGrado();
 
     console.log('%c📚 Registro de Grado - Nivel Primario', 'font-size: 16px; font-weight: bold; color: #1a3a6b;');
@@ -1699,7 +1623,7 @@ async function inicializar() {
     console.log('%c✅ El botón Validar SIEMPRE es visible', 'font-size: 12px; color: #28a745;');
     console.log('%c🔄 Al editar un campo, se desbloquea automáticamente', 'font-size: 12px; color: #1a3a6b;');
     console.log('%c🔧 Mensaje de mantenimiento por admin listo', 'font-size: 12px; color: #ff6b6b;');
-    console.log('%c🆕 DATOS AISLADOS POR CÉDULA DEL DOCENTE (Firebase + localStorage)', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
+    console.log('%c🆕 DATOS DE PORTADA EN FIREBASE (colección contrasenas)', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
 
     setTimeout(() => {
         const totalCentros = Object.keys(mapaCentrosPorNombre).length;

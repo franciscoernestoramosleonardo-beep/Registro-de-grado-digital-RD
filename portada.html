@@ -194,7 +194,7 @@
 <script src="auth.js"></script>
 <script src="portada.js"></script>
 
-<!-- ✅ MODIFICADO: Script con importación completa de Firebase incluyendo portadas_docentes -->
+<!-- ✅ MODIFICADO: Script con importación completa de Firebase incluyendo portadas en contrasenas -->
 <script type="module">
 import {
     cargarDatosInicialesFirebase,
@@ -230,7 +230,7 @@ window.deleteDoc = deleteDoc;
 window.getDocs = getDocs;
 window.collection = collection;
 
-console.log('✅ Funciones de Firebase cargadas en window (incluye portadas_docentes)');
+console.log('✅ Funciones de Firebase cargadas (portada en colección contrasenas)');
 </script>
 
 <!-- ============================================
@@ -341,36 +341,7 @@ console.log('✅ Funciones de Firebase cargadas en window (incluye portadas_doce
             const resultado = AuthSystem.marcarPortadaCompleta(gradoFinal, seccionFinal, tandaFinal);
             if (resultado && resultado.exito) {
                 console.log('✅ Portada marcada como COMPLETA:', gradoFinal, seccionFinal, tandaFinal);
-                try {
-                    const clavePortada = `minerd_portada_datos_${gradoFinal}|${seccionFinal}|${tandaFinal}`;
-                    localStorage.setItem(clavePortada, JSON.stringify({
-                        datos: datos,
-                        fechaCompletada: new Date().toISOString(),
-                        completa: true
-                    }));
-                } catch (e) {
-                    console.warn('⚠️ No se pudieron guardar los datos de portada:', e);
-                }
                 return true;
-            }
-        } else {
-            try {
-                const portadasData = localStorage.getItem('minerd_portadas_completas');
-                const portadas = portadasData ? JSON.parse(portadasData) : {};
-                const clave = `${gradoFinal}|${seccionFinal}|${tandaFinal}`;
-                portadas[clave] = {
-                    completa: true,
-                    fecha: new Date().toISOString(),
-                    grado: gradoFinal,
-                    seccion: seccionFinal,
-                    tanda: tandaFinal
-                };
-                localStorage.setItem('minerd_portadas_completas', JSON.stringify(portadas));
-                console.log('✅ Portada marcada como COMPLETA (fallback):', clave);
-                return true;
-            } catch (e) {
-                console.error('❌ Error marcando portada:', e);
-                return false;
             }
         }
         return false;
@@ -455,7 +426,6 @@ console.log('✅ Funciones de Firebase cargadas en window (incluye portadas_doce
                 }
             } catch (firebaseError) {
                 console.error('❌ Error guardando portada en Firebase:', firebaseError);
-                // Continuar aunque falle Firebase (los datos ya están en localStorage)
             }
             
             try {
