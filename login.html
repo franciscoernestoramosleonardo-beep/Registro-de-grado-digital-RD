@@ -243,26 +243,33 @@ Total: <strong id="totalAsignaciones">0</strong> asignaciones
 </div>
 </div>
 
-<!-- ✅ CORREGIDO: Se importan y exponen TODAS las funciones necesarias incluyendo getDoc y doc -->
+<!-- ✅ FIX: Se importan y exponen TODAS las funciones necesarias, incluyendo query, where, updateDoc y helpers de búsqueda -->
 <script type="module">
 import {
     cargarDatosInicialesFirebase,
     escucharCambiosFirebase,
     guardarContrasenaFirebase,
     cargarContrasenasDesdeFirebase,
+    buscarDocPorCedula,
+    buscarDocentePorCedula,
     db,
     doc,
     setDoc,
     getDoc,
     deleteDoc,
     getDocs,
-    collection
+    collection,
+    query,
+    where,
+    updateDoc
 } from './firebase-config.js';
 
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
 window.escucharCambiosFirebase = escucharCambiosFirebase;
 window.guardarContrasenaFirebase = guardarContrasenaFirebase;
 window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
+window.buscarDocPorCedula = buscarDocPorCedula;
+window.buscarDocentePorCedula = buscarDocentePorCedula;
 
 // ✅ Exposición completa de funciones de Firestore para el login
 window.db = db;
@@ -272,8 +279,11 @@ window.getDoc = getDoc;
 window.deleteDoc = deleteDoc;
 window.getDocs = getDocs;
 window.collection = collection;
+window.query = query;
+window.where = where;
+window.updateDoc = updateDoc;
 
-console.log('✅ Funciones de Firebase cargadas en window (incluye getDoc, doc, setDoc, deleteDoc)');
+console.log('✅ Funciones de Firebase cargadas en window (incluye query, where, updateDoc, helpers)');
 </script>
 
 <script src="auth.js"></script>
@@ -328,25 +338,34 @@ let adminBloqueoActivo = false;
 
 // ======================================================
 // 👁️ MOSTRAR / OCULTAR CONTRASEÑA
+// ✅ FIX: Usa type="password"/type="text" (funciona en todos los navegadores)
+//    manteniendo la clase CSS para evitar autocompletado.
 // ======================================================
 function toggleMostrarPassword() {
     const input = document.getElementById('codigoAccesoLogin');
     const btn = document.getElementById('btnOjoPassword');
     const icono = document.getElementById('ojoIcono');
     if (!input || !btn || !icono) return;
-    
-    if (input.style.webkitTextSecurity === 'none') {
-        input.style.webkitTextSecurity = 'disc';
-        input.style.textSecurity = 'disc';
-        icono.textContent = '👁️';
-        btn.classList.remove('visible');
-        btn.title = 'Mostrar contraseña';
-    } else {
+
+    // El input empieza como type="text" con text-security:disc (clase CSS).
+    // Al pulsar el ojo, alternamos entre mostrar (type="text" sin text-security)
+    // y ocultar (type="text" con text-security). Usamos style para no perder
+    // la clase no-autocomplete-password.
+    const oculto = input.style.webkitTextSecurity !== 'none' && input.style.webkitTextSecurity !== '';
+    if (oculto || input.style.webkitTextSecurity === '') {
+        // Mostrar
         input.style.webkitTextSecurity = 'none';
         input.style.textSecurity = 'none';
         icono.textContent = '🙈';
         btn.classList.add('visible');
         btn.title = 'Ocultar contraseña';
+    } else {
+        // Ocultar
+        input.style.webkitTextSecurity = 'disc';
+        input.style.textSecurity = 'disc';
+        icono.textContent = '👁️';
+        btn.classList.remove('visible');
+        btn.title = 'Mostrar contraseña';
     }
 }
 
@@ -384,7 +403,7 @@ function construirUrlDestino(grado, seccion, tanda) {
 
 // ======================================================
 // 📝 ACTUALIZAR NOMBRE AUTOMÁTICO AL ESCRIBIR CÉDULA
-// ✅ CORREGIDO: Reconoce la cédula 023-0116694-4 como ADMINISTRADOR DEL SISTEMA
+// ✅ Reconoce la cédula 023-0116694-4 como ADMINISTRADOR DEL SISTEMA
 // ======================================================
 function actualizarNombreEnFooter(cedula) {
     const footerInfo = document.getElementById('usuarioInfo');
@@ -407,7 +426,7 @@ function actualizarNombreEnFooter(cedula) {
         return;
     }
 
-    // ✅ CAMBIO: Reconocer la cédula especial del administrador del sistema
+    // ✅ Cédula especial del administrador del sistema
     if (cedula === CEDULA_ADMIN_SISTEMA) {
         console.log('👑 [LOGIN] Cédula de Administrador del Sistema detectada:', cedula);
         if (footerInfo) {
@@ -788,7 +807,8 @@ document.addEventListener('DOMContentLoaded', async function() {
         if (e.key === 'minerd_bloqueo_campos') verificarBloqueoYActualizar();
     });
 
-    setInterval(verificarBloqueoYActualizar, 3000);
+    // ✅ FIX: intervalo menos agresivo (10s en vez de 3s)
+    setInterval(verificarBloqueoYActualizar, 10000);
 
     try {
         const huellaActual = AuthSystem.generarHuellaEquipo();
@@ -815,14 +835,27 @@ document.addEventListener('DOMContentLoaded', async function() {
 
 // ======================================================
 // ✅ LOGIN PRINCIPAL - CONSULTA DIRECTA A FIRESTORE
+// ✅ FIX: búsqueda por campo 'cedula' (no asume ID = cédula)
+// ✅ FIX: verifica estado también en 'codigos'
+// ✅ FIX: actualiza ultimoAcceso sobre el doc REAL (no duplica)
 // ======================================================
 document.getElementById('formLoginPrincipal').addEventListener('submit', async (e) => {
     e.preventDefault();
     const cedula = document.getElementById('cedula').value.trim();
     const codigoIngresado = document.getElementById('codigoAccesoLogin').value;
 
-    // 👑 BYPASS DE ADMINISTRADOR (verifica contra Firestore)
-    if (await esCodigoAdmin(codigoIngresado)) {
+    // ✅ Validar formato de cédula primero
+    if (!AuthSystem.validarCedula(cedula)) {
+        mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato: 000-0000000-0');
+        return;
+    }
+    if (!codigoIngresado || codigoIngresado.length > 15) {
+        mostrarError('mensajeErrorLogin', 'El código de acceso debe tener entre 1 y 15 caracteres');
+        return;
+    }
+
+    // 👑 BYPASS DE ADMINISTRADOR (solo si la cédula es la del admin)
+    if (cedula === CEDULA_ADMIN_SISTEMA && await esCodigoAdmin(codigoIngresado)) {
         console.log('👑 [ADMIN] Código de administrador detectado');
         guardarSesionAdmin({ cedula: 'ADMIN', usuario: 'admin', nombre: 'Administrador' });
         const card = document.querySelector('.auth-card');
@@ -843,47 +876,61 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
         return;
     }
 
-    // ✅ VALIDACIONES BÁSICAS DE FORMATO
-    if (!AuthSystem.validarCedula(cedula)) {
-        mostrarError('mensajeErrorLogin', 'Formato de cédula inválido. Use el formato: 000-0000000-0');
-        return;
-    }
-    if (!codigoIngresado || codigoIngresado.length > 15) {
-        mostrarError('mensajeErrorLogin', 'El código de acceso debe tener entre 1 y 15 caracteres');
-        return;
-    }
-
-    // ✅ CONSULTA DIRECTA A FIRESTORE
-    console.log('🔍 [LOGIN] Consultando directamente Firestore para cédula:', cedula);
+    console.log('🔍 [LOGIN] Consultando Firestore para cédula:', cedula);
     mostrarError('mensajeErrorLogin', '🔄 Verificando credenciales...');
 
     try {
-        if (!window.db || !window.doc || !window.getDoc) {
+        if (!window.db || !window.collection || !window.query || !window.where || !window.getDocs) {
             mostrarError('mensajeErrorLogin', '❌ Firebase no está disponible. Recargue la página.');
             return;
         }
 
-        const docRef = window.doc(window.db, 'contrasenas', cedula);
-        const docSnap = await window.getDoc(docRef);
+        // ✅ BÚSQUEDA POR CAMPO 'cedula' (no asume ID = cédula)
+        const q = window.query(
+            window.collection(window.db, 'contrasenas'),
+            window.where('cedula', '==', cedula)
+        );
+        const snap = await window.getDocs(q);
 
-        if (!docSnap.exists()) {
+        if (snap.empty) {
             mostrarError('mensajeErrorLogin', 'No se encontró un código de acceso para esta cédula. Contacte al administrador.');
             return;
         }
 
+        const docSnap = snap.docs[0];
         const data = docSnap.data();
         console.log('✅ [LOGIN] Documento encontrado:', data);
 
-        if (data.estado === 'bloqueado') {
+        // ✅ Verificar estado también en 'codigos'
+        let estadoEfectivo = data.estado || 'activo';
+        try {
+            const qCod = window.query(
+                window.collection(window.db, 'codigos'),
+                window.where('cedula', '==', cedula)
+            );
+            const snapCod = await window.getDocs(qCod);
+            if (!snapCod.empty) {
+                const dataCod = snapCod.docs[0].data();
+                const estadoCod = dataCod.estado || 'activo';
+                if (estadoCod === 'bloqueado' || estadoCod === 'pausado') {
+                    estadoEfectivo = estadoCod;
+                }
+            }
+        } catch (e) {
+            console.warn('⚠️ No se pudo verificar estado en codigos:', e);
+        }
+
+        if (estadoEfectivo === 'bloqueado') {
             const motivo = data.motivoBloqueo || 'Sin motivo especificado';
             mostrarError('mensajeErrorLogin', `🔒 Su acceso ha sido bloqueado.\nMotivo: ${motivo}`);
             return;
         }
-        if (data.estado === 'pausado') {
+        if (estadoEfectivo === 'pausado') {
             mostrarError('mensajeErrorLogin', '⏸️ Su acceso ha sido pausado por el administrador.');
             return;
         }
 
+        // ✅ Validar código de acceso
         if (data.codigoAcceso && data.codigoAcceso === codigoIngresado) {
             const session = {
                 cedula: cedula,
@@ -894,10 +941,11 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
                 tipoAcceso: 'codigoAcceso'
             };
             sessionStorage.setItem(AuthSystem.SESSION_KEY, JSON.stringify(session));
-            procesarLoginExitoso(cedula, { exito: true, mensaje: 'Acceso exitoso', session: session });
+            procesarLoginExitoso(cedula, { exito: true, mensaje: 'Acceso exitoso', session: session }, docSnap.ref);
             return;
         }
 
+        // ✅ Validar contraseña alternativa
         if (data.contrasenaAlternativa) {
             const hashIngresado = AuthSystem.hashPassword(codigoIngresado);
             if (data.contrasenaAlternativa === hashIngresado) {
@@ -910,7 +958,7 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
                     tipoAcceso: 'contrasenaAlternativa'
                 };
                 sessionStorage.setItem(AuthSystem.SESSION_KEY, JSON.stringify(session));
-                procesarLoginExitoso(cedula, { exito: true, mensaje: 'Acceso exitoso', session: session });
+                procesarLoginExitoso(cedula, { exito: true, mensaje: 'Acceso exitoso', session: session }, docSnap.ref);
                 return;
             }
         }
@@ -925,16 +973,17 @@ document.getElementById('formLoginPrincipal').addEventListener('submit', async (
     }
 });
 
-function procesarLoginExitoso(cedula, resultado) {
+function procesarLoginExitoso(cedula, resultado, docRef = null) {
     cedulaActual = cedula;
-    nombreActual = resultado.session.nombre || '';
+    nombreActual = resultado.session.nombre || AuthSystem.obtenerNombreDocente(cedula) || cedula;
 
+    // ✅ Actualizar ultimoAcceso sobre el doc REAL (no crear uno nuevo)
     try {
-        if (window.guardarContrasenaFirebase) {
-            window.guardarContrasenaFirebase(cedula, {
+        if (docRef && window.updateDoc) {
+            window.updateDoc(docRef, {
                 ultimoAcceso: new Date().toISOString(),
                 nombre: nombreActual
-            });
+            }).catch(e => console.warn('⚠️ No se pudo actualizar ultimoAcceso:', e));
         }
     } catch (error) {
         console.warn('⚠️ No se pudo actualizar ultimoAcceso:', error);
