@@ -189,14 +189,52 @@
 </div>
 </div>
 </div>
+
 <script src="datos-del centro-educativo.js"></script>
 <script src="auth.js"></script>
 <script src="portada.js"></script>
 
+<!-- ✅ MODIFICADO: Script con importación completa de Firebase incluyendo portadas_docentes -->
+<script type="module">
+import {
+    cargarDatosInicialesFirebase,
+    escucharCambiosFirebase,
+    guardarContrasenaFirebase,
+    cargarContrasenasDesdeFirebase,
+    guardarPortadaDocenteFirebase,
+    obtenerPortadaDocenteFirebase,
+    eliminarPortadaDocenteFirebase,
+    db,
+    doc,
+    setDoc,
+    getDoc,
+    deleteDoc,
+    getDocs,
+    collection
+} from './firebase-config.js';
+
+window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+window.escucharCambiosFirebase = escucharCambiosFirebase;
+window.guardarContrasenaFirebase = guardarContrasenaFirebase;
+window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
+window.guardarPortadaDocenteFirebase = guardarPortadaDocenteFirebase;
+window.obtenerPortadaDocenteFirebase = obtenerPortadaDocenteFirebase;
+window.eliminarPortadaDocenteFirebase = eliminarPortadaDocenteFirebase;
+
+// ✅ Exposición completa de funciones de Firestore para portada.js
+window.db = db;
+window.doc = doc;
+window.setDoc = setDoc;
+window.getDoc = getDoc;
+window.deleteDoc = deleteDoc;
+window.getDocs = getDocs;
+window.collection = collection;
+
+console.log('✅ Funciones de Firebase cargadas en window (incluye portadas_docentes)');
+</script>
+
 <!-- ============================================
-✅ NUEVO SCRIPT: Marcar portada como completa 
-   Y redirigir a registro-de-grado.html
-   (Incluye Red de Seguridad para mostrar el botón)
+✅ MODIFICADO: Script con sincronización Firebase
 ============================================ -->
 <script>
 (function() {
@@ -341,7 +379,6 @@
     // ============================================
     // 🛡️ RED DE SEGURIDAD: Forzar aparición del botón
     // ============================================
-    // Si portada.js falla al mostrar el botón, este código lo fuerza cuando los datos están listos.
     const btnValidarSeguridad = document.getElementById('btnValidar');
     if (btnValidarSeguridad) {
         btnValidarSeguridad.addEventListener('click', function() {
@@ -359,20 +396,19 @@
                         console.log('🛡️ RED DE SEGURIDAD: Botón "Entrar al Sistema" forzado a visible');
                     }
                 }
-            }, 300); // 300ms de espera para no interferir con la validación normal de portada.js
+            }, 300);
         });
     }
 
     // ============================================
     // 🎯 CONFIGURAR BOTÓN "ENTRAR AL SISTEMA"
+    // ✅ MODIFICADO: Guarda en Firebase antes de redirigir
     // ============================================
     function configurarBotonIngresar(btn) {
-        // Clonar el botón elimina TODOS los event listeners anteriores (incluidos los de portada.js)
-        // Esto evita conflictos y asegura que nuestra redirección sea la única que se ejecute.
         const btnNuevo = btn.cloneNode(true);
         btn.parentNode.replaceChild(btnNuevo, btn);
         
-        btnNuevo.addEventListener('click', function(e) {
+        btnNuevo.addEventListener('click', async function(e) {
             console.log('🎯 Click en "Entrar al Sistema"');
             
             if (!portadaTieneDatosCompletos()) {
@@ -389,6 +425,38 @@
             const gradoFinal = datos.grado || asignacion.grado;
             const seccionFinal = datos.seccion || asignacion.seccion;
             const tandaFinal = datos.tanda || asignacion.tanda;
+            
+            // ✅ NUEVO: Guardar datos de portada en Firebase vinculados a la cédula
+            try {
+                const sesion = AuthSystem.obtenerSesion();
+                const cedulaDocente = sesion && sesion.cedula ? sesion.cedula : null;
+                
+                if (cedulaDocente && window.guardarPortadaDocenteFirebase) {
+                    const datosParaFirebase = {
+                        grado: gradoFinal,
+                        seccion: seccionFinal,
+                        tanda: tandaFinal,
+                        centroEducativo: datos.centroEducativo,
+                        codigo: datos.codigo,
+                        regional: datos.regional,
+                        distrito: datos.distrito,
+                        anioInicio: datos.anioInicio,
+                        anioFin: datos.anioFin,
+                        formularioValidado: true,
+                        camposBloqueados: true,
+                        cedulaDocente: cedulaDocente,
+                        timestamp: new Date().toISOString()
+                    };
+                    
+                    await window.guardarPortadaDocenteFirebase(cedulaDocente, datosParaFirebase);
+                    console.log('✅ Portada guardada en Firebase para docente:', cedulaDocente);
+                } else if (!cedulaDocente) {
+                    console.warn('⚠️ No hay sesión activa, no se puede guardar en Firebase');
+                }
+            } catch (firebaseError) {
+                console.error('❌ Error guardando portada en Firebase:', firebaseError);
+                // Continuar aunque falle Firebase (los datos ya están en localStorage)
+            }
             
             try {
                 const datosSincronizacion = {
@@ -443,7 +511,6 @@
     function inicializarBotonIngresar() {
         const btnIngresar = document.getElementById('btnIngresar');
         if (!btnIngresar) {
-            // Si no existe aún, configuramos un Observer para cuando aparezca en el DOM
             const observer = new MutationObserver(function(mutations, obs) {
                 const btn = document.getElementById('btnIngresar');
                 if (btn) {

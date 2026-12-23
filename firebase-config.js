@@ -4,6 +4,7 @@
 // ✅ CONEXIÓN CENTRALIZADA + TODAS LAS FUNCIONES DE SYNC
 // ✅ MIGRACIÓN: Todo va directo a Firestore (sin SyncQueue)
 // ✅ EXPORTA TAMBIÉN doc, setDoc, etc. para admin.html
+// ✅ NUEVO: Funciones para portadas_docentes
 // ======================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -200,6 +201,12 @@ function escucharCambiosFirebase() {
       snap.docs.forEach(d => { configObj[d.id] = d.data(); });
       window.__datosFirebase.config = configObj;
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'configuracion_sistema' } }));
+    });
+
+    // ✅ NUEVO: Listener para portadas_docentes
+    onSnapshot(collection(db, 'portadas_docentes'), (snap) => {
+      console.log('🔄 [Firebase] portadas_docentes actualizado:', snap.docs.length, 'documentos');
+      window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'portadas_docentes' } }));
     });
 
     console.log('✅ [Firebase] Listeners activos');
@@ -418,6 +425,76 @@ async function cargarContrasenasDesdeFirebase() {
 }
 
 // ======================================================
+// ✅ NUEVO: FUNCIONES PARA PORTADAS_DOCENTES
+// Colección: "portadas_docentes"
+// Documento ID: cédula del docente
+// ======================================================
+
+/**
+ * Guarda los datos de la portada vinculados a la cédula del docente
+ */
+async function guardarPortadaDocenteFirebase(cedula, datos) {
+  try {
+    if (!cedula) {
+      console.warn('⚠️ [Firebase] Cédula requerida para guardar portada');
+      return { exito: false, mensaje: 'Cédula requerida' };
+    }
+    
+    const ref = doc(db, 'portadas_docentes', cedula);
+    await setDoc(ref, {
+      cedula: cedula,
+      datos: datos || {},
+      fechaActualizacion: new Date().toISOString()
+    }, { merge: true });
+    
+    console.log('✅ [Firebase] Portada guardada para docente:', cedula);
+    return { exito: true };
+  } catch (error) {
+    console.error('❌ [Firebase] Error guardando portada de docente:', error);
+    throw error;
+  }
+}
+
+/**
+ * Obtiene los datos de la portada por cédula del docente
+ */
+async function obtenerPortadaDocenteFirebase(cedula) {
+  try {
+    if (!cedula) return null;
+    
+    const ref = doc(db, 'portadas_docentes', cedula);
+    const snap = await getDoc(ref);
+    
+    if (snap.exists()) {
+      console.log('✅ [Firebase] Portada encontrada para docente:', cedula);
+      return snap.data();
+    }
+    
+    console.log('📭 [Firebase] No hay portada guardada para docente:', cedula);
+    return null;
+  } catch (error) {
+    console.error('❌ [Firebase] Error obteniendo portada de docente:', error);
+    return null;
+  }
+}
+
+/**
+ * Elimina los datos de la portada por cédula del docente
+ */
+async function eliminarPortadaDocenteFirebase(cedula) {
+  try {
+    if (!cedula) return { exito: false };
+    
+    await deleteDoc(doc(db, 'portadas_docentes', cedula));
+    console.log('✅ [Firebase] Portada eliminada para docente:', cedula);
+    return { exito: true };
+  } catch (error) {
+    console.error('❌ [Firebase] Error eliminando portada de docente:', error);
+    throw error;
+  }
+}
+
+// ======================================================
 // ✅ EXPOSICIÓN DE FUNCIONES EN WINDOW
 // ======================================================
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
@@ -435,14 +512,23 @@ window.guardarConfigSistemaFirebase = guardarConfigSistemaFirebase;
 window.obtenerPasswordAdminFirebase = obtenerPasswordAdminFirebase;
 window.guardarPasswordAdminFirebase = guardarPasswordAdminFirebase;
 window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
+window.guardarPortadaDocenteFirebase = guardarPortadaDocenteFirebase;
+window.obtenerPortadaDocenteFirebase = obtenerPortadaDocenteFirebase;
+window.eliminarPortadaDocenteFirebase = eliminarPortadaDocenteFirebase;
 
 document.dispatchEvent(new CustomEvent('firebaseListo'));
-console.log('✅ firebase centralizado: cargado y disponible (con todas las funciones de sync)');
+console.log('✅ Firebase Centralizado: CARGADO Y DISPONIBLE (con todas las funciones de sync)');
 
+// ======================================================
+// ✅ EXPORTACIONES (para import { ... } from './firebase-config.js')
+// ======================================================
 export {
+  // Servicios
   db, auth, storage, firebaseDisponible,
+  // Funciones de Firestore (para admin.html y otros)
   collection, doc, setDoc, getDoc, getDocs, deleteDoc,
   onSnapshot, addDoc, updateDoc, query, where,
+  // Funciones de sincronización
   cargarDatosInicialesFirebase,
   escucharCambiosFirebase,
   guardarCodigoFirebase,
@@ -457,5 +543,9 @@ export {
   guardarConfigSistemaFirebase,
   obtenerPasswordAdminFirebase,
   guardarPasswordAdminFirebase,
-  cargarContrasenasDesdeFirebase
+  cargarContrasenasDesdeFirebase,
+  // ✅ NUEVO: Funciones para portadas_docentes
+  guardarPortadaDocenteFirebase,
+  obtenerPortadaDocenteFirebase,
+  eliminarPortadaDocenteFirebase
 };
