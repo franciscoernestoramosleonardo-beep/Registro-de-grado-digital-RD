@@ -279,7 +279,6 @@ async function eliminarDocenteCompleto(cedula) {
       errores: []
     };
 
-    // ✅ PASO 1: Leer asignaciones ANTES de borrarlas
     let asignacionesDelDocente = [];
     try {
       const asigRef = doc(db, 'asignaciones', cedulaLimpia);
@@ -293,7 +292,6 @@ async function eliminarDocenteCompleto(cedula) {
       console.warn('⚠️ No se pudieron leer asignaciones del docente:', e);
     }
 
-    // ✅ PASO 2: Eliminar portadas y portadas_datos basadas en asignaciones
     for (const asig of asignacionesDelDocente) {
       const grado = (asig.grado || '').trim();
       const seccion = (asig.seccion || '').trim();
@@ -317,7 +315,6 @@ async function eliminarDocenteCompleto(cedula) {
       }
     }
 
-    // ✅ PASO 3-6: Eliminar de las demás colecciones
     try {
       await deleteDoc(doc(db, 'contrasenas', cedulaLimpia));
       resultados.contrasenas = true;
@@ -342,7 +339,6 @@ async function eliminarDocenteCompleto(cedula) {
       console.log('✅ Eliminado de huellas:', cedulaLimpia);
     } catch (e) { resultados.errores.push('huellas: ' + e.message); }
 
-    // ✅ PASO 7: Actualizar memoria local
     if (window.__datosFirebase) {
       window.__datosFirebase.contrasenas = window.__datosFirebase.contrasenas.filter(c => c.cedula !== cedulaLimpia);
       window.__datosFirebase.codigos = window.__datosFirebase.codigos.filter(c => c.cedula !== cedulaLimpia);
@@ -397,15 +393,16 @@ async function guardarHuellaFirebase(cedula, huella) {
 }
 
 // ======================================================
-// ✅ NUEVO: PORTADAS CON DATOS COMPLETOS
+// ✅ CORREGIDO: PORTADAS CON DATOS COMPLETOS
+// Ahora guarda centro, código, regional, distrito, año escolar
 // ======================================================
 
 /**
- * Guarda la portada como COMPLETA con TODOS los datos del centro educativo
+ * ✅ Guarda la portada como COMPLETA con TODOS los datos del centro educativo
  * @param {string} grado - Grado (ej: "Sexto Grado")
  * @param {string} seccion - Sección (ej: "A")
  * @param {string} tanda - Tanda (ej: "Jornada Escolar Extendida")
- * @param {object} datosPortada - Datos completos de la portada (centro, código, regional, distrito, etc.)
+ * @param {object} datosPortada - Datos completos de la portada (centro, código, regional, distrito, año)
  * @param {string} cedulaDocente - Cédula del docente que completó la portada
  */
 async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
@@ -422,24 +419,7 @@ async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortad
       tanda: tanda || ''
     };
     
-    /**
- * ✅ CORREGIDO: Guarda TODOS los datos de la portada (centro, distrito, regional, año)
- */
-async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
-  try {
-    const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
-    const ref = doc(db, 'portadas', clave);
-    
-    // ✅ Payload completo con TODOS los datos
-    const payload = {
-      completa: true,
-      fecha: new Date().toISOString(),
-      grado: grado || '',
-      seccion: seccion || '',
-      tanda: tanda || ''
-    };
-    
-    // ✅ Si se pasan los datos completos de la portada, guardarlos
+    // ✅ Si se pasan los datos de la portada, guardarlos también
     if (datosPortada) {
       payload.datos = {
         centro: datosPortada.centro || datosPortada.centroEducativo || '',
@@ -454,16 +434,29 @@ async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortad
       };
     }
     
-    // ✅ Guardar la cédula del docente
+    // ✅ Guardar la cédula del docente que completó la portada
     if (cedulaDocente) {
       payload.cedulaDocente = cedulaDocente;
     }
     
     await setDoc(ref, payload, { merge: true });
-    console.log('✅ [Firebase] Portada guardada COMPLETA con datos:', clave, payload);
+    console.log('✅ [Firebase] Portada guardada con datos completos:', clave);
+    console.log('📊 Datos guardados:', payload);
     return { exito: true };
   } catch (error) {
-    console.error('❌ [Firebase] Error guardando portada:', error);
+    console.error('❌ [Firebase] Error marcando portada:', error);
+    throw error;
+  }
+}
+
+async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda) {
+  try {
+    const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
+    await deleteDoc(doc(db, 'portadas', clave));
+    console.log('✅ [Firebase] Portada desmarcada:', clave);
+    return { exito: true };
+  } catch (error) {
+    console.error('❌ [Firebase] Error desmarcando portada:', error);
     throw error;
   }
 }

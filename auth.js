@@ -1,11 +1,14 @@
 /* ============================================
 SISTEMA DE AUTENTICACIÓN - MINERD
-✅ Portadas con datos completos en Firebase
-✅ Datos aislados por cédula del docente
-✅ Sesión del docente en sessionStorage
+Registro de Grado - Nivel Primario
+✅ MIGRACIÓN: Datos críticos en Firestore (window.__datosFirebase)
+✅ Sesión del docente en sessionStorage (se borra al cerrar pestaña)
+✅ Grado/sección/tanda en sessionStorage + espejo en localStorage (para iframes)
 ✅ NUNCA se guardan contraseñas/códigos en localStorage
+✅ CORREGIDO: marcarPortadaCompleta ahora guarda TODOS los datos
 ============================================ */
 const AuthSystem = {
+    // Claves de sessionStorage (se borran al cerrar pestaña)
     SESSION_KEY: 'minerd_session_activa',
     GRADO_COMPLETO_KEY: 'minerd_grado_completo',
     DATOS_SINCRONIZADOS_KEY: 'datosSincronizados',
@@ -13,6 +16,9 @@ const AuthSystem = {
     TANDA_ACTUAL_KEY: 'minerd_tanda_actual',
     GRADO_ACTUAL_KEY: 'minerd_grado_actual',
     GRADO_POR_CEDULA_KEY: 'minerd_grado_actual_',
+
+    // Claves de localStorage SOLO para espejo de iframes (NO contraseñas)
+    // y para apariencia (UI)
     ADMIN_SESION_KEY: 'adminSesion',
     APARIENCIA_KEY: 'minerd_apariencia',
 
@@ -20,6 +26,7 @@ const AuthSystem = {
     // 🔥 HELPERS DE DATOS (Firestore en memoria)
     // ============================================
     _datos() {
+        // Inicialización segura si window.__datosFirebase no existe aún
         if (!window.__datosFirebase) {
             window.__datosFirebase = {
                 contrasenas: [], codigos: [], asignaciones: [],
@@ -39,7 +46,7 @@ const AuthSystem = {
     },
 
     // ============================================
-    // 👑 SESIÓN DE ADMINISTRADOR
+    // 👑 SESIÓN DE ADMINISTRADOR (sessionStorage)
     // ============================================
     guardarSesionAdmin(datosAdmin = {}) {
         const sesionAdmin = {
@@ -56,7 +63,7 @@ const AuthSystem = {
             sessionStorage.setItem(this.ADMIN_SESION_KEY, JSON.stringify(sesionAdmin));
             window.__adminLogueado = true;
             window.__esAdmin = true;
-            console.log('✅ Sesión de administrador guardada:', sesionAdmin);
+            console.log('✅ Sesión de administrador guardada (sessionStorage):', sesionAdmin);
         } catch (e) {
             console.error('❌ Error guardando sesión admin:', e);
         }
@@ -114,11 +121,13 @@ const AuthSystem = {
 
     async agregarHuellaUsuario(cedula, huella) {
         try {
+            // Actualizar memoria local primero
             const huellas = this._datos().huellas;
             if (!huellas[cedula]) huellas[cedula] = [];
             if (!huellas[cedula].includes(huella)) {
                 huellas[cedula].push(huella);
             }
+            
             if (window.guardarHuellaFirebase) {
                 await window.guardarHuellaFirebase(cedula, huella);
             }
@@ -171,14 +180,17 @@ const AuthSystem = {
     },
 
     // ============================================
-    // 📚 CÓDIGOS (historial)
+    // 📚 CÓDIGOS (historial) — leen de Firestore
     // ============================================
     obtenerCodigos() {
         return [...this._datos().codigos];
     },
 
     async guardarCodigos(codigos, cedula = null) {
+        // 1. ACTUALIZAR MEMORIA GLOBAL INMEDIATAMENTE
         window.__datosFirebase.codigos = codigos;
+        
+        // 2. SINCRONIZAR CON FIREBASE
         if (window.guardarCodigoFirebase && cedula) {
             const cod = codigos.find(c => c.cedula === cedula);
             if (cod) {
@@ -200,16 +212,20 @@ const AuthSystem = {
     },
 
     // ============================================
-    // 🔑 CONTRASEÑAS / CÓDIGOS DE ACCESO
+    // 🔑 CONTRASEÑAS / CÓDIGOS DE ACCESO — leen de Firestore
     // ============================================
     obtenerContrasenas() {
         return [...this._datos().contrasenas];
     },
 
     async guardarContrasenas(contrasenas, cedula = null) {
+        // 1. ACTUALIZAR MEMORIA GLOBAL INMEDIATAMENTE
         window.__datosFirebase.contrasenas = contrasenas;
+        
+        // Disparar evento para UI
         window.dispatchEvent(new Event('passwordChanged'));
 
+        // 2. SINCRONIZAR CON FIREBASE
         if (window.guardarContrasenaFirebase && cedula) {
             const con = contrasenas.find(c => c.cedula === cedula);
             if (con) {
@@ -230,13 +246,17 @@ const AuthSystem = {
         }
     },
 
+    // ✅ FUNCIÓN CRÍTICA CORREGIDA PARA CREAR DOCENTES
     async guardarCodigoAccesoDocente(cedula, codigoRegistro, codigoAcceso, huellaEquipo, nombre) {
         if (!this.validarCodigoAcceso(codigoAcceso)) {
             return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
         }
+        
         const contrasenas = this.obtenerContrasenas();
         const existente = contrasenas.find(c => c.cedula === cedula);
+        
         if (existente) {
+            // Actualizar existente
             existente.codigoAcceso = codigoAcceso;
             existente.codigo = codigoRegistro;
             existente.huellaEquipo = huellaEquipo;
@@ -244,21 +264,29 @@ const AuthSystem = {
             existente.estado = 'activo';
             if (nombre) existente.nombre = nombre;
         } else {
+            // Crear nuevo registro
             contrasenas.push({
-                cedula, codigo: codigoRegistro, codigoAcceso,
-                contrasenaAlternativa: null, huellaEquipo,
+                cedula, 
+                codigo: codigoRegistro, 
+                codigoAcceso,
+                contrasenaAlternativa: null, 
+                huellaEquipo,
                 nombre: nombre || '',
                 fechaCreacion: new Date().toISOString(),
                 fechaActualizacion: new Date().toISOString(),
                 estado: 'activo'
             });
         }
+        
         try {
+            // Esto actualiza window.__datosFirebase.contrasenas inmediatamente
             await this.guardarContrasenas(contrasenas, cedula);
-            console.log('✅ Código de acceso guardado y sincronizado');
+            console.log('✅ Código de acceso guardado en memoria y sincronizado');
         } catch (error) {
             console.error('❌ Fallo al sincronizar con Firebase:', error);
+            // Aunque falle Firebase, queda en memoria local para esta sesión
         }
+        
         await this.agregarHuellaUsuario(cedula, huellaEquipo);
         return { exito: true, mensaje: 'Código de acceso guardado exitosamente' };
     },
@@ -283,7 +311,7 @@ const AuthSystem = {
         existente.contrasenaAlternativa = this.hashPassword(nuevaPassword);
         existente.fechaActualizacion = new Date().toISOString();
         await this.guardarContrasenas(contrasenas, cedula);
-        return { exito: true, mensaje: 'Contraseña alternativa guardada.' };
+        return { exito: true, mensaje: 'Contraseña alternativa guardada. El docente puede entrar con el código de acceso O la contraseña alternativa.' };
     },
 
     async eliminarPasswordAlternativa(cedula) {
@@ -296,7 +324,7 @@ const AuthSystem = {
         existente.contrasenaAlternativa = null;
         existente.fechaActualizacion = new Date().toISOString();
         await this.guardarContrasenas(contrasenas, cedula);
-        return { exito: true, mensaje: 'Contraseña alternativa eliminada.' };
+        return { exito: true, mensaje: 'Contraseña alternativa eliminada. El docente solo podrá entrar con su código de acceso original.' };
     },
 
     obtenerPasswordAlternativa(cedula) {
@@ -316,7 +344,7 @@ const AuthSystem = {
         if (existente.estado === 'activo') {
             existente.estado = 'pausado';
             await this.guardarContrasenas(contrasenas, cedula);
-            return { exito: true, mensaje: 'Acceso pausado.' };
+            return { exito: true, mensaje: 'Acceso pausado. El docente no podrá ingresar.' };
         } else if (existente.estado === 'pausado') {
             existente.estado = 'activo';
             await this.guardarContrasenas(contrasenas, cedula);
@@ -330,11 +358,14 @@ const AuthSystem = {
         const indice = contrasenas.findIndex(c => c.cedula === cedula);
         if (indice === -1) return { exito: false, mensaje: 'No se encontró registro para esta cédula' };
         contrasenas.splice(indice, 1);
+        
+        // Actualizar memoria global
         window.__datosFirebase.contrasenas = contrasenas;
+        
         if (window.eliminarContrasenaFirebase) {
             try { await window.eliminarContrasenaFirebase(cedula); } catch (e) { console.error('❌ Error borrando en Firebase:', e); }
         }
-        return { exito: true, mensaje: 'Código de acceso eliminado.' };
+        return { exito: true, mensaje: 'Código de acceso eliminado. El administrador debe asignar uno nuevo.' };
     },
 
     async bloquearDocente(cedula, motivo) {
@@ -346,7 +377,7 @@ const AuthSystem = {
         existente.fechaBloqueo = new Date().toISOString();
         existente.fechaActualizacion = new Date().toISOString();
         await this.guardarContrasenas(contrasenas, cedula);
-        return { exito: true, mensaje: `Docente bloqueado: ${motivo || 'Sin motivo'}`, estado: 'bloqueado' };
+        return { exito: true, mensaje: `Docente bloqueado: ${motivo || 'Sin motivo especificado'}`, estado: 'bloqueado' };
     },
 
     async desbloquearDocente(cedula) {
@@ -431,13 +462,13 @@ const AuthSystem = {
         if (!cedulaVieja || !cedulaNueva) return { exito: false, mensaje: 'Cédula actual y nueva son requeridas' };
         const cedulaViejaLimpia = cedulaVieja.trim();
         const cedulaNuevaLimpia = cedulaNueva.trim();
-        if (!this.validarCedula(cedulaNuevaLimpia)) return { exito: false, mensaje: 'Formato de cédula inválido' };
+        if (!this.validarCedula(cedulaNuevaLimpia)) return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
         if (cedulaViejaLimpia === cedulaNuevaLimpia) return { exito: false, mensaje: 'La cédula nueva es igual a la actual' };
 
         const contrasenasCheck = this.obtenerContrasenas();
         const codigosCheck = this.obtenerCodigos();
         if (contrasenasCheck.some(c => c.cedula === cedulaNuevaLimpia) || codigosCheck.some(c => c.cedula === cedulaNuevaLimpia)) {
-            return { exito: false, mensaje: `La cédula ${cedulaNuevaLimpia} ya está registrada.` };
+            return { exito: false, mensaje: `La cédula ${cedulaNuevaLimpia} ya está registrada para otro docente. No se puede duplicar.` };
         }
 
         let actualizado = false;
@@ -449,6 +480,7 @@ const AuthSystem = {
             enContrasenas.cedula = cedulaNuevaLimpia;
             enContrasenas.fechaActualizacion = new Date().toISOString();
             await this.guardarContrasenas(contrasenas, cedulaNuevaLimpia);
+            // Eliminar la vieja en Firebase
             if (window.eliminarContrasenaFirebase) {
                 try { await window.eliminarContrasenaFirebase(cedulaViejaLimpia); } catch (e) {}
             }
@@ -493,6 +525,15 @@ const AuthSystem = {
                 sesion.cedula = cedulaNuevaLimpia;
                 sessionStorage.setItem(this.SESSION_KEY, JSON.stringify(sesion));
                 cambios.push('sesión activa');
+            }
+        } catch (e) {}
+
+        try {
+            const gradoActual = sessionStorage.getItem(this.GRADO_POR_CEDULA_KEY + cedulaViejaLimpia);
+            if (gradoActual) {
+                sessionStorage.setItem(this.GRADO_POR_CEDULA_KEY + cedulaNuevaLimpia, gradoActual);
+                sessionStorage.removeItem(this.GRADO_POR_CEDULA_KEY + cedulaViejaLimpia);
+                cambios.push('grado actual');
             }
         } catch (e) {}
 
@@ -550,10 +591,11 @@ const AuthSystem = {
             if (sesion && sesion.cedula === cedulaLimpia) { this.cerrarSesion(); cambios.push('sesión activa cerrada'); }
         } catch (e) {}
 
+        // Encolar eliminación en Firebase
         if (window.eliminarDocenteCompleto) {
             try {
                 await window.eliminarDocenteCompleto(cedulaLimpia);
-                cambios.push('eliminado de Firebase (incluye portadas)');
+                cambios.push('eliminado de Firebase');
             } catch (error) {
                 console.error('❌ Error eliminando de Firebase:', error);
                 cambios.push('error en Firebase: ' + error.message);
@@ -565,7 +607,7 @@ const AuthSystem = {
         if (!encontrado && !cambios.some(c => c.includes('Firebase'))) {
             return { exito: false, mensaje: 'No se encontró al docente en el sistema' };
         }
-        return { exito: true, mensaje: `Docente ${cedulaLimpia} eliminado completamente`, cedula: cedulaLimpia, cambios };
+        return { exito: true, mensaje: `Docente ${cedulaLimpia} eliminado completamente del sistema (Local + Firebase)`, cedula: cedulaLimpia, cambios };
     },
 
     // ============================================
@@ -574,23 +616,23 @@ const AuthSystem = {
     validarAccesoDocente(cedula, codigoIngresado) {
         const estadoDocente = this.obtenerEstadoDocente(cedula);
         if (estadoDocente.existe && estadoDocente.estado === 'bloqueado') {
-            return { exito: false, mensaje: `🔒 Su acceso ha sido bloqueado.\nMotivo: ${estadoDocente.motivoBloqueo || 'Sin motivo'}` };
+            return { exito: false, mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${estadoDocente.motivoBloqueo || 'Sin motivo especificado'}\nContacte al administrador.` };
         }
         if (!this.validarCedula(cedula)) {
-            return { exito: false, mensaje: 'Formato de cédula inválido.' };
+            return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
         }
         if (!codigoIngresado || codigoIngresado.length < 1 || codigoIngresado.length > 15) {
             return { exito: false, mensaje: 'El código de acceso debe tener entre 1 y 15 caracteres' };
         }
         const existente = this.obtenerContrasenas().find(c => c.cedula === cedula);
         if (!existente) {
-            return { exito: false, mensaje: 'No se encontró un código de acceso para esta cédula.' };
+            return { exito: false, mensaje: 'No se encontró un código de acceso para esta cédula. Contacte al administrador.' };
         }
         if (existente.estado === 'pausado') {
-            return { exito: false, mensaje: 'Su acceso ha sido pausado por el administrador.' };
+            return { exito: false, mensaje: 'Su acceso ha sido pausado por el administrador. Contacte al administrador.' };
         }
         if (existente.estado === 'bloqueado') {
-            return { exito: false, mensaje: `🔒 Su acceso ha sido bloqueado.\nMotivo: ${existente.motivoBloqueo || 'Sin motivo'}` };
+            return { exito: false, mensaje: `🔒 Su acceso ha sido bloqueado por el administrador.\nMotivo: ${existente.motivoBloqueo || 'Sin motivo'}\nContacte al administrador.` };
         }
 
         let accesoValido = false;
@@ -611,9 +653,9 @@ const AuthSystem = {
         const huellaActual = this.generarHuellaEquipo();
         const huellasAutorizadas = this.obtenerHuellasUsuario(cedula);
         if (huellasAutorizadas.length > 0 && !huellasAutorizadas.includes(huellaActual)) {
-            const autorizar = confirm(`⚠️ Este equipo no está autorizado para el usuario ${cedula}.\n¿Desea autorizar este equipo?`);
+            const autorizar = confirm(`⚠️ Este equipo no está autorizado para el usuario ${cedula}.\n¿Desea autorizar este equipo para acceder?\n(Si selecciona "Cancelar", el acceso será denegado)`);
             if (!autorizar) {
-                return { exito: false, mensaje: '❌ Acceso denegado. Este equipo no está autorizado.' };
+                return { exito: false, mensaje: '❌ Acceso denegado. Este equipo no está autorizado para su usuario.' };
             }
             this.agregarHuellaUsuario(cedula, huellaActual);
         }
@@ -642,7 +684,7 @@ const AuthSystem = {
     // ✅ GENERAR CÓDIGO (admin)
     // ============================================
     async generarCodigo(cedula, nombre) {
-        if (!this.validarCedula(cedula)) return { exito: false, mensaje: 'Formato de cédula inválido' };
+        if (!this.validarCedula(cedula)) return { exito: false, mensaje: 'Formato de cédula inválido. Use el formato: 000-0000000-0' };
         if (!nombre || nombre.trim() === '') return { exito: false, mensaje: 'El nombre del docente es obligatorio' };
         const codigos = this.obtenerCodigos();
         const existente = codigos.find(c => c.cedula === cedula && (c.estado === 'activo' || c.estado === 'pendiente'));
@@ -662,7 +704,7 @@ const AuthSystem = {
     },
 
     // ============================================
-    // ✅ SESIÓN DEL DOCENTE
+    // ✅ SESIÓN DEL DOCENTE (sessionStorage)
     // ============================================
     obtenerSesion() {
         try {
@@ -679,6 +721,7 @@ const AuthSystem = {
             sessionStorage.removeItem(this.SECCION_ACTUAL_KEY);
             sessionStorage.removeItem(this.TANDA_ACTUAL_KEY);
             sessionStorage.removeItem(this.GRADO_ACTUAL_KEY);
+            // Espejo en localStorage para iframes
             localStorage.removeItem('minerd_grado_actual');
             localStorage.removeItem('minerd_seccion_actual');
             localStorage.removeItem('minerd_tanda_actual');
@@ -770,11 +813,12 @@ const AuthSystem = {
     },
 
     // ============================================
-    // 📚 ASIGNACIONES (legacy)
+    // 📚 ASIGNACIONES (legacy) — leen de Firestore
     // ============================================
     GRADOS_DISPONIBLES: ['Primer Grado', 'Segundo Grado', 'Tercer Grado', 'Cuarto Grado', 'Quinto Grado', 'Sexto Grado'],
 
     obtenerAsignaciones() {
+        // Legacy: convertir asignaciones completas a grados planos
         const completas = this.obtenerAsignacionesCompletas();
         return completas.map(a => ({
             cedula: a.cedula,
@@ -785,6 +829,7 @@ const AuthSystem = {
     },
 
     async guardarAsignaciones(asignaciones) {
+        // Legacy: ignorar (la fuente es asignaciones completas)
         console.warn('⚠️ guardarAsignaciones (legacy) llamada. Use guardarAsignacionesCompletas.');
     },
 
@@ -859,12 +904,13 @@ const AuthSystem = {
     },
 
     // ============================================
-    // 📝 GRADO SELECCIONADO
+    // 📝 GRADO SELECCIONADO (sessionStorage + espejo localStorage)
     // ============================================
     guardarGradoSeleccionado(cedula, grado) {
         try {
             sessionStorage.setItem(this.GRADO_POR_CEDULA_KEY + cedula, grado);
             sessionStorage.setItem(this.GRADO_ACTUAL_KEY, grado);
+            // Espejo para iframes
             localStorage.setItem('minerd_grado_actual', grado);
         } catch (e) { console.error('Error guardando grado seleccionado:', e); }
     },
@@ -892,6 +938,7 @@ const AuthSystem = {
             sessionStorage.setItem(this.GRADO_COMPLETO_KEY, JSON.stringify(completo));
             sessionStorage.setItem(this.SECCION_ACTUAL_KEY, seccion || '');
             sessionStorage.setItem(this.TANDA_ACTUAL_KEY, tanda || '');
+            // Espejo para iframes
             localStorage.setItem('minerd_grado_completo', JSON.stringify(completo));
             localStorage.setItem('minerd_seccion_actual', seccion || '');
             localStorage.setItem('minerd_tanda_actual', tanda || '');
@@ -928,7 +975,7 @@ const AuthSystem = {
 
     // ============================================
     // 🎨 PORTADAS COMPLETAS (Firestore)
-    // ✅ AHORA GUARDA DATOS COMPLETOS (centro, código, regional, distrito)
+    // ✅ CORREGIDO: Ahora guarda TODOS los datos (centro, código, regional, distrito, año)
     // ============================================
     _generarClavePortada(grado, seccion, tanda) {
         return `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
@@ -939,55 +986,62 @@ const AuthSystem = {
     },
 
     /**
- * ✅ CORREGIDO: Ahora pasa TODOS los datos de la portada a Firebase
- */
-async marcarPortadaCompleta(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
-    if (!grado) return { exito: false, mensaje: 'Grado requerido' };
-    const clave = this._generarClavePortada(grado, seccion, tanda);
-    const portadas = this.obtenerPortadasCompletas();
-    
-    // ✅ Construir objeto con TODOS los datos
-    const nuevoPortada = {
-        completa: true,
-        fecha: new Date().toISOString(),
-        grado,
-        seccion: seccion || '',
-        tanda: tanda || ''
-    };
-    
-    // ✅ Si hay datos completos, guardarlos
-    if (datosPortada) {
-        nuevoPortada.datos = {
-            centro: datosPortada.centro || datosPortada.centroEducativo || '',
-            codigo: datosPortada.codigo || datosPortada.codigoCentro || '',
-            regional: datosPortada.regional || '',
-            distrito: datosPortada.distrito || '',
-            anioInicio: datosPortada.anioInicio || '',
-            anioFin: datosPortada.anioFin || '',
-            grado: datosPortada.grado || grado || '',
-            seccion: datosPortada.seccion || seccion || '',
-            tanda: datosPortada.tanda || tanda || ''
+     * ✅ CORREGIDO: Ahora acepta datosPortada y cedulaDocente
+     * para guardar TODOS los datos de la portada en la colección "portadas"
+     * @param {string} grado - Grado (ej: "Sexto Grado")
+     * @param {string} seccion - Sección (ej: "A")
+     * @param {string} tanda - Tanda (ej: "Jornada Escolar Extendida")
+     * @param {object} datosPortada - Datos completos de la portada (centro, código, regional, distrito, año)
+     * @param {string} cedulaDocente - Cédula del docente que completó la portada
+     */
+    async marcarPortadaCompleta(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
+        if (!grado) return { exito: false, mensaje: 'Grado requerido' };
+        const clave = this._generarClavePortada(grado, seccion, tanda);
+        const portadas = this.obtenerPortadasCompletas();
+        
+        // ✅ Construir objeto con TODOS los datos
+        const nuevoPortada = {
+            completa: true,
+            fecha: new Date().toISOString(),
+            grado,
+            seccion: seccion || '',
+            tanda: tanda || ''
         };
-    }
-    
-    if (cedulaDocente) {
-        nuevoPortada.cedulaDocente = cedulaDocente;
-    }
-    
-    portadas[clave] = nuevoPortada;
-    window.__datosFirebase.portadas = portadas;
-    
-    if (window.guardarPortadaCompletaFirebase) {
-        try {
-            await window.guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada, cedulaDocente);
-        } catch (e) {
-            console.error('❌ Error guardando portada en Firebase:', e);
+        
+        // ✅ Si hay datos completos, guardarlos
+        if (datosPortada) {
+            nuevoPortada.datos = {
+                centro: datosPortada.centro || datosPortada.centroEducativo || '',
+                codigo: datosPortada.codigo || datosPortada.codigoCentro || '',
+                regional: datosPortada.regional || '',
+                distrito: datosPortada.distrito || '',
+                anioInicio: datosPortada.anioInicio || '',
+                anioFin: datosPortada.anioFin || '',
+                grado: datosPortada.grado || grado || '',
+                seccion: datosPortada.seccion || seccion || '',
+                tanda: datosPortada.tanda || tanda || ''
+            };
         }
-    }
-    
-    window.dispatchEvent(new CustomEvent('portadaCompletada', { detail: { grado, seccion, tanda, clave } }));
-    return { exito: true, mensaje: 'Portada marcada como completada con datos completos' };
-},
+        
+        if (cedulaDocente) {
+            nuevoPortada.cedulaDocente = cedulaDocente;
+        }
+        
+        portadas[clave] = nuevoPortada;
+        window.__datosFirebase.portadas = portadas;
+        
+        if (window.guardarPortadaCompletaFirebase) {
+            try {
+                await window.guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada, cedulaDocente);
+                console.log('✅ Portada guardada en Firebase con datos completos:', clave);
+            } catch (e) {
+                console.error('❌ Error guardando portada en Firebase:', e);
+            }
+        }
+        
+        window.dispatchEvent(new CustomEvent('portadaCompletada', { detail: { grado, seccion, tanda, clave } }));
+        return { exito: true, mensaje: 'Portada marcada como completada con datos completos' };
+    },
 
     async desmarcarPortadaCompleta(grado, seccion, tanda) {
         const clave = this._generarClavePortada(grado, seccion, tanda);
