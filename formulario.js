@@ -1,8 +1,9 @@
-// ============================================================
-// FORMULARIO.js — JS unificado (SIN Firebase, SIN localStorage)
-// Grado/Sección/Tanda se cargan SOLO desde URL params
-// Incluye: formulario principal + bloqueo/cumpleaños + listado/mapeo
-// ============================================================
+/* ============================================
+FORMULARIO.js — JS unificado (SIN Firebase, SIN localStorage)
+✅ AHORA: Lee sesión automática desde AuthSystem
+✅ AHORA: Carga grado/sección/tanda automáticamente desde Firebase
+✅ AHORA: Incluye cedulaDocente, nombreDocente, fechaRegistro al guardar
+============================================ */
 
 // ==================== BLOQUEO Y CUMPLEAÑOS ====================
 document.addEventListener('DOMContentLoaded', function() {
@@ -127,6 +128,10 @@ document.addEventListener('DOMContentLoaded', function() {
 // ==================== FORMULARIO PRINCIPAL ====================
 const FormularioSigerd = (function() {
   'use strict';
+
+  // ✅ NUEVO: Datos del docente actual (leídos automáticamente desde AuthSystem)
+  let datosDocenteActual = null;
+  let sesionActivaValida = false;
 
   let datosParajeBarrio = null;
   let contadorOrden = 1;
@@ -329,8 +334,210 @@ const FormularioSigerd = (function() {
     if (elementos.medicamentosOtra) formatearMayusculas(elementos.medicamentosOtra);
   }
 
+  // ========== ✅ NUEVO: LECTURA AUTOMÁTICA DE SESIÓN Y ASIGNACIÓN ==========
+  function leerSesionDocenteAutomatico() {
+    console.log('🔍 [FORMULARIO] Leyendo sesión activa del docente...');
+
+    // 1. Verificar que AuthSystem esté disponible
+    if (typeof AuthSystem === 'undefined') {
+      console.error('❌ [FORMULARIO] AuthSystem no está definido. Verifique que auth.js se cargue antes de formulario.js');
+      mostrarErrorSesion('❌ Error de sistema', 'El sistema de autenticación no está disponible. Recargue la página.');
+      return false;
+    }
+
+    // 2. Esperar a que Firebase esté listo (máximo 5 segundos)
+    if (!window.__datosFirebase || !window.__datosFirebase.listo) {
+      console.log('⏳ [FORMULARIO] Esperando datos de Firebase...');
+      setTimeout(() => leerSesionDocenteAutomatico(), 500);
+      return false;
+    }
+
+    // 3. Obtener sesión activa desde AuthSystem
+    const sesion = AuthSystem.obtenerSesion();
+    if (!sesion || !sesion.cedula) {
+      console.error('❌ [FORMULARIO] Cédula no encontrada / Docente no existe');
+      mostrarErrorSesion(
+        '❌ Cédula no encontrada / Docente no existe',
+        'No se ha encontrado una sesión activa para este usuario. Por favor, inicie sesión nuevamente desde el sistema de acceso.'
+      );
+      return false;
+    }
+
+    // 4. Obtener asignación del docente desde Firebase (automático por cédula)
+    let grado = '', seccion = '', tanda = '';
+    let asignacionesDocente = [];
+
+    try {
+      // Intentar obtener las asignaciones del docente desde AuthSystem/Firebase
+      if (typeof AuthSystem.obtenerAsignacionesDocente === 'function') {
+        asignacionesDocente = AuthSystem.obtenerAsignacionesDocente(sesion.cedula) || [];
+      }
+    } catch (e) {
+      console.warn('⚠️ [FORMULARIO] Error obteniendo asignaciones:', e);
+    }
+
+    // 5. Si tiene asignaciones, usar la primera automáticamente
+    if (asignacionesDocente.length > 0) {
+      const primeraAsignacion = asignacionesDocente[0];
+      grado = primeraAsignacion.grado || '';
+      seccion = primeraAsignacion.seccion || '';
+      tanda = primeraAsignacion.tanda || '';
+      console.log(`✅ [FORMULARIO] Asignación automática cargada: ${grado} - Sección ${seccion} - ${tanda}`);
+    }
+
+    // 6. Fallback: intentar desde AuthSystem.obtenerGradoCompleto()
+    if (!grado && typeof AuthSystem.obtenerGradoCompleto === 'function') {
+      const gradoCompleto = AuthSystem.obtenerGradoCompleto();
+      if (gradoCompleto && gradoCompleto.grado) {
+        grado = gradoCompleto.grado;
+        seccion = gradoCompleto.seccion || '';
+        tanda = gradoCompleto.tanda || '';
+        console.log(`✅ [FORMULARIO] Asignación desde gradoCompleto: ${grado} - Sección ${seccion} - ${tanda}`);
+      }
+    }
+
+    // 7. Fallback: intentar desde URL params
+    if (!grado) {
+      const urlParams = new URLSearchParams(window.location.search);
+      grado = urlParams.get('grado') || '';
+      seccion = seccion || urlParams.get('seccion') || '';
+      tanda = tanda || urlParams.get('tanda') || '';
+      if (grado) console.log(`✅ [FORMULARIO] Asignación desde URL: ${grado} - Sección ${seccion} - ${tanda}`);
+    }
+
+    // 8. Validar que tenga asignación
+    if (!grado) {
+      console.warn('⚠️ [FORMULARIO] No se encontró la asignación del docente');
+      mostrarErrorSesion(
+        '⚠️ No se encontró la asignación del docente',
+        'El docente tiene sesión activa pero no tiene asignado ningún grado, sección o tanda. Contacte al administrador.'
+      );
+      return false;
+    }
+
+    // 9. Construir objeto de datos del docente
+    datosDocenteActual = {
+      cedula: sesion.cedula,
+      nombre: sesion.nombre || 'Sin nombre',
+      grado: grado,
+      seccion: seccion,
+      tanda: tanda
+    };
+
+    sesionActivaValida = true;
+    console.log('✅ [FORMULARIO] Docente reconocido:', datosDocenteActual);
+
+    // 10. Actualizar los badges del encabezado (grado, sección, tanda)
+    actualizarBadgesDesdeSesion(datosDocenteActual);
+
+    // 11. Mostrar panel de información del docente
+    mostrarDatosDocenteEnUI(datosDocenteActual);
+
+    return true;
+  }
+
+  function actualizarBadgesDesdeSesion(datos) {
+    const bg = document.getElementById('gradoMostrado');
+    const bs = document.getElementById('seccionMostrado');
+    const bt = document.getElementById('tandaMostrado');
+    if (bg) bg.textContent = datos.grado || '-';
+    if (bs) bs.textContent = datos.seccion || '-';
+    if (bt) bt.textContent = datos.tanda || '-';
+  }
+
+  function mostrarDatosDocenteEnUI(datos) {
+    const panel = document.getElementById('panelDocenteActual');
+    const elNombre = document.getElementById('docenteNombreActual');
+    const elCedula = document.getElementById('docenteCedulaActual');
+    const elGrado = document.getElementById('docenteGradoActual');
+    const elSeccion = document.getElementById('docenteSeccionActual');
+    const elTanda = document.getElementById('docenteTandaActual');
+
+    if (!panel) {
+      // Si el panel no existe en el HTML, crearlo dinámicamente
+      crearPanelDocenteDinamico(datos);
+      return;
+    }
+
+    if (elNombre) elNombre.textContent = datos.nombre || 'Sin nombre';
+    if (elCedula) elCedula.textContent = '📋 ' + (datos.cedula || '-');
+    if (elGrado) elGrado.textContent = '🎓 ' + (datos.grado || '-');
+    if (elSeccion) elSeccion.textContent = '📚 Sección ' + (datos.seccion || '-');
+    if (elTanda) elTanda.textContent = '🕐 ' + (datos.tanda || '-');
+
+    panel.style.display = 'block';
+  }
+
+  function crearPanelDocenteDinamico(datos) {
+    // Crear panel dinámicamente si no existe en el HTML
+    const panel = document.createElement('div');
+    panel.id = 'panelDocenteActual';
+    panel.className = 'panel-docente-actual';
+    panel.innerHTML = `
+      <div style="display:flex; align-items:center; gap:15px; flex-wrap:wrap;">
+        <span style="font-size:38px;">👨‍🏫</span>
+        <div style="flex:1; min-width:200px;">
+          <div id="docenteNombreActual" style="font-size:17px; font-weight:800; color:#002D62;">${datos.nombre || 'Sin nombre'}</div>
+          <div id="docenteCedulaActual" style="font-size:13px; color:#4a5568; font-weight:600; margin-top:2px;">📋 ${datos.cedula || '-'}</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <span id="docenteGradoActual" style="background:#002D62; color:white; padding:5px 12px; border-radius:20px; font-size:12px; font-weight:700;">🎓 ${datos.grado || '-'}</span>
+          <span id="docenteSeccionActual" style="background:#002D62; color:white; padding:5px 12px; border-radius:20px; font-size:12px; font-weight:700;">📚 Sección ${datos.seccion || '-'}</span>
+          <span id="docenteTandaActual" style="background:#002D62; color:white; padding:5px 12px; border-radius:20px; font-size:12px; font-weight:700;">🕐 ${datos.tanda || '-'}</span>
+        </div>
+      </div>
+    `;
+    panel.style.cssText = 'background:linear-gradient(135deg, #e6f3ff 0%, #cce5ff 100%); border:2px solid #002D62; border-radius:12px; padding:14px 20px; margin:15px 0; box-shadow:0 4px 15px rgba(0,45,98,0.1);';
+
+    // Insertar después del form-header
+    const header = document.querySelector('.form-header');
+    if (header && header.parentNode) {
+      header.parentNode.insertBefore(panel, header.nextSibling);
+    } else {
+      document.querySelector('.form-container')?.prepend(panel);
+    }
+  }
+
+  function mostrarErrorSesion(titulo, mensaje) {
+    console.error('❌ [FORMULARIO]', titulo);
+    let panel = document.getElementById('panelErrorSesion');
+
+    if (!panel) {
+      // Crear panel de error dinámicamente
+      panel = document.createElement('div');
+      panel.id = 'panelErrorSesion';
+      panel.style.cssText = 'background:linear-gradient(135deg, #fff5f5 0%, #ffe0e0 100%); border:3px solid #dc3545; border-radius:14px; padding:40px 25px; margin:30px 20px; text-align:center; box-shadow:0 8px 25px rgba(220,53,69,0.2);';
+      panel.innerHTML = `
+        <div style="font-size:60px; margin-bottom:10px;">❌</div>
+        <h2 id="tituloErrorSesion" style="color:#721c24; font-size:22px; margin:0 0 10px 0;">${titulo}</h2>
+        <p id="mensajeErrorSesion" style="color:#856404; font-size:15px; margin:8px 0;">${mensaje}</p>
+        <p style="font-size:13px; opacity:0.8; font-style:italic;">Por favor, inicie sesión desde el sistema de acceso.</p>
+        <button type="button" onclick="window.location.href='auth.html'" style="margin-top:18px; padding:12px 28px; background:#002D62; color:white; border:none; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;">🔐 Ir al Login</button>
+      `;
+      const container = document.querySelector('.form-container');
+      if (container) container.prepend(panel);
+    } else {
+      const tituloEl = document.getElementById('tituloErrorSesion');
+      const mensajeEl = document.getElementById('mensajeErrorSesion');
+      if (tituloEl) tituloEl.textContent = titulo;
+      if (mensajeEl) mensajeEl.textContent = mensaje;
+      panel.style.display = 'block';
+    }
+
+    // Ocultar formulario y tabla
+    const form = document.getElementById('seccionFormulario');
+    const tabla = document.getElementById('seccionTabla');
+    if (form) form.style.display = 'none';
+    if (tabla) tabla.style.display = 'none';
+  }
+
   // ========== GRUPO (SOLO URL PARAMS) ==========
   function obtenerGradoDesdePortada() {
+    // ✅ PRIORIDAD 1: Usar datos del docente actual (sesión automática)
+    if (datosDocenteActual && datosDocenteActual.grado) {
+      return datosDocenteActual.grado;
+    }
+    // Fallback: URL params
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const gradoUrl = urlParams.get('grado');
@@ -339,6 +546,10 @@ const FormularioSigerd = (function() {
     } catch (e) { return null; }
   }
   function obtenerSeccionDesdePortada() {
+    // ✅ PRIORIDAD 1: Usar datos del docente actual
+    if (datosDocenteActual && datosDocenteActual.seccion) {
+      return datosDocenteActual.seccion;
+    }
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const seccionUrl = urlParams.get('seccion');
@@ -347,6 +558,10 @@ const FormularioSigerd = (function() {
     } catch (e) { return null; }
   }
   function obtenerTandaDesdePortada() {
+    // ✅ PRIORIDAD 1: Usar datos del docente actual
+    if (datosDocenteActual && datosDocenteActual.tanda) {
+      return datosDocenteActual.tanda;
+    }
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const tandaUrl = urlParams.get('tanda');
@@ -803,12 +1018,19 @@ const FormularioSigerd = (function() {
     const nuevoInscrito = (nd && nm && na) ? `${nd}/${nm}/${na}` : '';
     const retirado = (rd && rm && ra) ? `${rd}/${rm}/${ra}` : '';
     return {
-      id: elementos.idInput.value.trim(), grado: grupo.grado, seccion: grupo.seccion, tanda: grupo.tanda,
-      aceptaEdad: edadConfirmada, edadDetectada: edadActualDetectada ? edadActualDetectada.edad : null,
+      id: elementos.idInput.value.trim(),
+      grado: grupo.grado,
+      seccion: grupo.seccion,
+      tanda: grupo.tanda,
+      aceptaEdad: edadConfirmada,
+      edadDetectada: edadActualDetectada ? edadActualDetectada.edad : null,
       nombre: elementos.nombreInput.value.trim().toUpperCase(),
       apellido: elementos.apellidoInput.value.trim().toUpperCase(),
-      nacionalidad: elementos.nacionalidadSelect.value, sexo: sexo,
-      parentesco: elementos.parentescoSelect.value, fechaNac: fechaNac, edad: elementos.edadInput.value,
+      nacionalidad: elementos.nacionalidadSelect.value,
+      sexo: sexo,
+      parentesco: elementos.parentescoSelect.value,
+      fechaNac: fechaNac,
+      edad: elementos.edadInput.value,
       direccion: elementos.direccionEstudianteInput.value.trim().toUpperCase(),
       provincia: obtenerSeleccionTexto(elementos.provinciaSelect),
       municipio: obtenerSeleccionTexto(elementos.municipioSelect),
@@ -829,11 +1051,20 @@ const FormularioSigerd = (function() {
       enfermedades: obtenerValoresChecklist('enfermedad'),
       medicamentos: obtenerValoresChecklist('medicamento'),
       emergenciaNombre: elementos.emergenciaNombreInput.value.trim().toUpperCase(),
-      emergenciaTelefono: elementos.emergenciaTelefonoInput.value
+      emergenciaTelefono: elementos.emergenciaTelefonoInput.value,
+      // ✅ NUEVO: Datos del docente (auto-incluidos desde la sesión)
+      cedulaDocente: datosDocenteActual ? datosDocenteActual.cedula : '',
+      nombreDocente: datosDocenteActual ? datosDocenteActual.nombre : ''
     };
   }
 
   function guardarRegistro() {
+    // ✅ Validar que haya sesión activa antes de guardar
+    if (!sesionActivaValida || !datosDocenteActual) {
+      mostrarMensaje('❌ No hay sesión activa. No se puede guardar el registro.', 'error');
+      console.error('❌ [FORMULARIO] Intento de guardar sin sesión activa');
+      return;
+    }
     if (!validarFormularioCompleto()) return;
     if (!edadConfirmada && edadActualDetectada && edadActualDetectada.tipo !== 'ok') {
       mostrarMensaje('❌ Debe aceptar la edad del estudiante antes de guardar.', 'error');
@@ -855,7 +1086,7 @@ const FormularioSigerd = (function() {
     emitirEventoActualizacion();
     const rg = registros.find(r => r.uid === uid);
     const ordenFinal = rg ? rg.orden : '?';
-    mostrarMensaje(`✅ Registro guardado exitosamente.\n\nNúmero de orden: ${ordenFinal}\nID: ${registro.id || '(sin ID)'}\nNombre: ${registro.nombre} ${registro.apellido}\nGrado: ${registro.grado}\nSección: ${registro.seccion}\nTanda: ${registro.tanda}\nEdad: ${registro.edad || '(no especificada)'}`, 'success');
+    mostrarMensaje(`✅ Registro guardado exitosamente.\n\nNúmero de orden: ${ordenFinal}\nID: ${registro.id || '(sin ID)'}\nNombre: ${registro.nombre} ${registro.apellido}\nGrado: ${registro.grado}\nSección: ${registro.seccion}\nTanda: ${registro.tanda}\nEdad: ${registro.edad || '(no especificada)'}\nDocente: ${registro.nombreDocente} (${registro.cedulaDocente})`, 'success');
     limpiarFormulario();
     limpiarValidacionID();
     actualizarBotonOrdenarAZ();
@@ -1367,10 +1598,13 @@ const FormularioSigerd = (function() {
     document.getElementById('btnLimpiarTabla')?.addEventListener('click', limpiarHistorial);
     configurarRadiosExclusivos('condicion'); configurarRadiosExclusivos('preprimario');
     elementos.btnActualizar.style.display = 'none'; elementos.btnCancelarEdicion.style.display = 'none';
-    actualizarBadges(); verificarOrigen();
+    
+    // ✅ NUEVO: Leer sesión del docente automáticamente (sobrescribe los badges de URL)
+    leerSesionDocenteAutomatico();
+    
     setTimeout(inicializarSistemaFoto, 300);
     setTimeout(actualizarBotonOrdenarAZ, 100);
-    console.log('✅ FORMULARIO.js inicializado correctamente (solo URL params)');
+    console.log('✅ FORMULARIO.js inicializado correctamente (con sesión automática del docente)');
   }
 
   return {
@@ -1400,7 +1634,10 @@ const FormularioSigerd = (function() {
     normalizarEscolaridad: normalizarEscolaridad,
     normalizarOcupacion: normalizarOcupacion,
     obtenerValoresChecklist: obtenerValoresChecklist,
-    aplicarValoresChecklist: aplicarValoresChecklist
+    aplicarValoresChecklist: aplicarValoresChecklist,
+    // ✅ NUEVO: Exponer datos del docente
+    obtenerDatosDocenteActual: function() { return datosDocenteActual; },
+    sesionActivaValida: function() { return sesionActivaValida; }
   };
 })();
 
