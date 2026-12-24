@@ -7,7 +7,6 @@
 <link rel="stylesheet" href="portada.css">
 </head>
 <body>
-<!-- ✅ NUEVO BOTÓN FLOTANTE LLAMATIVO - IR A INDEX.HTML -->
 <button class="btn-ir-inicio" onclick="window.location.href='index.html'" title="Ir al Inicio">
 <span class="btn-ir-inicio-icono">🏠</span>
 <span class="btn-ir-inicio-texto">INICIO</span>
@@ -190,11 +189,11 @@
 </div>
 </div>
 
+<!-- ✅ ORDEN CORRECTO: auth.js → firebase-config.js (módulo) → portada.js -->
 <script src="datos-del centro-educativo.js"></script>
 <script src="auth.js"></script>
-<script src="portada.js"></script>
 
-<!-- ✅ MODIFICADO: Script con importación completa de Firebase incluyendo portadas en contrasenas -->
+<!-- ✅ Módulo de Firebase (se carga asíncronamente) -->
 <script type="module">
 import {
     cargarDatosInicialesFirebase,
@@ -204,13 +203,8 @@ import {
     guardarPortadaDocenteFirebase,
     obtenerPortadaDocenteFirebase,
     eliminarPortadaDocenteFirebase,
-    db,
-    doc,
-    setDoc,
-    getDoc,
-    deleteDoc,
-    getDocs,
-    collection
+    guardarPortadaCompletaFirebase,
+    db, doc, setDoc, getDoc, deleteDoc, getDocs, collection
 } from './firebase-config.js';
 
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
@@ -220,8 +214,7 @@ window.cargarContrasenasDesdeFirebase = cargarContrasenasDesdeFirebase;
 window.guardarPortadaDocenteFirebase = guardarPortadaDocenteFirebase;
 window.obtenerPortadaDocenteFirebase = obtenerPortadaDocenteFirebase;
 window.eliminarPortadaDocenteFirebase = eliminarPortadaDocenteFirebase;
-
-// ✅ Exposición completa de funciones de Firestore para portada.js
+window.guardarPortadaCompletaFirebase = guardarPortadaCompletaFirebase;
 window.db = db;
 window.doc = doc;
 window.setDoc = setDoc;
@@ -230,19 +223,22 @@ window.deleteDoc = deleteDoc;
 window.getDocs = getDocs;
 window.collection = collection;
 
-console.log('✅ Funciones de Firebase cargadas (portada en colección contrasenas)');
+// ✅ CRÍTICO: Disparar evento cuando Firebase esté listo
+if (window.__datosFirebase) {
+    window.__datosFirebase.listo = true;
+}
+window.dispatchEvent(new CustomEvent('firebaseDatosListos'));
+console.log('✅ Funciones de Firebase expuestas en window');
 </script>
 
-<!-- ============================================
-✅ MODIFICADO: Script con sincronización Firebase
-============================================ -->
+<!-- ✅ portada.js se carga DESPUÉS (tiene sistema de espera) -->
+<script src="portada.js"></script>
+
+<!-- Script inline para botón Ingresar -->
 <script>
 (function() {
     'use strict';
 
-    // ============================================
-    // 🔍 OBTENER GRADO, SECCIÓN Y TANDA
-    // ============================================
     function obtenerDatosAsignacion() {
         let grado = '', seccion = '', tanda = '';
         try {
@@ -286,12 +282,11 @@ console.log('✅ Funciones de Firebase cargadas (portada en colección contrasen
             const tandaField = document.getElementById('tandaAsignada');
             if (tandaField) tanda = tandaField.value || '';
         }
+        if (seccion === 'Sin asignar') seccion = '';
+        if (tanda === 'Sin asignar') tanda = '';
         return { grado, seccion, tanda };
     }
 
-    // ============================================
-    // 📋 OBTENER DATOS DE LA PORTADA
-    // ============================================
     function obtenerDatosPortada() {
         return {
             centroEducativo: (document.getElementById('centroEducativo')?.value || '').trim(),
@@ -306,27 +301,13 @@ console.log('✅ Funciones de Firebase cargadas (portada en colección contrasen
         };
     }
 
-    // ============================================
-    // ✅ VERIFICAR SI LA PORTADA ESTÁ COMPLETA
-    // ============================================
     function portadaTieneDatosCompletos() {
         const datos = obtenerDatosPortada();
-        const camposPrincipales = [
-            datos.centroEducativo,
-            datos.codigo,
-            datos.grado,
-            datos.regional,
-            datos.distrito
-        ];
-        const todosCompletos = camposPrincipales.every(campo => campo && campo.length > 0);
-        console.log('🔍 Verificando datos de portada:', { datos, todosCompletos });
-        return todosCompletos;
+        const camposPrincipales = [datos.centroEducativo, datos.codigo, datos.grado, datos.regional, datos.distrito];
+        return camposPrincipales.every(campo => campo && campo.length > 0);
     }
 
-    // ============================================
-    // 💾 MARCAR PORTADA COMO COMPLETA
-    // ============================================
-    function marcarPortadaComoCompleta() {
+    async function marcarPortadaComoCompleta() {
         if (!portadaTieneDatosCompletos()) {
             console.warn('⚠️ La portada no tiene todos los datos completos.');
             return false;
@@ -334,22 +315,31 @@ console.log('✅ Funciones de Firebase cargadas (portada en colección contrasen
         const datos = obtenerDatosPortada();
         const asignacion = obtenerDatosAsignacion();
         const gradoFinal = datos.grado || asignacion.grado;
-        const seccionFinal = datos.seccion || asignacion.seccion;
-        const tandaFinal = datos.tanda || asignacion.tanda;
-        
+        let seccionFinal = datos.seccion || asignacion.seccion;
+        let tandaFinal = datos.tanda || asignacion.tanda;
+        if (seccionFinal === 'Sin asignar') seccionFinal = '';
+        if (tandaFinal === 'Sin asignar') tandaFinal = '';
+
+        let cedulaDocente = null;
+        try {
+            const sesion = AuthSystem.obtenerSesion();
+            cedulaDocente = sesion && sesion.cedula ? sesion.cedula : null;
+        } catch (e) {}
+
         if (typeof AuthSystem !== 'undefined' && AuthSystem.marcarPortadaCompleta) {
-            const resultado = AuthSystem.marcarPortadaCompleta(gradoFinal, seccionFinal, tandaFinal);
-            if (resultado && resultado.exito) {
-                console.log('✅ Portada marcada como COMPLETA:', gradoFinal, seccionFinal, tandaFinal);
-                return true;
+            try {
+                const resultado = await AuthSystem.marcarPortadaCompleta(gradoFinal, seccionFinal, tandaFinal, datos, cedulaDocente);
+                if (resultado && resultado.exito) {
+                    console.log('✅ Portada marcada como COMPLETA con datos:', gradoFinal, seccionFinal, tandaFinal);
+                    return true;
+                }
+            } catch (e) {
+                console.error('❌ Error en marcarPortadaCompleta:', e);
             }
         }
         return false;
     }
 
-    // ============================================
-    // 🛡️ RED DE SEGURIDAD: Forzar aparición del botón
-    // ============================================
     const btnValidarSeguridad = document.getElementById('btnValidar');
     if (btnValidarSeguridad) {
         btnValidarSeguridad.addEventListener('click', function() {
@@ -359,123 +349,78 @@ console.log('✅ Funciones de Firebase cargadas (portada en colección contrasen
                 const grado = document.getElementById('grado')?.value?.trim();
                 const regional = document.getElementById('regional')?.value?.trim();
                 const distrito = document.getElementById('distrito')?.value?.trim();
-                
                 if (centro && codigo && grado && regional && distrito) {
                     const rowIngresar = document.getElementById('buttonRowIngresar');
                     if (rowIngresar && rowIngresar.style.display === 'none') {
                         rowIngresar.style.display = 'block';
-                        console.log('🛡️ RED DE SEGURIDAD: Botón "Entrar al Sistema" forzado a visible');
                     }
                 }
             }, 300);
         });
     }
 
-    // ============================================
-    // 🎯 CONFIGURAR BOTÓN "ENTRAR AL SISTEMA"
-    // ✅ MODIFICADO: Guarda en Firebase antes de redirigir
-    // ============================================
     function configurarBotonIngresar(btn) {
         const btnNuevo = btn.cloneNode(true);
         btn.parentNode.replaceChild(btnNuevo, btn);
-        
         btnNuevo.addEventListener('click', async function(e) {
             console.log('🎯 Click en "Entrar al Sistema"');
-            
             if (!portadaTieneDatosCompletos()) {
-                alert('⚠️ Por favor, complete todos los campos obligatorios de la portada antes de entrar.');
+                alert('⚠️ Por favor, complete todos los campos obligatorios.');
                 return;
             }
-            
-            const marcada = marcarPortadaComoCompleta();
-            console.log('📌 Resultado del marcado:', marcada ? 'EXITOSO ✅' : 'FALLIDO ❌');
-            
+            const marcada = await marcarPortadaComoCompleta();
+            console.log('📌 Resultado:', marcada ? 'EXITOSO ✅' : 'FALLIDO ❌');
+
             const asignacion = obtenerDatosAsignacion();
             const datos = obtenerDatosPortada();
-            
             const gradoFinal = datos.grado || asignacion.grado;
-            const seccionFinal = datos.seccion || asignacion.seccion;
-            const tandaFinal = datos.tanda || asignacion.tanda;
-            
-            // ✅ NUEVO: Guardar datos de portada en Firebase vinculados a la cédula
+            let seccionFinal = datos.seccion || asignacion.seccion;
+            let tandaFinal = datos.tanda || asignacion.tanda;
+            if (seccionFinal === 'Sin asignar') seccionFinal = '';
+            if (tandaFinal === 'Sin asignar') tandaFinal = '';
+
             try {
                 const sesion = AuthSystem.obtenerSesion();
                 const cedulaDocente = sesion && sesion.cedula ? sesion.cedula : null;
-                
                 if (cedulaDocente && window.guardarPortadaDocenteFirebase) {
-                    const datosParaFirebase = {
-                        grado: gradoFinal,
-                        seccion: seccionFinal,
-                        tanda: tandaFinal,
-                        centroEducativo: datos.centroEducativo,
-                        codigo: datos.codigo,
-                        regional: datos.regional,
-                        distrito: datos.distrito,
-                        anioInicio: datos.anioInicio,
-                        anioFin: datos.anioFin,
-                        formularioValidado: true,
-                        camposBloqueados: true,
+                    await window.guardarPortadaDocenteFirebase(cedulaDocente, {
+                        grado: gradoFinal, seccion: seccionFinal, tanda: tandaFinal,
+                        centroEducativo: datos.centroEducativo, codigo: datos.codigo,
+                        regional: datos.regional, distrito: datos.distrito,
+                        anioInicio: datos.anioInicio, anioFin: datos.anioFin,
+                        formularioValidado: true, camposBloqueados: true,
                         cedulaDocente: cedulaDocente,
                         timestamp: new Date().toISOString()
-                    };
-                    
-                    await window.guardarPortadaDocenteFirebase(cedulaDocente, datosParaFirebase);
-                    console.log('✅ Portada guardada en Firebase para docente:', cedulaDocente);
-                } else if (!cedulaDocente) {
-                    console.warn('⚠️ No hay sesión activa, no se puede guardar en Firebase');
+                    });
+                    console.log('✅ Portada guardada en Firebase:', cedulaDocente);
                 }
             } catch (firebaseError) {
-                console.error('❌ Error guardando portada en Firebase:', firebaseError);
+                console.error('❌ Error guardando en Firebase:', firebaseError);
             }
-            
+
             try {
-                const datosSincronizacion = {
-                    grado: gradoFinal,
-                    seccion: seccionFinal,
-                    tanda: tandaFinal,
-                    centroEducativo: datos.centroEducativo,
-                    codigo: datos.codigo,
-                    regional: datos.regional,
-                    distrito: datos.distrito,
-                    anioInicio: datos.anioInicio,
-                    anioFin: datos.anioFin,
+                localStorage.setItem('datosSincronizados', JSON.stringify({
+                    grado: gradoFinal, seccion: seccionFinal, tanda: tandaFinal,
+                    centroEducativo: datos.centroEducativo, codigo: datos.codigo,
+                    regional: datos.regional, distrito: datos.distrito,
+                    anioInicio: datos.anioInicio, anioFin: datos.anioFin,
                     timestamp: new Date().toISOString()
-                };
-                localStorage.setItem('datosSincronizados', JSON.stringify(datosSincronizacion));
-                localStorage.setItem('minerd_grado_completo', JSON.stringify({
-                    grado: gradoFinal,
-                    seccion: seccionFinal,
-                    tanda: tandaFinal
                 }));
+                localStorage.setItem('minerd_grado_completo', JSON.stringify({ grado: gradoFinal, seccion: seccionFinal, tanda: tandaFinal }));
                 localStorage.setItem('minerd_seccion_actual', seccionFinal);
                 localStorage.setItem('minerd_tanda_actual', tandaFinal);
                 localStorage.setItem('minerd_grado_actual', gradoFinal);
-                
                 if (typeof AuthSystem !== 'undefined' && AuthSystem.guardarGradoSeleccionado) {
                     const sesion = AuthSystem.obtenerSesion();
-                    if (sesion && sesion.cedula) {
-                        AuthSystem.guardarGradoSeleccionado(sesion.cedula, gradoFinal);
-                    }
+                    if (sesion && sesion.cedula) AuthSystem.guardarGradoSeleccionado(sesion.cedula, gradoFinal);
                 }
-                console.log('✅ Datos sincronizados guardados');
-            } catch (e) {
-                console.error('❌ Error guardando datos sincronizados:', e);
-            }
-            
-            const gradoUrl = encodeURIComponent(gradoFinal);
-            const seccionUrl = seccionFinal ? '&seccion=' + encodeURIComponent(seccionFinal) : '';
-            const tandaUrl = tandaFinal ? '&tanda=' + encodeURIComponent(tandaFinal) : '';
-            const urlDestino = 'registro-de-grado.html?grado=' + gradoUrl + seccionUrl + tandaUrl;
-            
+            } catch (e) { console.error('❌ Error guardando localStorage:', e); }
+
+            const urlDestino = 'registro-de-grado.html?grado=' + encodeURIComponent(gradoFinal) + (seccionFinal ? '&seccion=' + encodeURIComponent(seccionFinal) : '') + (tandaFinal ? '&tanda=' + encodeURIComponent(tandaFinal) : '');
             console.log('🚀 Redirigiendo a:', urlDestino);
-            setTimeout(function() {
-                window.location.href = urlDestino;
-            }, 300);
-            
+            setTimeout(() => { window.location.href = urlDestino; }, 300);
             e.stopImmediatePropagation();
         }, true);
-        
-        console.log('✅ Botón "Entrar al Sistema" configurado con éxito');
     }
 
     function inicializarBotonIngresar() {
@@ -483,10 +428,7 @@ console.log('✅ Funciones de Firebase cargadas (portada en colección contrasen
         if (!btnIngresar) {
             const observer = new MutationObserver(function(mutations, obs) {
                 const btn = document.getElementById('btnIngresar');
-                if (btn) {
-                    configurarBotonIngresar(btn);
-                    obs.disconnect();
-                }
+                if (btn) { configurarBotonIngresar(btn); obs.disconnect(); }
             });
             observer.observe(document.body, { childList: true, subtree: true });
             return;
@@ -494,9 +436,6 @@ console.log('✅ Funciones de Firebase cargadas (portada en colección contrasen
         configurarBotonIngresar(btnIngresar);
     }
 
-    // ============================================
-    // 🚀 INICIALIZAR
-    // ============================================
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', inicializarBotonIngresar);
     } else {
