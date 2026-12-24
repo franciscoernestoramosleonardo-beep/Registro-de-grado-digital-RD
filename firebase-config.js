@@ -6,6 +6,7 @@
 // ✅ EXPORTA TAMBIÉN doc, setDoc, etc. para admin.html
 // ✅ NUEVO: Funciones para portada dentro de "contrasenas"
 // ✅ NUEVO: Validaciones estrictas contra documentos fantasma
+// ✅ FIX CRÍTICO: _docToObj ahora mapea ID → cedula automáticamente
 // ======================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -39,8 +40,7 @@ const storage = getStorage(app);
 const firebaseDisponible = true;
 
 // ======================================================
-// ✅ ESTADO EN MEMORIA (fuente de verdad para toda la app)
-// Se actualiza con onSnapshot en tiempo real.
+// ✅ ESTADO EN MEMORIA
 // ======================================================
 window.__datosFirebase = {
   contrasenas: [],
@@ -87,8 +87,23 @@ window.deleteObject = deleteObject;
 // 🔥 FUNCIONES DE SINCRONIZACIÓN
 // ======================================================
 
+/**
+ * ✅ FIX CRÍTICO: Convierte un doc de Firestore a objeto plano.
+ * Si el documento tiene un ID válido pero no tiene el campo "cedula",
+ * lo mapea automáticamente desde el ID. Esto soluciona que la tabla
+ * muestre "undefined" en la columna cédula.
+ */
 function _docToObj(d) {
-  return { id: d.id, ...d.data() };
+  const data = d.data() || {};
+  const obj = { id: d.id, ...data };
+  
+  // ✅ Si no hay campo "cedula" pero el ID tiene formato de cédula,
+  // mapear el ID como cédula
+  if (!obj.cedula && d.id && /^\d{3}-\d{7}-\d{1}$/.test(d.id)) {
+    obj.cedula = d.id;
+  }
+  
+  return obj;
 }
 
 async function cargarDatosInicialesFirebase() {
@@ -211,19 +226,17 @@ function escucharCambiosFirebase() {
 }
 
 // ======================================================
-// 💾 GUARDAR CÓDIGO (colección "codigos")
-// ✅ CON VALIDACIÓN ESTRICTA
+// 💾 FUNCIONES DE GUARDADO CON VALIDACIÓN ESTRICTA
 // ======================================================
 async function guardarCodigoFirebase(cedula, payload) {
   try {
-    // ✅ VALIDACIÓN ESTRICTA
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       console.error('🚫 [BLOQUEO] Intento de guardar código con cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
     
     const ref = doc(db, 'codigos', cedula);
-    await setDoc(ref, payload, { merge: true });
+    await setDoc(ref, { ...payload, cedula: cedula }, { merge: true });
     console.log('✅ [Firebase] Código guardado:', cedula);
     
     if (window.__datosFirebase) {
@@ -247,14 +260,14 @@ async function guardarCodigoFirebase(cedula, payload) {
 
 async function guardarContrasenaFirebase(cedula, payload) {
   try {
-    // ✅ VALIDACIÓN ESTRICTA
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       console.error('🚫 [BLOQUEO] Intento de guardar contraseña con cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
     
     const ref = doc(db, 'contrasenas', cedula);
-    await setDoc(ref, payload, { merge: true });
+    // ✅ FIX: Asegurar que el campo "cedula" siempre se guarde dentro del documento
+    await setDoc(ref, { ...payload, cedula: cedula }, { merge: true });
     console.log('✅ [Firebase] Contraseña guardada:', cedula);
     return { exito: true };
   } catch (error) {
@@ -265,7 +278,6 @@ async function guardarContrasenaFirebase(cedula, payload) {
 
 async function guardarAsignacionesFirebase(cedula, asignaciones) {
   try {
-    // ✅ VALIDACIÓN ESTRICTA
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       console.error('🚫 [BLOQUEO] Intento de guardar asignaciones con cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
@@ -450,16 +462,10 @@ async function cargarContrasenasDesdeFirebase() {
 
 // ======================================================
 // ✅ FUNCIONES PARA PORTADA DENTRO DE "contrasenas"
-// ✅ CON VALIDACIONES ESTRICTAS CONTRA DOCUMENTOS FANTASMA
 // ======================================================
 
-/**
- * Guarda los datos de la portada dentro del documento del docente en "contrasenas"
- * ✅ BLOQUEO ESTRICTO: Rechaza cualquier cédula inválida
- */
 async function guardarPortadaDocenteFirebase(cedula, datos) {
   try {
-    // ✅ VALIDACIÓN ESTRICTA: Rechazar cédulas inválidas
     if (!cedula || 
         cedula === 'undefined' || 
         cedula === 'null' || 
@@ -468,14 +474,12 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
         String(cedula).trim() === 'null') {
       
       console.error('🚫 [BLOQUEO] Intento de guardado con cédula inválida:', cedula);
-      console.error('🚫 [BLOQUEO] Datos rechazados:', datos);
       return { 
         exito: false, 
         mensaje: 'Cédula inválida. Operación bloqueada para prevenir documentos fantasma.' 
       };
     }
 
-    // ✅ Validar formato de cédula dominicana
     const cedulaLimpia = String(cedula).trim();
     if (!/^\d{3}-\d{7}-\d{1}$/.test(cedulaLimpia)) {
       console.error('🚫 [BLOQUEO] Formato de cédula inválido:', cedulaLimpia);
@@ -487,6 +491,7 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
     
     const ref = doc(db, 'contrasenas', cedulaLimpia);
     await setDoc(ref, {
+      cedula: cedulaLimpia,  // ✅ Asegurar que la cédula esté dentro del documento
       portada: datos || {},
       portadaFechaActualizacion: new Date().toISOString()
     }, { merge: true });
@@ -499,12 +504,8 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
   }
 }
 
-/**
- * Obtiene los datos de la portada del documento del docente en "contrasenas"
- */
 async function obtenerPortadaDocenteFirebase(cedula) {
   try {
-    // ✅ VALIDACIÓN ESTRICTA
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       console.error('🚫 [BLOQUEO] Intento de obtener portada con cédula inválida:', cedula);
       return null;
@@ -529,12 +530,8 @@ async function obtenerPortadaDocenteFirebase(cedula) {
   }
 }
 
-/**
- * Elimina los datos de la portada del documento del docente en "contrasenas"
- */
 async function eliminarPortadaDocenteFirebase(cedula) {
   try {
-    // ✅ VALIDACIÓN ESTRICTA
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       console.error('🚫 [BLOQUEO] Intento de eliminar portada con cédula inválida:', cedula);
       return { exito: false };
@@ -556,15 +553,10 @@ async function eliminarPortadaDocenteFirebase(cedula) {
 
 // ======================================================
 // ✅ FUNCIONES PARA ACTIVAR/DESACTIVAR PORTADA
-// ✅ CON VALIDACIONES ESTRICTAS
 // ======================================================
 
-/**
- * Activa o desactiva la portada para UN docente específico
- */
 async function togglePortadaDocenteFirebase(cedula, activa) {
   try {
-    // ✅ VALIDACIÓN ESTRICTA
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       console.error('🚫 [BLOQUEO] Intento de toggle con cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
@@ -572,6 +564,7 @@ async function togglePortadaDocenteFirebase(cedula, activa) {
     
     const ref = doc(db, 'contrasenas', cedula);
     await setDoc(ref, {
+      cedula: cedula,  // ✅ Asegurar que la cédula esté dentro del documento
       portadaActiva: activa,
       portadaActivaFecha: new Date().toISOString()
     }, { merge: true });
@@ -584,9 +577,6 @@ async function togglePortadaDocenteFirebase(cedula, activa) {
   }
 }
 
-/**
- * Activa o desactiva la portada para TODOS los docentes
- */
 async function togglePortadaGlobalFirebase(activa) {
   try {
     const contrasenasRef = collection(db, 'contrasenas');
@@ -597,7 +587,6 @@ async function togglePortadaGlobalFirebase(activa) {
     
     for (const docSnap of snap.docs) {
       try {
-        // ✅ VALIDACIÓN: Solo actualizar documentos con cédula válida
         const cedula = docSnap.id;
         if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
           console.warn('⚠️ [Firebase] Omitiendo documento con cédula inválida:', cedula);
@@ -605,6 +594,7 @@ async function togglePortadaGlobalFirebase(activa) {
         }
         
         await setDoc(docSnap.ref, {
+          cedula: cedula,  // ✅ Asegurar que la cédula esté dentro del documento
           portadaActiva: activa,
           portadaActivaFecha: new Date().toISOString()
         }, { merge: true });
@@ -648,7 +638,7 @@ window.togglePortadaDocenteFirebase = togglePortadaDocenteFirebase;
 window.togglePortadaGlobalFirebase = togglePortadaGlobalFirebase;
 
 document.dispatchEvent(new CustomEvent('firebaseListo'));
-console.log('✅ Firebase Centralizado: CARGADO Y DISPONIBLE (con validaciones estrictas)');
+console.log('✅ Firebase Centralizado: CARGADO Y DISPONIBLE (con fix de cédula)');
 
 // ======================================================
 // ✅ EXPORTACIONES
