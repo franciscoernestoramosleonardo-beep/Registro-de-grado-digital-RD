@@ -424,6 +424,7 @@ function limpiarBusquedaHistorial() { document.getElementById('buscadorHistorial
 
 // ============================================
 // 🔄 FUNCIÓN AUXILIAR: ACTUALIZAR NOMBRE EN TODAS LAS COLECCIONES
+// ✅ VERSIÓN MEJORADA: Actualiza memoria local INMEDIATAMENTE
 // ============================================
 async function propagarNombreEnFirebase(cedula, nuevoNombre) {
     const actualizaciones = [];
@@ -433,6 +434,7 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
         const ref = window.doc(window.db, 'contrasenas', cedula);
         await window.setDoc(ref, { nombre: nuevoNombre, fechaActualizacion: new Date().toISOString() }, { merge: true });
         actualizaciones.push('contrasenas');
+        console.log('✅ Nombre actualizado en contrasenas:', cedula, '→', nuevoNombre);
     } catch (e) { console.warn('⚠️ No se pudo actualizar nombre en contrasenas:', e); }
     
     // 2. Actualizar en codigos (historial)
@@ -442,6 +444,9 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
         if (snap.exists()) {
             await window.setDoc(ref, { nombre: nuevoNombre, fechaActualizacion: new Date().toISOString() }, { merge: true });
             actualizaciones.push('codigos');
+            console.log('✅ Nombre actualizado en codigos:', cedula, '→', nuevoNombre);
+        } else {
+            console.log('📭 No existe documento en codigos para:', cedula);
         }
     } catch (e) { console.warn('⚠️ No se pudo actualizar nombre en codigos:', e); }
     
@@ -452,10 +457,13 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
         if (snap.exists()) {
             await window.setDoc(ref, { nombre: nuevoNombre, fechaActualizacion: new Date().toISOString() }, { merge: true });
             actualizaciones.push('asignaciones');
+            console.log('✅ Nombre actualizado en asignaciones:', cedula, '→', nuevoNombre);
+        } else {
+            console.log('📭 No existe documento en asignaciones para:', cedula);
         }
     } catch (e) { console.warn('⚠️ No se pudo actualizar nombre en asignaciones:', e); }
     
-    // 4. Actualizar dentro del campo "portada" en contrasenas (cedulaDocente y nombre si existe)
+    // 4. Actualizar dentro del campo "portada" en contrasenas
     try {
         const ref = window.doc(window.db, 'contrasenas', cedula);
         const snap = await window.getDoc(ref);
@@ -468,29 +476,48 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
                     'portada.fechaActualizacion': new Date().toISOString()
                 }, { merge: true });
                 actualizaciones.push('portada (dentro de contrasenas)');
+                console.log('✅ Nombre actualizado en portada:', cedula, '→', nuevoNombre);
             }
         }
     } catch (e) { console.warn('⚠️ No se pudo actualizar nombre en portada:', e); }
     
-    // 5. Actualizar memoria local
+    // 5. ✅ ACTUALIZAR MEMORIA LOCAL INMEDIATAMENTE (sin esperar onSnapshot)
     if (window.__datosFirebase) {
+        // Actualizar contrasenas en memoria
         const con = window.__datosFirebase.contrasenas.find(c => c.cedula === cedula);
-        if (con) con.nombre = nuevoNombre;
+        if (con) {
+            con.nombre = nuevoNombre;
+            con.fechaActualizacion = new Date().toISOString();
+            console.log('✅ Memoria local actualizada: contrasenas');
+        }
+        
+        // Actualizar codigos en memoria
         const cod = window.__datosFirebase.codigos.find(c => c.cedula === cedula);
-        if (cod) cod.nombre = nuevoNombre;
+        if (cod) {
+            cod.nombre = nuevoNombre;
+            console.log('✅ Memoria local actualizada: codigos');
+        }
+        
+        // Actualizar asignaciones en memoria
         const asig = window.__datosFirebase.asignaciones.find(a => a.cedula === cedula);
-        if (asig) asig.nombre = nuevoNombre;
+        if (asig) {
+            asig.nombre = nuevoNombre;
+            console.log('✅ Memoria local actualizada: asignaciones');
+        }
+        
+        // Actualizar portadas en memoria
         if (window.__datosFirebase.portadas) {
             Object.values(window.__datosFirebase.portadas).forEach(p => {
-                if (p.cedulaDocente === cedula) p.nombreDocente = nuevoNombre;
+                if (p.cedulaDocente === cedula) {
+                    p.nombreDocente = nuevoNombre;
+                }
             });
         }
     }
     
-    console.log(`✅ Nombre propagado en: ${actualizaciones.join(', ')}`);
+    console.log(`📢 Nombre propagado en ${actualizaciones.length} colecciones:`, actualizaciones);
     return actualizaciones;
 }
-
 // ============================================
 // 🔄 FUNCIÓN AUXILIAR: ACTUALIZAR CÉDULA EN TODAS LAS COLECCIONES
 // ============================================
@@ -673,36 +700,67 @@ async function desbloquearDocenteTabla(cedula) {
     }
 }
 
-// ✅ EDITAR NOMBRE - PROPAGA A TODAS LAS COLECCIONES
+// ✅ EDITAR NOMBRE - PROPAGA A TODAS LAS COLECCIONES Y REFRESCA VISTAS
 async function editarNombreDocente(cedula, nombreActual) {
     try {
-        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) { alert('❌ Firebase no está disponible.'); return; }
+        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) { 
+            alert('❌ Firebase no está disponible.'); 
+            return; 
+        }
+        
         const docRef = window.doc(window.db, 'contrasenas', cedula);
         const docSnap = await window.getDoc(docRef);
-        if (!docSnap.exists()) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
+        if (!docSnap.exists()) { 
+            alert('❌ No se encontró al docente con cédula: ' + cedula); 
+            return; 
+        }
         
         const nuevo = prompt(`✏️ Editar nombre\nCédula: ${cedula}\nActual: ${nombreActual || '(sin nombre)'}\n\nNuevo nombre:`, nombreActual || '');
         if (nuevo === null || nuevo.trim() === '') return;
+        
         const nombreLimpio = nuevo.trim().toUpperCase();
-        if (nombreLimpio === (nombreActual || '').toUpperCase()) { mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); return; }
-        if (!confirm(`¿Cambiar a: "${nombreLimpio}"?`)) return;
+        if (nombreLimpio === (nombreActual || '').toUpperCase()) { 
+            mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); 
+            return; 
+        }
+        
+        if (!confirm(`¿Cambiar a: "${nombreLimpio}"?\n\nEste cambio se reflejará en:\n• Tabla de contraseñas\n• Historial de códigos\n• Lista de docentes\n• Asignaciones de grados`)) return;
 
         // ✅ PROPAGAR NOMBRE A TODAS LAS COLECCIONES DE FIREBASE
         const actualizadas = await propagarNombreEnFirebase(cedula, nombreLimpio);
 
+        // ✅ FORZAR REFRESCO DE TODAS LAS VISTAS
+        console.log('🔄 Refrescando todas las vistas...');
+        
+        // Esperar un momento para que Firebase procese los cambios
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        // Refrescar tabla de contraseñas
+        actualizarTablaContrasenas(document.getElementById('buscadorContrasenas')?.value.trim() || '');
+        
+        // Refrescar tabla de historial
+        actualizarTablaHistorial(document.getElementById('buscadorHistorial')?.value.trim() || '');
+        
+        // Refrescar lista de docentes con asignaciones
+        cargarListaDocentesAsignacion(busquedaActual);
+        
+        // Refrescar estadísticas
+        actualizarEstadisticas();
+        
+        // Refrescar panel de edición si está abierto
+        if (cedulaAsignacionActual === cedula) {
+            const elNombre = document.getElementById('asignacionNombre');
+            if (elNombre) elNombre.textContent = nombreLimpio;
+        }
+
         mostrarNotificacionAdmin(`✅ Nombre actualizado a "${nombreLimpio}" en ${actualizadas.length} colecciones`, 'exito');
         console.log(`📢 Nombre propagado a: ${actualizadas.join(', ')}`);
         
-        actualizarTablaContrasenas(document.getElementById('buscadorContrasenas').value.trim());
-        actualizarTablaHistorial(document.getElementById('buscadorHistorial').value.trim());
-        cargarListaDocentesAsignacion(busquedaActual);
-        actualizarEstadisticas();
     } catch (error) {
         console.error('❌ Error editando nombre:', error);
         alert('❌ Error: ' + error.message);
     }
 }
-
 // ✅ EDITAR CÉDULA - PROPAGA A TODAS LAS COLECCIONES
 async function editarCedulaDocente(cedulaActual) {
     try {
