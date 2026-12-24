@@ -307,38 +307,59 @@ console.log('✅ Funciones de Firebase expuestas en window');
         return camposPrincipales.every(campo => campo && campo.length > 0);
     }
 
-    async function marcarPortadaComoCompleta() {
-        if (!portadaTieneDatosCompletos()) {
-            console.warn('⚠️ La portada no tiene todos los datos completos.');
-            return false;
-        }
-        const datos = obtenerDatosPortada();
-        const asignacion = obtenerDatosAsignacion();
-        const gradoFinal = datos.grado || asignacion.grado;
-        let seccionFinal = datos.seccion || asignacion.seccion;
-        let tandaFinal = datos.tanda || asignacion.tanda;
-        if (seccionFinal === 'Sin asignar') seccionFinal = '';
-        if (tandaFinal === 'Sin asignar') tandaFinal = '';
-
-        let cedulaDocente = null;
-        try {
-            const sesion = AuthSystem.obtenerSesion();
-            cedulaDocente = sesion && sesion.cedula ? sesion.cedula : null;
-        } catch (e) {}
-
-        if (typeof AuthSystem !== 'undefined' && AuthSystem.marcarPortadaCompleta) {
-            try {
-                const resultado = await AuthSystem.marcarPortadaCompleta(gradoFinal, seccionFinal, tandaFinal, datos, cedulaDocente);
-                if (resultado && resultado.exito) {
-                    console.log('✅ Portada marcada como COMPLETA con datos:', gradoFinal, seccionFinal, tandaFinal);
-                    return true;
-                }
-            } catch (e) {
-                console.error('❌ Error en marcarPortadaCompleta:', e);
-            }
-        }
+    // ✅ CORREGIDO: Pasa TODOS los datos (centro, distrito, regional, año)
+async function marcarPortadaComoCompleta() {
+    if (!portadaTieneDatosCompletos()) {
+        console.warn('⚠️ La portada no tiene todos los datos completos.');
         return false;
     }
+    const datos = obtenerDatosPortada();
+    const asignacion = obtenerDatosAsignacion();
+    const gradoFinal = datos.grado || asignacion.grado;
+    let seccionFinal = datos.seccion || asignacion.seccion;
+    let tandaFinal = datos.tanda || asignacion.tanda;
+    if (seccionFinal === 'Sin asignar') seccionFinal = '';
+    if (tandaFinal === 'Sin asignar') tandaFinal = '';
+
+    let cedulaDocente = null;
+    try {
+        const sesion = AuthSystem.obtenerSesion();
+        cedulaDocente = sesion && sesion.cedula ? sesion.cedula : null;
+    } catch (e) {}
+
+    if (typeof AuthSystem !== 'undefined' && AuthSystem.marcarPortadaCompleta) {
+        try {
+            // ✅ Pasar TODOS los datos de la portada
+            const resultado = await AuthSystem.marcarPortadaCompleta(
+                gradoFinal,
+                seccionFinal,
+                tandaFinal,
+                {
+                    centro: datos.centroEducativo,
+                    centroEducativo: datos.centroEducativo,
+                    codigo: datos.codigo,
+                    codigoCentro: datos.codigo,
+                    regional: datos.regional,
+                    distrito: datos.distrito,
+                    anioInicio: datos.anioInicio,
+                    anioFin: datos.anioFin,
+                    grado: gradoFinal,
+                    seccion: seccionFinal,
+                    tanda: tandaFinal
+                },
+                cedulaDocente
+            );
+            if (resultado && resultado.exito) {
+                console.log('✅ Portada marcada como COMPLETA con TODOS los datos:', gradoFinal, seccionFinal, tandaFinal);
+                console.log('📊 Datos guardados:', datos);
+                return true;
+            }
+        } catch (e) {
+            console.error('❌ Error en marcarPortadaCompleta:', e);
+        }
+    }
+    return false;
+}
 
     const btnValidarSeguridad = document.getElementById('btnValidar');
     if (btnValidarSeguridad) {

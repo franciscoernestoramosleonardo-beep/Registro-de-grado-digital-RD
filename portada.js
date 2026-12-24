@@ -1,8 +1,8 @@
 /**
  * portada.js - Registro de Grado
- * ✅ SISTEMA ROBUSTO DE ESPERA A FIREBASE
- * ✅ FALLBACK A LOCALSTORAGE SI FIREBASE NO ESTÁ LISTO
- * ✅ REINTENTOS AUTOMÁTICOS
+ * ✅ CORREGIDO: Claves de localStorage ÚNICAS por cédula (no compartidas)
+ * ✅ CORREGIDO: Guarda centro, distrito, regional, año en Firebase
+ * ✅ Sistema de espera a Firebase + fallback a localStorage
  */
 
 const RUTA_BASE = '';
@@ -55,13 +55,11 @@ function notificarFirebaseListo() {
     firebaseReadyCallbacks = [];
 }
 
-// Escuchar evento de firebase-config.js
 window.addEventListener('firebaseDatosListos', () => {
     console.log('📡 Evento firebaseDatosListos recibido');
     setTimeout(notificarFirebaseListo, 300);
 });
 
-// También verificar periódicamente por si el evento se perdió
 let intentosFirebase = 0;
 const intervaloFirebase = setInterval(() => {
     intentosFirebase++;
@@ -105,10 +103,9 @@ async function verificarPortadaActiva() {
         const cedula = sesion && sesion.cedula ? sesion.cedula : null;
         if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') return false;
         
-        // Esperar a Firebase
         await new Promise(resolve => {
             cuandoFirebaseListo(resolve);
-            setTimeout(resolve, 3000); // timeout
+            setTimeout(resolve, 3000);
         });
         
         if (window.obtenerPortadaDocenteFirebase) {
@@ -225,7 +222,9 @@ function cambiarGrado() {
 }
 
 // ============================================
-// 📌 GUARDAR DATOS (con fallback a localStorage)
+// 📌 GUARDAR DATOS
+// ✅ CORREGIDO: Clave ÚNICA por cédula (no compartida entre docentes)
+// ✅ Guarda TODOS los datos: centro, código, regional, distrito, año
 // ============================================
 async function guardarDatos() {
     const grado = gradoSeleccionado || obtenerGradoSeleccionado();
@@ -251,30 +250,29 @@ async function guardarDatos() {
         anioFin: document.getElementById('anioFin')?.value || '',
         formularioValidado: window.formularioValidado || false,
         camposBloqueados: window.camposBloqueados || false,
-        cedulaDocente: cedula,
+        cedulaDocente: cedula,  // ✅ CLAVE: identificar de quién son los datos
         timestamp: new Date().toISOString()
     };
 
-    // ✅ Guardar en localStorage SIEMPRE (respaldo inmediato)
+    // ✅ 1. Guardar en localStorage con clave ÚNICA por cédula
     try {
-        const clave = 'registroGradoData_' + cedula;
-        localStorage.setItem(clave, JSON.stringify(datos));
-        console.log('💾 Datos guardados en localStorage:', cedula);
+        const claveUnica = 'registroGradoData_' + cedula;
+        localStorage.setItem(claveUnica, JSON.stringify(datos));
+        console.log('💾 Datos guardados en localStorage (clave única):', claveUnica);
     } catch (e) {
         console.error('❌ Error guardando en localStorage:', e);
     }
 
-    // ✅ Intentar guardar en Firebase (con reintentos)
+    // ✅ 2. Guardar en Firebase (colección contrasenas -> campo portada)
     if (window.guardarPortadaDocenteFirebase) {
         try {
             await window.guardarPortadaDocenteFirebase(cedula, datos);
-            console.log('✅ Portada guardada en Firebase:', cedula);
+            console.log('✅ Portada guardada en Firebase (contrasenas.portada):', cedula);
         } catch (e) {
             console.error('❌ Error guardando en Firebase:', e);
         }
     } else {
-        console.log('⏳ Firebase no disponible aún, datos en localStorage como respaldo');
-        // Reintentar en 2 segundos
+        console.log('⏳ Firebase no disponible aún, reintentando en 2s...');
         setTimeout(async () => {
             if (window.guardarPortadaDocenteFirebase) {
                 try {
@@ -697,12 +695,14 @@ async function limpiarTodo() {
     try {
         const cedula = modoAdmin && cedulaDocenteAdmin ? cedulaDocenteAdmin : (AuthSystem.obtenerSesion()?.cedula || null);
         if (cedula && cedula !== 'undefined' && cedula !== 'null' && String(cedula).trim() !== '') {
+            // ✅ Eliminar de Firebase
             if (window.eliminarPortadaDocenteFirebase) {
                 await window.eliminarPortadaDocenteFirebase(cedula);
                 console.log('🧹 Portada eliminada de Firebase:', cedula);
             }
-            // También eliminar de localStorage
+            // ✅ Eliminar SOLO de la clave única de este docente
             localStorage.removeItem('registroGradoData_' + cedula);
+            console.log('🧹 Datos eliminados de localStorage para:', cedula);
         }
     } catch (e) { console.error('❌ Error eliminando:', e); }
     mostrarMensaje('🧹 Todos los campos han sido limpiados', 'exito');
@@ -838,7 +838,9 @@ function aplicarBloqueoAdmin(bloqueado) {
 });
 
 // ============================================
-// 📂 CARGAR DATOS DESDE FIREBASE (con fallback a localStorage)
+// 📂 CARGAR DATOS
+// ✅ CORREGIDO: Clave ÚNICA por cédula (no compartida)
+// ✅ Carga desde Firebase PRIMERO, luego localStorage
 // ============================================
 async function cargarDatosGuardados() {
     try {
@@ -866,15 +868,15 @@ async function cargarDatosGuardados() {
             }
         }
         
-        // ✅ 2. Si Firebase falla, usar localStorage
+        // ✅ 2. Si Firebase falla, usar localStorage con CLAVE ÚNICA
         if (!datos) {
             try {
-                const clave = 'registroGradoData_' + cedula;
-                const guardado = localStorage.getItem(clave);
+                const claveUnica = 'registroGradoData_' + cedula;
+                const guardado = localStorage.getItem(claveUnica);
                 if (guardado) {
                     datos = JSON.parse(guardado);
-                    fuente = 'localStorage';
-                    console.log('✅ Datos cargados desde localStorage:', cedula);
+                    fuente = 'localStorage (clave única)';
+                    console.log('✅ Datos cargados desde localStorage:', claveUnica);
                 }
             } catch (e) {
                 console.error('❌ Error cargando desde localStorage:', e);
@@ -889,9 +891,9 @@ async function cargarDatosGuardados() {
             return;
         }
         
-        // ✅ Verificar que sean datos de este docente
+        // ✅ Verificar que sean datos de ESTE docente
         if (datos.cedulaDocente && datos.cedulaDocente !== cedula) {
-            console.log('⚠️ Datos de otro docente → portada vacía');
+            console.log('⚠️ Datos de otro docente (', datos.cedulaDocente, ') → portada vacía para', cedula);
             centroInput.value = ''; codigoInput.value = ''; regionalSelect.value = ''; distritoSelect.value = '';
             window.formularioValidado = false;
             window.camposBloqueados = false;
@@ -943,7 +945,6 @@ async function cargarDatosGuardados() {
 async function inicializar() {
     console.log('⏳ Iniciando portada.js...');
     
-    // ✅ Esperar a Firebase (con timeout)
     await new Promise(resolve => {
         cuandoFirebaseListo(resolve);
         setTimeout(() => {
@@ -965,14 +966,11 @@ async function inicializar() {
     setInterval(actualizarAnioEscolar, 60000);
     restaurarGradoDefault();
 
-    // ✅ Cargar datos (Firebase o localStorage)
     await cargarDatosGuardados();
-
-    // ✅ Inicializar grado
     inicializarGrado();
 
     console.log('%c📚 Registro de Grado - Nivel Primario', 'font-size: 16px; font-weight: bold; color: #1a3a6b;');
-    console.log('%c🆕 DATOS SINCRONIZADOS CON FIREBASE + LOCALSTORAGE', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
+    console.log('%c🆕 DATOS SINCRONIZADOS CON FIREBASE + LOCALSTORAGE (claves únicas por cédula)', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
 
     setTimeout(() => {
         const totalCentros = Object.keys(mapaCentrosPorNombre).length;

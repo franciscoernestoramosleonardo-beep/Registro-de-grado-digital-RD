@@ -2,12 +2,9 @@
 // ARCHIVO ÚNICO DE CONEXIÓN A FIREBASE
 // PROYECTO: Registro de Grado Digital RD
 // ✅ CONEXIÓN CENTRALIZADA + TODAS LAS FUNCIONES DE SYNC
-// ✅ MIGRACIÓN: Todo va directo a Firestore (sin SyncQueue)
-// ✅ EXPORTA TAMBIÉN doc, setDoc, etc. para admin.html
-// ✅ NUEVO: Funciones para portada dentro de "contrasenas"
-// ✅ NUEVO: Validaciones estrictas contra documentos fantasma
-// ✅ FIX CRÍTICO: _docToObj ahora mapea ID → cedula automáticamente
-// ✅ FIX CRÍTICO: eliminarDocenteCompleto ahora borra TODO incluyendo portadas
+// ✅ Portada dentro de "contrasenas" como campo "portada"
+// ✅ Colección "portadas" ahora guarda datos COMPLETOS
+// ✅ Validaciones estrictas contra documentos fantasma
 // ======================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -23,7 +20,6 @@ import {
   getStorage, ref, uploadBytes, getDownloadURL, deleteObject
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js";
 
-// ======== TU CONFIGURACIÓN REAL DE FIREBASE ========
 const firebaseConfig = {
   apiKey: "AIzaSyDSQ0_y8OhvWlBYWSelUaagCcYeeZhXBVg",
   authDomain: "registro-de-grado-digita-63b66.firebaseapp.com",
@@ -33,16 +29,12 @@ const firebaseConfig = {
   appId: "1:770955552264:web:fa6f048b33077d222e93bd"
 };
 
-// ======== INICIALIZAR FIREBASE ========
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
 const storage = getStorage(app);
 const firebaseDisponible = true;
 
-// ======================================================
-// ✅ ESTADO EN MEMORIA
-// ======================================================
 window.__datosFirebase = {
   contrasenas: [],
   codigos: [],
@@ -54,14 +46,10 @@ window.__datosFirebase = {
   listo: false
 };
 
-// ======================================================
-// ✅ EXPOSICIÓN GLOBAL
-// ======================================================
 window.db = db;
 window.auth = auth;
 window.storage = storage;
 window.firebaseDisponible = firebaseDisponible;
-
 window.collection = collection;
 window.doc = doc;
 window.setDoc = setDoc;
@@ -73,41 +61,27 @@ window.addDoc = addDoc;
 window.updateDoc = updateDoc;
 window.query = query;
 window.where = where;
-
 window.onAuthStateChanged = onAuthStateChanged;
 window.signInWithEmailAndPassword = signInWithEmailAndPassword;
 window.signOut = signOut;
 window.createUserWithEmailAndPassword = createUserWithEmailAndPassword;
-
 window.ref = ref;
 window.uploadBytes = uploadBytes;
 window.getDownloadURL = getDownloadURL;
 window.deleteObject = deleteObject;
 
-// ======================================================
-// 🔥 FUNCIONES DE SINCRONIZACIÓN
-// ======================================================
-
-/**
- * ✅ FIX CRÍTICO: Convierte un doc de Firestore a objeto plano.
- * Si el documento tiene un ID válido pero no tiene el campo "cedula",
- * lo mapea automáticamente desde el ID.
- */
 function _docToObj(d) {
   const data = d.data() || {};
   const obj = { id: d.id, ...data };
-  
   if (!obj.cedula && d.id && /^\d{3}-\d{7}-\d{1}$/.test(d.id)) {
     obj.cedula = d.id;
   }
-  
   return obj;
 }
 
 async function cargarDatosInicialesFirebase() {
   try {
     console.log('🔥 [Firebase] Cargando datos iniciales...');
-
     const [snapContrasenas, snapCodigos, snapAsignaciones, snapHuellas, snapPortadas, snapPortadasDatos, snapConfig] = await Promise.all([
       getDocs(collection(db, 'contrasenas')),
       getDocs(collection(db, 'codigos')),
@@ -130,33 +104,19 @@ async function cargarDatosInicialesFirebase() {
     window.__datosFirebase.huellas = huellasObj;
 
     const portadasObj = {};
-    snapPortadas.docs.forEach(d => {
-      portadasObj[d.id] = d.data();
-    });
+    snapPortadas.docs.forEach(d => { portadasObj[d.id] = d.data(); });
     window.__datosFirebase.portadas = portadasObj;
 
     const portadasDatosObj = {};
-    snapPortadasDatos.docs.forEach(d => {
-      portadasDatosObj[d.id] = d.data();
-    });
+    snapPortadasDatos.docs.forEach(d => { portadasDatosObj[d.id] = d.data(); });
     window.__datosFirebase.portadasDatos = portadasDatosObj;
 
     const configObj = {};
-    snapConfig.docs.forEach(d => {
-      configObj[d.id] = d.data();
-    });
+    snapConfig.docs.forEach(d => { configObj[d.id] = d.data(); });
     window.__datosFirebase.config = configObj;
 
     window.__datosFirebase.listo = true;
-    console.log('✅ [Firebase] Datos iniciales cargados:', {
-      contrasenas: window.__datosFirebase.contrasenas.length,
-      codigos: window.__datosFirebase.codigos.length,
-      asignaciones: window.__datosFirebase.asignaciones.length,
-      huellas: Object.keys(window.__datosFirebase.huellas).length,
-      portadas: Object.keys(window.__datosFirebase.portadas).length,
-      config: Object.keys(window.__datosFirebase.config).length
-    });
-
+    console.log('✅ [Firebase] Datos iniciales cargados');
     window.dispatchEvent(new CustomEvent('firebaseDatosListos'));
     return true;
   } catch (error) {
@@ -229,26 +189,20 @@ function escucharCambiosFirebase() {
 async function guardarCodigoFirebase(cedula, payload) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      console.error('🚫 [BLOQUEO] Intento de guardar código con cédula inválida:', cedula);
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    
     const ref = doc(db, 'codigos', cedula);
     await setDoc(ref, { ...payload, cedula: cedula }, { merge: true });
     console.log('✅ [Firebase] Código guardado:', cedula);
-    
     if (window.__datosFirebase) {
       const codigoObj = { id: cedula, cedula: cedula, ...payload };
       const codigos = window.__datosFirebase.codigos || [];
       const indice = codigos.findIndex(c => c.cedula === cedula);
-      if (indice >= 0) {
-        codigos[indice] = { ...codigos[indice], ...codigoObj };
-      } else {
-        codigos.push(codigoObj);
-      }
+      if (indice >= 0) codigos[indice] = { ...codigos[indice], ...codigoObj };
+      else codigos.push(codigoObj);
       window.__datosFirebase.codigos = codigos;
     }
-    
     return { exito: true };
   } catch (error) {
     console.error('❌ [Firebase] Error guardando código:', error);
@@ -259,10 +213,9 @@ async function guardarCodigoFirebase(cedula, payload) {
 async function guardarContrasenaFirebase(cedula, payload) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      console.error('🚫 [BLOQUEO] Intento de guardar contraseña con cédula inválida:', cedula);
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    
     const ref = doc(db, 'contrasenas', cedula);
     await setDoc(ref, { ...payload, cedula: cedula }, { merge: true });
     console.log('✅ [Firebase] Contraseña guardada:', cedula);
@@ -276,10 +229,9 @@ async function guardarContrasenaFirebase(cedula, payload) {
 async function guardarAsignacionesFirebase(cedula, asignaciones) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      console.error('🚫 [BLOQUEO] Intento de guardar asignaciones con cédula inválida:', cedula);
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    
     const ref = doc(db, 'asignaciones', cedula);
     await setDoc(ref, {
       cedula: cedula,
@@ -297,10 +249,8 @@ async function guardarAsignacionesFirebase(cedula, asignaciones) {
 async function eliminarContrasenaFirebase(cedula) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      console.error('🚫 [BLOQUEO] Intento de eliminar con cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    
     await deleteDoc(doc(db, 'contrasenas', cedula));
     console.log('✅ [Firebase] Contraseña eliminada:', cedula);
     return { exito: true };
@@ -310,15 +260,11 @@ async function eliminarContrasenaFirebase(cedula) {
   }
 }
 
-// ======================================================
-// 🔥 NUEVO: ELIMINACIÓN COMPLETA DE DOCENTE
-// ✅ Borra TODAS las colecciones incluyendo portadas
-// ======================================================
 async function eliminarDocenteCompleto(cedula) {
   try {
     const cedulaLimpia = (cedula || '').trim();
     if (!cedulaLimpia || cedulaLimpia === 'undefined' || cedulaLimpia === 'null') {
-      console.error('🚫 [BLOQUEO] Intento de eliminar docente con cédula inválida:', cedula);
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
 
@@ -333,8 +279,7 @@ async function eliminarDocenteCompleto(cedula) {
       errores: []
     };
 
-    // ✅ PASO 1: Obtener las asignaciones del docente ANTES de borrarlas
-    // Esto es CRÍTICO para saber qué portadas eliminar
+    // ✅ PASO 1: Leer asignaciones ANTES de borrarlas
     let asignacionesDelDocente = [];
     try {
       const asigRef = doc(db, 'asignaciones', cedulaLimpia);
@@ -348,16 +293,13 @@ async function eliminarDocenteCompleto(cedula) {
       console.warn('⚠️ No se pudieron leer asignaciones del docente:', e);
     }
 
-    // ✅ PASO 2: Eliminar portadas y portadas_datos basadas en las asignaciones
+    // ✅ PASO 2: Eliminar portadas y portadas_datos basadas en asignaciones
     for (const asig of asignacionesDelDocente) {
       const grado = (asig.grado || '').trim();
       const seccion = (asig.seccion || '').trim();
       const tanda = (asig.tanda || '').trim();
-      
       if (grado) {
         const clave = `${grado}|${seccion}|${tanda}`;
-        
-        // Eliminar de "portadas"
         try {
           await deleteDoc(doc(db, 'portadas', clave));
           resultados.portadas++;
@@ -365,8 +307,6 @@ async function eliminarDocenteCompleto(cedula) {
         } catch (e) {
           console.warn(`⚠️ No se pudo eliminar portada: ${clave}`, e);
         }
-        
-        // Eliminar de "portadas_datos"
         try {
           await deleteDoc(doc(db, 'portadas_datos', clave));
           resultados.portadasDatos++;
@@ -377,45 +317,30 @@ async function eliminarDocenteCompleto(cedula) {
       }
     }
 
-    // ✅ PASO 3: Eliminar de "contrasenas" (incluye el campo "portada")
+    // ✅ PASO 3-6: Eliminar de las demás colecciones
     try {
       await deleteDoc(doc(db, 'contrasenas', cedulaLimpia));
       resultados.contrasenas = true;
       console.log('✅ Eliminado de contrasenas:', cedulaLimpia);
-    } catch (e) {
-      resultados.errores.push('contrasenas: ' + e.message);
-      console.error('❌ Error eliminando de contrasenas:', e);
-    }
+    } catch (e) { resultados.errores.push('contrasenas: ' + e.message); }
 
-    // ✅ PASO 4: Eliminar de "codigos"
     try {
       await deleteDoc(doc(db, 'codigos', cedulaLimpia));
       resultados.codigos = true;
       console.log('✅ Eliminado de codigos:', cedulaLimpia);
-    } catch (e) {
-      resultados.errores.push('codigos: ' + e.message);
-      console.error('❌ Error eliminando de codigos:', e);
-    }
+    } catch (e) { resultados.errores.push('codigos: ' + e.message); }
 
-    // ✅ PASO 5: Eliminar de "asignaciones"
     try {
       await deleteDoc(doc(db, 'asignaciones', cedulaLimpia));
       resultados.asignaciones = true;
       console.log('✅ Eliminado de asignaciones:', cedulaLimpia);
-    } catch (e) {
-      resultados.errores.push('asignaciones: ' + e.message);
-      console.error('❌ Error eliminando de asignaciones:', e);
-    }
+    } catch (e) { resultados.errores.push('asignaciones: ' + e.message); }
 
-    // ✅ PASO 6: Eliminar de "huellas"
     try {
       await deleteDoc(doc(db, 'huellas', cedulaLimpia));
       resultados.huellas = true;
       console.log('✅ Eliminado de huellas:', cedulaLimpia);
-    } catch (e) {
-      resultados.errores.push('huellas: ' + e.message);
-      console.error('❌ Error eliminando de huellas:', e);
-    }
+    } catch (e) { resultados.errores.push('huellas: ' + e.message); }
 
     // ✅ PASO 7: Actualizar memoria local
     if (window.__datosFirebase) {
@@ -423,8 +348,6 @@ async function eliminarDocenteCompleto(cedula) {
       window.__datosFirebase.codigos = window.__datosFirebase.codigos.filter(c => c.cedula !== cedulaLimpia);
       window.__datosFirebase.asignaciones = window.__datosFirebase.asignaciones.filter(a => a.cedula !== cedulaLimpia);
       delete window.__datosFirebase.huellas[cedulaLimpia];
-      
-      // Limpiar portadas de la memoria local
       for (const asig of asignacionesDelDocente) {
         const grado = (asig.grado || '').trim();
         const seccion = (asig.seccion || '').trim();
@@ -438,8 +361,8 @@ async function eliminarDocenteCompleto(cedula) {
     }
 
     console.log('✅ [Firebase] Docente ELIMINADO COMPLETAMENTE:', cedulaLimpia, resultados);
-    return { 
-      exito: true, 
+    return {
+      exito: true,
       resultados,
       mensaje: `Docente eliminado: ${resultados.contrasenas ? 'contrasenas ✓' : '✗'}, ${resultados.codigos ? 'codigos ✓' : '✗'}, ${resultados.asignaciones ? 'asignaciones ✓' : '✗'}, ${resultados.huellas ? 'huellas ✓' : '✗'}, ${resultados.portadas} portadas, ${resultados.portadasDatos} datos de portada`
     };
@@ -452,10 +375,8 @@ async function eliminarDocenteCompleto(cedula) {
 async function guardarHuellaFirebase(cedula, huella) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      console.error('🚫 [BLOQUEO] Intento de guardar huella con cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    
     const ref = doc(db, 'huellas', cedula);
     const snap = await getDoc(ref);
     let huellas = [];
@@ -475,33 +396,74 @@ async function guardarHuellaFirebase(cedula, huella) {
   }
 }
 
-async function guardarPortadaCompletaFirebase(grado, seccion, tanda) {
+// ======================================================
+// ✅ NUEVO: PORTADAS CON DATOS COMPLETOS
+// ======================================================
+
+/**
+ * Guarda la portada como COMPLETA con TODOS los datos del centro educativo
+ * @param {string} grado - Grado (ej: "Sexto Grado")
+ * @param {string} seccion - Sección (ej: "A")
+ * @param {string} tanda - Tanda (ej: "Jornada Escolar Extendida")
+ * @param {object} datosPortada - Datos completos de la portada (centro, código, regional, distrito, etc.)
+ * @param {string} cedulaDocente - Cédula del docente que completó la portada
+ */
+async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
   try {
     const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     const ref = doc(db, 'portadas', clave);
-    await setDoc(ref, {
+    
+    // ✅ Construir payload completo
+    const payload = {
       completa: true,
       fecha: new Date().toISOString(),
       grado: grado || '',
       seccion: seccion || '',
       tanda: tanda || ''
-    }, { merge: true });
-    console.log('✅ [Firebase] Portada marcada completa:', clave);
-    return { exito: true };
-  } catch (error) {
-    console.error('❌ [Firebase] Error marcando portada:', error);
-    throw error;
-  }
-}
-
-async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda) {
+    };
+    
+    /**
+ * ✅ CORREGIDO: Guarda TODOS los datos de la portada (centro, distrito, regional, año)
+ */
+async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
   try {
     const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
-    await deleteDoc(doc(db, 'portadas', clave));
-    console.log('✅ [Firebase] Portada desmarcada:', clave);
+    const ref = doc(db, 'portadas', clave);
+    
+    // ✅ Payload completo con TODOS los datos
+    const payload = {
+      completa: true,
+      fecha: new Date().toISOString(),
+      grado: grado || '',
+      seccion: seccion || '',
+      tanda: tanda || ''
+    };
+    
+    // ✅ Si se pasan los datos completos de la portada, guardarlos
+    if (datosPortada) {
+      payload.datos = {
+        centro: datosPortada.centro || datosPortada.centroEducativo || '',
+        codigo: datosPortada.codigo || datosPortada.codigoCentro || '',
+        regional: datosPortada.regional || '',
+        distrito: datosPortada.distrito || '',
+        anioInicio: datosPortada.anioInicio || '',
+        anioFin: datosPortada.anioFin || '',
+        grado: datosPortada.grado || grado || '',
+        seccion: datosPortada.seccion || seccion || '',
+        tanda: datosPortada.tanda || tanda || ''
+      };
+    }
+    
+    // ✅ Guardar la cédula del docente
+    if (cedulaDocente) {
+      payload.cedulaDocente = cedulaDocente;
+    }
+    
+    await setDoc(ref, payload, { merge: true });
+    console.log('✅ [Firebase] Portada guardada COMPLETA con datos:', clave, payload);
     return { exito: true };
   } catch (error) {
-    console.error('❌ [Firebase] Error desmarcando portada:', error);
+    console.error('❌ [Firebase] Error guardando portada:', error);
     throw error;
   }
 }
@@ -538,9 +500,7 @@ async function guardarConfigSistemaFirebase(docId, payload) {
 async function obtenerPasswordAdminFirebase() {
   try {
     const snap = await getDoc(doc(db, 'configuracion_sistema', 'admin_password'));
-    if (snap.exists()) {
-      return snap.data().hash || null;
-    }
+    if (snap.exists()) return snap.data().hash || null;
     return null;
   } catch (error) {
     console.error('❌ [Firebase] Error obteniendo password admin:', error);
@@ -585,21 +545,14 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
         String(cedula).trim() === '' ||
         String(cedula).trim() === 'undefined' ||
         String(cedula).trim() === 'null') {
-      
-      console.error('🚫 [BLOQUEO] Intento de guardado con cédula inválida:', cedula);
-      return { 
-        exito: false, 
-        mensaje: 'Cédula inválida. Operación bloqueada para prevenir documentos fantasma.' 
-      };
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
+      return { exito: false, mensaje: 'Cédula inválida' };
     }
 
     const cedulaLimpia = String(cedula).trim();
     if (!/^\d{3}-\d{7}-\d{1}$/.test(cedulaLimpia)) {
       console.error('🚫 [BLOQUEO] Formato de cédula inválido:', cedulaLimpia);
-      return { 
-        exito: false, 
-        mensaje: 'Formato de cédula inválido. Debe ser: 000-0000000-0' 
-      };
+      return { exito: false, mensaje: 'Formato de cédula inválido' };
     }
     
     const ref = doc(db, 'contrasenas', cedulaLimpia);
@@ -612,7 +565,7 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
     console.log('✅ [Firebase] Portada guardada en contrasenas para docente:', cedulaLimpia);
     return { exito: true };
   } catch (error) {
-    console.error('❌ [Firebase] Error guardando portada en contrasenas:', error);
+    console.error('❌ [Firebase] Error guardando portada:', error);
     throw error;
   }
 }
@@ -620,25 +573,21 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
 async function obtenerPortadaDocenteFirebase(cedula) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      console.error('🚫 [BLOQUEO] Intento de obtener portada con cédula inválida:', cedula);
       return null;
     }
-    
     const ref = doc(db, 'contrasenas', cedula);
     const snap = await getDoc(ref);
-    
     if (snap.exists()) {
       const data = snap.data();
       if (data.portada) {
-        console.log('✅ [Firebase] Portada encontrada en contrasenas para docente:', cedula);
+        console.log('✅ [Firebase] Portada encontrada para docente:', cedula);
         return { cedula: cedula, datos: data.portada, ...data };
       }
     }
-    
     console.log('📭 [Firebase] No hay portada guardada para docente:', cedula);
     return null;
   } catch (error) {
-    console.error('❌ [Firebase] Error obteniendo portada de contrasenas:', error);
+    console.error('❌ [Firebase] Error obteniendo portada:', error);
     return null;
   }
 }
@@ -646,20 +595,17 @@ async function obtenerPortadaDocenteFirebase(cedula) {
 async function eliminarPortadaDocenteFirebase(cedula) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      console.error('🚫 [BLOQUEO] Intento de eliminar portada con cédula inválida:', cedula);
       return { exito: false };
     }
-    
     const ref = doc(db, 'contrasenas', cedula);
     await setDoc(ref, {
       portada: null,
       portadaFechaActualizacion: null
     }, { merge: true });
-    
-    console.log('✅ [Firebase] Portada eliminada de contrasenas para docente:', cedula);
+    console.log('✅ [Firebase] Portada eliminada para docente:', cedula);
     return { exito: true };
   } catch (error) {
-    console.error('❌ [Firebase] Error eliminando portada de contrasenas:', error);
+    console.error('❌ [Firebase] Error eliminando portada:', error);
     throw error;
   }
 }
@@ -671,17 +617,14 @@ async function eliminarPortadaDocenteFirebase(cedula) {
 async function togglePortadaDocenteFirebase(cedula, activa) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      console.error('🚫 [BLOQUEO] Intento de toggle con cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    
     const ref = doc(db, 'contrasenas', cedula);
     await setDoc(ref, {
       cedula: cedula,
       portadaActiva: activa,
       portadaActivaFecha: new Date().toISOString()
     }, { merge: true });
-    
     console.log(`✅ [Firebase] Portada ${activa ? 'ACTIVADA' : 'DESACTIVADA'} para docente:`, cedula);
     return { exito: true, portadaActiva: activa };
   } catch (error) {
@@ -694,18 +637,15 @@ async function togglePortadaGlobalFirebase(activa) {
   try {
     const contrasenasRef = collection(db, 'contrasenas');
     const snap = await getDocs(contrasenasRef);
-    
     let actualizados = 0;
     let errores = 0;
-    
     for (const docSnap of snap.docs) {
       try {
         const cedula = docSnap.id;
         if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-          console.warn('⚠️ [Firebase] Omitiendo documento con cédula inválida:', cedula);
+          console.warn('⚠️ [Firebase] Omitiendo documento inválido:', cedula);
           continue;
         }
-        
         await setDoc(docSnap.ref, {
           cedula: cedula,
           portadaActiva: activa,
@@ -717,7 +657,6 @@ async function togglePortadaGlobalFirebase(activa) {
         errores++;
       }
     }
-    
     console.log(`✅ [Firebase] Portada ${activa ? 'ACTIVADA' : 'DESACTIVADA'} globalmente. Actualizados: ${actualizados}, Errores: ${errores}`);
     return { exito: true, actualizados, errores, portadaActiva: activa };
   } catch (error) {
@@ -751,7 +690,7 @@ window.togglePortadaDocenteFirebase = togglePortadaDocenteFirebase;
 window.togglePortadaGlobalFirebase = togglePortadaGlobalFirebase;
 
 document.dispatchEvent(new CustomEvent('firebaseListo'));
-console.log('✅ Firebase Centralizado: CARGADO Y DISPONIBLE (con eliminación completa)');
+console.log('✅ Firebase Centralizado: CARGADO (portadas con datos completos)');
 
 // ======================================================
 // ✅ EXPORTACIONES
