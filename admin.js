@@ -1,7 +1,7 @@
 /* ============================================
 ADMIN.JS - PANEL DE ADMINISTRACIÓN MINERD
 ✅ Eliminación total de docentes (incluye portadas)
-✅ Control de portada global (activar/desactivar todas)
+✅ Control de portada: Pausar/Reactivar (individual y global)
 ✅ Botón "📝 Ver Portada" para editar portada individual
 ✅ Consulta directa a Firebase para todas las acciones
 ✅ Editar nombre/cédula propaga a todas las colecciones
@@ -344,14 +344,19 @@ function actualizarTablaContrasenas(filtro = '') {
             `<span class="estado-badge usado" title="Tiene contraseña alternativa">🔑 Sí</span>` :
             `<span style="color:#a0aec0;font-size:11px;">— Sin —</span>`;
         
-        // ✅ NUEVO: Botón para abrir/editar portada del docente
-        const btnVerPortada = `
-            <button class="btn-ver-portada" onclick="togglePortadaIndividual('${c.cedula}')" 
-                    title="Abrir portada de este docente para editar"
-                    style="background:#002D62; color:white; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:700; transition:all 0.3s ease;">
-                📝 Ver Portada
-            </button>
-        `;
+        // ✅ Botón de pausar/reactivar portada individual (como el botón de pausar docente)
+        const portadaActiva = c.portadaActiva !== false;
+        const btnPausarPortada = portadaActiva 
+            ? `<button onclick="pausarPortadaIndividual('${c.cedula}')" 
+                       title="Pausar portada de este docente"
+                       style="background:#ffc107; color:#212529; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:700; white-space:nowrap;">
+                ⏸️ Pausar
+               </button>`
+            : `<button onclick="pausarPortadaIndividual('${c.cedula}')" 
+                       title="Reactivar portada de este docente"
+                       style="background:#28a745; color:white; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:700; white-space:nowrap;">
+                ▶️ Reactivar
+               </button>`;
         
         const nombreEscapado = (c.nombre || '').replace(/'/g, "\\'");
         return `<tr>
@@ -360,7 +365,7 @@ function actualizarTablaContrasenas(filtro = '') {
             <td><code>${c.codigoAcceso || 'N/A'}</code></td>
             <td style="text-align:center;">${celdaPassAlt}</td>
             <td>${estadoBadge}</td>
-            <td style="text-align:center;">${btnVerPortada}</td>
+            <td style="text-align:center;">${btnPausarPortada}</td>
             <td>${AuthSystem.formatearFecha(c.fechaCreacion)}</td>
             <td>${AuthSystem.formatearFecha(c.fechaActualizacion)}</td>
             <td>
@@ -427,13 +432,11 @@ function limpiarBusquedaHistorial() { document.getElementById('buscadorHistorial
 // ============================================
 async function propagarNombreEnFirebase(cedula, nuevoNombre) {
     const actualizaciones = [];
-    
     try {
         const ref = window.doc(window.db, 'contrasenas', cedula);
         await window.setDoc(ref, { nombre: nuevoNombre, fechaActualizacion: new Date().toISOString() }, { merge: true });
         actualizaciones.push('contrasenas');
     } catch (e) { console.warn('⚠️ No se pudo actualizar nombre en contrasenas:', e); }
-    
     try {
         const ref = window.doc(window.db, 'codigos', cedula);
         const snap = await window.getDoc(ref);
@@ -442,7 +445,6 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
             actualizaciones.push('codigos');
         }
     } catch (e) { console.warn('⚠️ No se pudo actualizar nombre en codigos:', e); }
-    
     try {
         const ref = window.doc(window.db, 'asignaciones', cedula);
         const snap = await window.getDoc(ref);
@@ -451,7 +453,6 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
             actualizaciones.push('asignaciones');
         }
     } catch (e) { console.warn('⚠️ No se pudo actualizar nombre en asignaciones:', e); }
-    
     try {
         const ref = window.doc(window.db, 'contrasenas', cedula);
         const snap = await window.getDoc(ref);
@@ -467,7 +468,6 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
             }
         }
     } catch (e) { console.warn('⚠️ No se pudo actualizar nombre en portada:', e); }
-    
     if (window.__datosFirebase) {
         const con = window.__datosFirebase.contrasenas.find(c => c.cedula === cedula);
         if (con) { con.nombre = nuevoNombre; con.fechaActualizacion = new Date().toISOString(); }
@@ -481,7 +481,6 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
             });
         }
     }
-    
     console.log(`📢 Nombre propagado en ${actualizaciones.length} colecciones:`, actualizaciones);
     return actualizaciones;
 }
@@ -491,14 +490,12 @@ async function propagarNombreEnFirebase(cedula, nuevoNombre) {
 // ============================================
 async function propagarCedulaEnFirebase(cedulaVieja, cedulaNueva, nombreDocente) {
     const actualizaciones = [];
-    
     let datosContrasena = {};
     try {
         const refViejo = window.doc(window.db, 'contrasenas', cedulaVieja);
         const snap = await window.getDoc(refViejo);
         if (snap.exists()) datosContrasena = snap.data();
     } catch (e) { console.warn('⚠️ No se pudieron leer datos de contrasenas:', e); }
-    
     try {
         const refNuevo = window.doc(window.db, 'contrasenas', cedulaNueva);
         await window.setDoc(refNuevo, {
@@ -516,13 +513,11 @@ async function propagarCedulaEnFirebase(cedulaVieja, cedulaNueva, nombreDocente)
         }
         actualizaciones.push('contrasenas (nuevo)');
     } catch (e) { console.warn('⚠️ No se pudo crear contrasenas nueva:', e); }
-    
     try {
         const refViejo = window.doc(window.db, 'contrasenas', cedulaVieja);
         await window.deleteDoc(refViejo);
         actualizaciones.push('contrasenas (viejo eliminado)');
     } catch (e) { console.warn('⚠️ No se pudo eliminar contrasenas viejo:', e); }
-    
     try {
         const refViejo = window.doc(window.db, 'codigos', cedulaVieja);
         const snap = await window.getDoc(refViejo);
@@ -534,7 +529,6 @@ async function propagarCedulaEnFirebase(cedulaVieja, cedulaNueva, nombreDocente)
             actualizaciones.push('codigos');
         }
     } catch (e) { console.warn('⚠️ No se pudo migrar codigos:', e); }
-    
     try {
         const refViejo = window.doc(window.db, 'asignaciones', cedulaVieja);
         const snap = await window.getDoc(refViejo);
@@ -546,7 +540,6 @@ async function propagarCedulaEnFirebase(cedulaVieja, cedulaNueva, nombreDocente)
             actualizaciones.push('asignaciones');
         }
     } catch (e) { console.warn('⚠️ No se pudo migrar asignaciones:', e); }
-    
     try {
         const refViejo = window.doc(window.db, 'huellas', cedulaVieja);
         const snap = await window.getDoc(refViejo);
@@ -558,7 +551,6 @@ async function propagarCedulaEnFirebase(cedulaVieja, cedulaNueva, nombreDocente)
             actualizaciones.push('huellas');
         }
     } catch (e) { console.warn('⚠️ No se pudo migrar huellas:', e); }
-    
     if (window.__datosFirebase) {
         const idxCon = window.__datosFirebase.contrasenas.findIndex(c => c.cedula === cedulaVieja);
         if (idxCon >= 0) { window.__datosFirebase.contrasenas[idxCon].cedula = cedulaNueva; if (nombreDocente) window.__datosFirebase.contrasenas[idxCon].nombre = nombreDocente; }
@@ -577,7 +569,6 @@ async function propagarCedulaEnFirebase(cedulaVieja, cedulaNueva, nombreDocente)
             });
         }
     }
-    
     console.log(`✅ Cédula propagada en: ${actualizaciones.join(', ')}`);
     return actualizaciones;
 }
@@ -630,20 +621,16 @@ async function editarNombreDocente(cedula, nombreActual) {
         const nombreLimpio = nuevo.trim().toUpperCase();
         if (nombreLimpio === (nombreActual || '').toUpperCase()) { mostrarNotificacionAdmin('ℹ️ Sin cambios', 'info'); return; }
         if (!confirm(`¿Cambiar a: "${nombreLimpio}"?\n\nEste cambio se reflejará en:\n• Tabla de contraseñas\n• Historial de códigos\n• Lista de docentes\n• Asignaciones de grados`)) return;
-
         const actualizadas = await propagarNombreEnFirebase(cedula, nombreLimpio);
         await new Promise(resolve => setTimeout(resolve, 500));
-        
         actualizarTablaContrasenas(document.getElementById('buscadorContrasenas')?.value.trim() || '');
         actualizarTablaHistorial(document.getElementById('buscadorHistorial')?.value.trim() || '');
         cargarListaDocentesAsignacion(busquedaActual);
         actualizarEstadisticas();
-        
         if (cedulaAsignacionActual === cedula) {
             const elNombre = document.getElementById('asignacionNombre');
             if (elNombre) elNombre.textContent = nombreLimpio;
         }
-
         mostrarNotificacionAdmin(`✅ Nombre actualizado a "${nombreLimpio}" en ${actualizadas.length} colecciones`, 'exito');
     } catch (error) { console.error('❌ Error editando nombre:', error); alert('❌ Error: ' + error.message); }
 }
@@ -668,7 +655,6 @@ async function editarCedulaDocente(cedulaActual) {
         const snapExistente = await window.getDoc(refExistente);
         if (snapExistente.exists()) { alert('❌ Ya existe un docente con la cédula: ' + formateada); return; }
         if (!confirm(`⚠️ ¿Cambiar cédula?\n\nDocente: ${nombreDocente}\nDE: ${cedulaActual}\nA: ${formateada}\n\nEsto actualizará TODAS las colecciones:\n• Contraseñas\n• Códigos (historial)\n• Asignaciones\n• Huellas\n• Portada\n\n⚠️ Esta acción NO se puede deshacer.`)) return;
-
         const actualizadas = await propagarCedulaEnFirebase(cedulaActual, formateada, nombreDocente);
         if (cedulaAsignacionActual === cedulaActual) cedulaAsignacionActual = formateada;
         mostrarNotificacionAdmin(`✅ Cédula actualizada: ${cedulaActual} → ${formateada} en ${actualizadas.length} colecciones`, 'exito');
@@ -775,15 +761,122 @@ async function eliminarCodigo(codigo) {
 }
 
 // ============================================
-// ✅ NUEVO: ABRIR PORTADA DEL DOCENTE PARA EDITAR
+// ✅ NUEVO: PAUSAR/REACTIVAR PORTADA (INDIVIDUAL Y GLOBAL)
+// Funciona igual que el botón de pausar docente
 // ============================================
-async function togglePortadaIndividual(cedula) {
+
+/**
+ * Pausa o reactiva la portada de UN docente específico
+ * Alterna automáticamente el estado actual
+ */
+async function pausarPortadaIndividual(cedula) {
+    try {
+        if (!window.togglePortadaDocenteFirebase) {
+            alert('❌ Función no disponible. Recargue la página.');
+            return;
+        }
+        
+        // Obtener estado actual
+        const contrasenas = AuthSystem.obtenerContrasenas();
+        const docente = contrasenas.find(c => c.cedula === cedula);
+        const estadoActual = docente ? (docente.portadaActiva !== false) : true;
+        const nuevoEstado = !estadoActual;
+        
+        const mensaje = nuevoEstado 
+            ? `⏸️ ¿Desea PAUSAR la portada del docente?\n\nCédula: ${cedula}\nNombre: ${docente?.nombre || 'Sin nombre'}\n\nEl docente NO podrá acceder a su portada.`
+            : `▶️ ¿Desea REACTIVAR la portada del docente?\n\nCédula: ${cedula}\nNombre: ${docente?.nombre || 'Sin nombre'}\n\nEl docente podrá acceder nuevamente a su portada.`;
+        
+        if (!confirm(mensaje)) return;
+        
+        const resultado = await window.togglePortadaDocenteFirebase(cedula, nuevoEstado);
+        
+        if (resultado.exito) {
+            mostrarNotificacionAdmin(
+                nuevoEstado ? `⏸️ Portada pausada para el docente` : `▶️ Portada reactivada para el docente`,
+                'exito'
+            );
+            actualizarTablaContrasenas(document.getElementById('buscadorContrasenas')?.value.trim() || '');
+        } else {
+            alert('❌ Error: ' + resultado.mensaje);
+        }
+    } catch (error) {
+        console.error('❌ Error pausando portada individual:', error);
+        alert('❌ Error al cambiar el estado de la portada: ' + error.message);
+    }
+}
+
+/**
+ * Pausa la portada para TODOS los docentes (igual que pausar docente individual)
+ */
+async function pausarPortadaGlobal() {
+    try {
+        if (!window.togglePortadaGlobalFirebase) {
+            alert('❌ Función no disponible. Recargue la página.');
+            return;
+        }
+        
+        if (!confirm('⚠️ ¿Pausar la portada para TODOS los docentes?\n\n• Todos los docentes verán: "🔒 Portada No Disponible"\n• Los docentes NO podrán acceder a su portada\n• Puede reactivarlas individualmente o con "Reactivar todas"\n\n⚠️ Esta acción afectará a TODOS los docentes registrados.')) return;
+        
+        mostrarNotificacionAdmin('⏳ Pausando portadas de todos los docentes...', 'info');
+        
+        const resultado = await window.togglePortadaGlobalFirebase(false);
+        
+        if (resultado.exito) {
+            mostrarNotificacionAdmin(
+                `⏸️ Portadas pausadas para ${resultado.actualizados} docente(s)${resultado.errores > 0 ? ' (' + resultado.errores + ' errores)' : ''}`,
+                'exito'
+            );
+            actualizarTablaContrasenas(document.getElementById('buscadorContrasenas')?.value.trim() || '');
+        } else {
+            alert('❌ Error en la operación');
+        }
+    } catch (error) {
+        console.error('❌ Error pausando portadas globales:', error);
+        alert('❌ Error: ' + error.message);
+    }
+}
+
+/**
+ * Reactiva la portada para TODOS los docentes
+ */
+async function reactivarPortadaGlobal() {
+    try {
+        if (!window.togglePortadaGlobalFirebase) {
+            alert('❌ Función no disponible. Recargue la página.');
+            return;
+        }
+        
+        if (!confirm('✅ ¿Reactivar la portada para TODOS los docentes?\n\n• Todos los docentes podrán acceder nuevamente a su portada\n• Se mantendrán los datos guardados de cada docente\n\n⚠️ Esta acción afectará a TODOS los docentes registrados.')) return;
+        
+        mostrarNotificacionAdmin('⏳ Reactivando portadas de todos los docentes...', 'info');
+        
+        const resultado = await window.togglePortadaGlobalFirebase(true);
+        
+        if (resultado.exito) {
+            mostrarNotificacionAdmin(
+                `▶️ Portadas reactivadas para ${resultado.actualizados} docente(s)${resultado.errores > 0 ? ' (' + resultado.errores + ' errores)' : ''}`,
+                'exito'
+            );
+            actualizarTablaContrasenas(document.getElementById('buscadorContrasenas')?.value.trim() || '');
+        } else {
+            alert('❌ Error en la operación');
+        }
+    } catch (error) {
+        console.error('❌ Error reactivando portadas globales:', error);
+        alert('❌ Error: ' + error.message);
+    }
+}
+
+/**
+ * Abre la portada de un docente específico en nueva pestaña (modo admin)
+ */
+async function abrirPortadaDocente(cedula) {
     try {
         const contrasenas = AuthSystem.obtenerContrasenas();
         const docente = contrasenas.find(c => c.cedula === cedula);
         if (!docente) { alert('❌ No se encontró al docente con cédula: ' + cedula); return; }
         const nombre = docente.nombre || 'Sin nombre';
-        if (!confirm(`¿Desea abrir la portada del docente?\n\n👤 ${nombre}\n📋 ${cedula}\n\nPodrá modificar los datos de la portada directamente.`)) return;
+        if (!confirm(`📝 ¿Desea abrir la portada del docente para editar?\n\n👤 ${nombre}\n📋 ${cedula}\n\nSe abrirá en una nueva pestaña.`)) return;
         sessionStorage.setItem('portadaDocenteAdmin', cedula);
         const url = `portada.html?admin=1&cedula=${encodeURIComponent(cedula)}`;
         console.log('🚀 Abriendo portada para docente:', cedula, url);
@@ -795,33 +888,22 @@ async function togglePortadaIndividual(cedula) {
     }
 }
 
-async function togglePortadaGlobal(activa) {
-    try {
-        if (!window.togglePortadaGlobalFirebase) { alert('❌ Función no disponible. Recargue la página.'); return; }
-        const mensaje = activa ? '¿Activar la portada para TODOS los docentes?' : '¿Desactivar la portada para TODOS los docentes?';
-        if (!confirm(mensaje)) return;
-        mostrarNotificacionAdmin('⏳ Procesando...', 'info');
-        const resultado = await window.togglePortadaGlobalFirebase(activa);
-        if (resultado.exito) {
-            mostrarNotificacionAdmin(activa ? `✅ Portadas activadas para ${resultado.actualizados} docente(s)` : `⛔ Portadas desactivadas para ${resultado.actualizados} docente(s)`, 'exito');
-            actualizarTablaContrasenas(document.getElementById('buscadorContrasenas')?.value.trim() || '');
-        } else { alert('❌ Error en la operación global'); }
-    } catch (error) { console.error('❌ Error en toggle global:', error); alert('❌ Error: ' + error.message); }
-}
-
 function actualizarContadorPortadas() {
     const contrasenas = AuthSystem.obtenerContrasenas();
     const activas = contrasenas.filter(c => c.portadaActiva !== false).length;
-    const inactivas = contrasenas.filter(c => c.portadaActiva === false).length;
+    const pausadas = contrasenas.filter(c => c.portadaActiva === false).length;
     const total = contrasenas.length;
     const contador = document.getElementById('contadorPortadasActivas');
     if (contador) {
-        contador.innerHTML = `📊 <strong>${activas}</strong> activas | <strong>${inactivas}</strong> inactivas | Total: <strong>${total}</strong>`;
+        contador.innerHTML = `📊 <strong>${activas}</strong> activas | <strong>${pausadas}</strong> pausadas | Total: <strong>${total}</strong>`;
     }
 }
 
-window.togglePortadaIndividual = togglePortadaIndividual;
-window.togglePortadaGlobal = togglePortadaGlobal;
+// Hacer las funciones disponibles globalmente
+window.pausarPortadaIndividual = pausarPortadaIndividual;
+window.pausarPortadaGlobal = pausarPortadaGlobal;
+window.reactivarPortadaGlobal = reactivarPortadaGlobal;
+window.abrirPortadaDocente = abrirPortadaDocente;
 
 // ============================================
 // ELIMINACIÓN DE DOCENTES (DIRECTO A FIREBASE)
