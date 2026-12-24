@@ -1,36 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<!-- Conectar con Firebase (desde archivo centralizado) -->
-<script type="module">
-// ✅ 1. Importamos la configuración y las variables desde tu archivo
-import { db, auth, firebaseDisponible } from './firebase-config.js';
-
-// ✅ 2. IMPORTANTE: Usamos la MISMA versión (13.4.0) que firebase-config.js 
-// para evitar el error de "Expected first argument to collection()..."
-import { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc } 
-  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-  
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } 
-  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js";
-
-if (firebaseDisponible) {
-  console.log('✅ Firebase conectado en formulario (v13.4.0)');
-  
-  // Exponer variables globales para el resto del código
-  window.db = db;
-  window.auth = auth;
-  
-  // Exponer funciones de Firestore globalmente
-  window.firestore = { collection, addDoc, getDocs, query, where, onSnapshot, doc, setDoc, deleteDoc };
-  
-  // Exponer funciones de Storage globalmente
-  window.storage = { getStorage, ref, uploadBytes, getDownloadURL, deleteObject };
-} else {
-  console.warn('⚠️ Firebase no disponible');
-}
-</script>
-</script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Formulario Digital RD - Sigerd</title>
@@ -61,12 +31,7 @@ font-size: 0.6rem !important;
 text-transform: none !important;
 letter-spacing: 0 !important;
 }
-/* ============================================
-BOTÓN RETORNAR A CUMPLEAÑOS
-============================================ */
-#btnRetornarCumple {
-display: none !important;
-}
+#btnRetornarCumple { display: none !important; }
 #btnRetornarCumple.visible {
 display: inline-flex !important;
 background: #FFD700 !important;
@@ -89,18 +54,10 @@ transform: scale(1.05) !important;
 box-shadow: 0 8px 25px rgba(255, 215, 0, 0.5) !important;
 background: #f0c000 !important;
 }
-#btnRetornarCumple.visible:active {
-transform: scale(0.95) !important;
-}
+#btnRetornarCumple.visible:active { transform: scale(0.95) !important; }
 @keyframes fadeInUp {
-from {
-opacity: 0;
-transform: translateY(20px);
-}
-to {
-opacity: 1;
-transform: translateY(0);
-}
+from { opacity: 0; transform: translateY(20px); }
+to { opacity: 1; transform: translateY(0); }
 }
 .badge-grupo-cumple {
 background: rgba(255, 215, 0, 0.25) !important;
@@ -109,77 +66,37 @@ border-radius: 12px !important;
 padding: 4px 12px !important;
 }
 .toast-mensaje-formulario {
-position: fixed;
-top: 20px;
-left: 50%;
-transform: translateX(-50%);
-background: #1a2a4a;
-color: white;
-padding: 12px 28px;
-border-radius: 60px;
-font-family: 'Inter', sans-serif;
-font-size: 0.9rem;
+position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+background: #1a2a4a; color: white;
+padding: 12px 28px; border-radius: 60px;
+font-family: 'Inter', sans-serif; font-size: 0.9rem;
 box-shadow: 0 8px 30px rgba(0,0,0,0.2);
-z-index: 99999;
-font-weight: 500;
-max-width: 90%;
-text-align: center;
-animation: fadeInUp 0.3s ease;
+z-index: 99999; font-weight: 500; max-width: 90%;
+text-align: center; animation: fadeInUp 0.3s ease;
 }
-.badge-cumple {
-background: #FFD700 !important;
-color: #1a2a4a !important;
-}
+.badge-cumple { background: #FFD700 !important; color: #1a2a4a !important; }
 .btn-bloquear-orden {
-padding: 0.6rem 1.4rem;
-background: #6c757d;
-color: white;
-border: none;
-border-radius: 50px;
-font-weight: 700;
-cursor: pointer;
-font-size: 0.7rem;
-font-family: inherit;
-transition: all 0.3s ease;
-position: relative;
-overflow: hidden;
-display: inline-flex;
-align-items: center;
-gap: 0.5rem;
+padding: 0.6rem 1.4rem; background: #6c757d; color: white;
+border: none; border-radius: 50px; font-weight: 700;
+cursor: pointer; font-size: 0.7rem; font-family: inherit;
+transition: all 0.3s ease; position: relative; overflow: hidden;
+display: inline-flex; align-items: center; gap: 0.5rem;
 box-shadow: 0 2px 8px rgba(108, 117, 125, 0.2);
 }
 .btn-bloquear-orden::before {
-content: '';
-position: absolute;
-top: 0;
-left: -100%;
-width: 100%;
-height: 100%;
+content: ''; position: absolute; top: 0; left: -100%;
+width: 100%; height: 100%;
 background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
 transition: left 0.6s ease;
 }
-.btn-bloquear-orden:hover::before {
-left: 100%;
-}
-.btn-bloquear-orden:hover {
-transform: translateY(-2px);
-box-shadow: 0 4px 15px rgba(108, 117, 125, 0.35);
-}
-.btn-bloquear-orden.bloqueado {
-background: #dc3545;
-box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3);
-}
-.btn-bloquear-orden.bloqueado:hover {
-box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4);
-}
+.btn-bloquear-orden:hover::before { left: 100%; }
+.btn-bloquear-orden:hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(108, 117, 125, 0.35); }
+.btn-bloquear-orden.bloqueado { background: #dc3545; box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3); }
+.btn-bloquear-orden.bloqueado:hover { box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4); }
 .indicador-bloqueo {
-display: inline-block;
-color: #dc3545;
-font-weight: 700;
-font-size: 0.7rem;
-background: #f8d7da;
-padding: 0.3rem 1rem;
-border-radius: 50px;
+display: inline-block; color: #dc3545; font-weight: 700;
+font-size: 0.7rem; background: #f8d7da;
+padding: 0.3rem 1rem; border-radius: 50px;
 border: 2px solid #dc3545;
 animation: pulseBloqueo 2s ease-in-out infinite;
 margin-left: 0.5rem;
@@ -189,71 +106,38 @@ margin-left: 0.5rem;
 50% { opacity: 0.7; transform: scale(1.02); }
 }
 @media (max-width: 768px) {
-.btn-bloquear-orden {
-font-size: 0.6rem;
-padding: 0.4rem 1rem;
-}
-.indicador-bloqueo {
-font-size: 0.6rem;
-padding: 0.2rem 0.8rem;
-}
+.btn-bloquear-orden { font-size: 0.6rem; padding: 0.4rem 1rem; }
+.indicador-bloqueo { font-size: 0.6rem; padding: 0.2rem 0.8rem; }
 }
 .modal-edad-overlay {
-position: fixed;
-top: 0;
-left: 0;
-right: 0;
-bottom: 0;
-background: rgba(10, 20, 40, 0.85);
-backdrop-filter: blur(4px);
-display: none;
-align-items: center;
-justify-content: center;
-z-index: 99999;
-padding: 20px;
+position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+background: rgba(10, 20, 40, 0.85); backdrop-filter: blur(4px);
+display: none; align-items: center; justify-content: center;
+z-index: 99999; padding: 20px;
 animation: modalEdadFadeIn 0.3s ease;
 }
-.modal-edad-overlay.active {
-display: flex;
-}
-@keyframes modalEdadFadeIn {
-from { opacity: 0; }
-to { opacity: 1; }
-}
+.modal-edad-overlay.active { display: flex; }
+@keyframes modalEdadFadeIn { from { opacity: 0; } to { opacity: 1; } }
 .modal-edad-box {
-background: #ffffff;
-border-radius: 20px;
-padding: 0;
-max-width: 560px;
-width: 100%;
-max-height: 92vh;
+background: #ffffff; border-radius: 20px; padding: 0;
+max-width: 560px; width: 100%; max-height: 92vh;
 overflow-y: auto;
 box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5), 0 0 0 3px rgba(255, 215, 0, 0.3);
 animation: modalEdadSlideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 font-family: 'Segoe UI', 'Inter', system-ui, sans-serif;
 }
 @keyframes modalEdadSlideUp {
-from {
-transform: translateY(40px) scale(0.95);
-opacity: 0;
-}
-to {
-transform: translateY(0) scale(1);
-opacity: 1;
-}
+from { transform: translateY(40px) scale(0.95); opacity: 0; }
+to { transform: translateY(0) scale(1); opacity: 1; }
 }
 .modal-edad-header {
 background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%);
-padding: 22px 28px;
-border-radius: 20px 20px 0 0;
-display: flex;
-align-items: center;
-gap: 15px;
+padding: 22px 28px; border-radius: 20px 20px 0 0;
+display: flex; align-items: center; gap: 15px;
 border-bottom: 4px solid #ffd700;
 }
 .modal-edad-icono {
-font-size: 38px;
-line-height: 1;
+font-size: 38px; line-height: 1;
 filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3));
 animation: modalEdadPulse 2s ease-in-out infinite;
 }
@@ -262,675 +146,377 @@ animation: modalEdadPulse 2s ease-in-out infinite;
 50% { transform: scale(1.1); }
 }
 .modal-edad-header h2 {
-color: #ffffff;
-font-size: 1.15rem;
-font-weight: 700;
-letter-spacing: 0.3px;
-margin: 0;
+color: #ffffff; font-size: 1.15rem; font-weight: 700;
+letter-spacing: 0.3px; margin: 0;
 text-transform: uppercase;
 text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
-.modal-edad-body {
-padding: 24px 28px;
-}
+.modal-edad-body { padding: 24px 28px; }
 .modal-edad-intro {
-font-size: 0.9rem;
-color: #1a2a3a;
-line-height: 1.5;
-margin-bottom: 18px;
-text-align: center;
+font-size: 0.9rem; color: #1a2a3a;
+line-height: 1.5; margin-bottom: 18px; text-align: center;
 }
-.modal-edad-intro strong {
-color: #1a3a6b;
-font-weight: 700;
-}
+.modal-edad-intro strong { color: #1a3a6b; font-weight: 700; }
 .modal-edad-tabla {
-background: #f8fafc;
-border-radius: 12px;
-padding: 14px 18px;
-margin-bottom: 18px;
+background: #f8fafc; border-radius: 12px;
+padding: 14px 18px; margin-bottom: 18px;
 border: 2px solid #dce4ec;
 }
 .modal-edad-fila {
-display: flex;
-justify-content: space-between;
-align-items: center;
-padding: 8px 0;
-border-bottom: 1px dashed #dce4ec;
+display: flex; justify-content: space-between; align-items: center;
+padding: 8px 0; border-bottom: 1px dashed #dce4ec;
 font-size: 0.85rem;
 }
-.modal-edad-fila:last-child {
-border-bottom: none;
-}
-.modal-edad-label {
-color: #4a6a8a;
-font-weight: 600;
-}
-.modal-edad-valor {
-color: #1a2a3a;
-font-weight: 700;
-font-size: 0.9rem;
-}
+.modal-edad-fila:last-child { border-bottom: none; }
+.modal-edad-label { color: #4a6a8a; font-weight: 600; }
+.modal-edad-valor { color: #1a2a3a; font-weight: 700; font-size: 0.9rem; }
 .modal-edad-valor.destacado {
-color: #1a3a6b;
-font-size: 1rem;
-background: #fff8e1;
-padding: 2px 12px;
-border-radius: 20px;
-border: 1px solid #ffd700;
+color: #1a3a6b; font-size: 1rem;
+background: #fff8e1; padding: 2px 12px;
+border-radius: 20px; border: 1px solid #ffd700;
 }
 .modal-edad-aviso {
-background: #fff3cd;
-border-left: 4px solid #ffc107;
-border-radius: 8px;
-padding: 12px 16px;
-font-size: 0.8rem;
-color: #856404;
-line-height: 1.5;
-margin-bottom: 18px;
+background: #fff3cd; border-left: 4px solid #ffc107;
+border-radius: 8px; padding: 12px 16px;
+font-size: 0.8rem; color: #856404;
+line-height: 1.5; margin-bottom: 18px;
 }
-.modal-edad-aviso strong {
-color: #664d03;
-font-weight: 700;
-}
+.modal-edad-aviso strong { color: #664d03; font-weight: 700; }
 .modal-edad-checkbox-label {
-display: flex !important;
-align-items: center;
-gap: 12px;
-cursor: pointer;
-padding: 14px 16px;
-background: #e8f0f8;
-border: 2px solid #1a3a6b;
-border-radius: 12px;
-transition: all 0.2s ease;
-font-size: 0.85rem;
-font-weight: 700;
-color: #1a2a3a;
-text-transform: none;
-letter-spacing: 0;
-user-select: none;
+display: flex !important; align-items: center; gap: 12px;
+cursor: pointer; padding: 14px 16px;
+background: #e8f0f8; border: 2px solid #1a3a6b;
+border-radius: 12px; transition: all 0.2s ease;
+font-size: 0.85rem; font-weight: 700; color: #1a2a3a;
+text-transform: none; letter-spacing: 0; user-select: none;
 }
-.modal-edad-checkbox-label:hover {
-background: #d4e8f5;
-transform: translateY(-1px);
-}
+.modal-edad-checkbox-label:hover { background: #d4e8f5; transform: translateY(-1px); }
 .modal-edad-checkbox-label input[type="checkbox"] {
-width: 22px;
-height: 22px;
-min-width: 22px;
-cursor: pointer;
-accent-color: #1a3a6b;
-flex-shrink: 0;
+width: 22px; height: 22px; min-width: 22px;
+cursor: pointer; accent-color: #1a3a6b; flex-shrink: 0;
 }
 .modal-edad-buttons {
-display: flex;
-gap: 12px;
+display: flex; gap: 12px;
 padding: 0 28px 24px 28px;
 }
 .modal-edad-btn {
-flex: 1;
-padding: 14px 24px;
-border: none;
-border-radius: 50px;
-font-size: 0.9rem;
-font-weight: 700;
-cursor: pointer;
-transition: all 0.3s ease;
-text-transform: uppercase;
-letter-spacing: 0.5px;
-font-family: inherit;
-position: relative;
-overflow: hidden;
+flex: 1; padding: 14px 24px; border: none;
+border-radius: 50px; font-size: 0.9rem; font-weight: 700;
+cursor: pointer; transition: all 0.3s ease;
+text-transform: uppercase; letter-spacing: 0.5px;
+font-family: inherit; position: relative; overflow: hidden;
 }
 .modal-edad-btn::before {
-content: '';
-position: absolute;
-top: 0;
-left: -100%;
-width: 100%;
-height: 100%;
+content: ''; position: absolute; top: 0; left: -100%;
+width: 100%; height: 100%;
 background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
 transition: left 0.6s ease;
 }
-.modal-edad-btn:hover::before {
-left: 100%;
-}
+.modal-edad-btn:hover::before { left: 100%; }
 .modal-edad-btn-aceptar {
 background: linear-gradient(145deg, #2a7a4a, #1a5a3a);
-color: white;
-box-shadow: 0 4px 14px rgba(26, 90, 58, 0.35);
+color: white; box-shadow: 0 4px 14px rgba(26, 90, 58, 0.35);
 }
 .modal-edad-btn-aceptar:hover:not(:disabled) {
-transform: translateY(-2px);
-box-shadow: 0 6px 20px rgba(26, 90, 58, 0.5);
+transform: translateY(-2px); box-shadow: 0 6px 20px rgba(26, 90, 58, 0.5);
 }
 .modal-edad-btn-aceptar:disabled {
-opacity: 0.5;
-cursor: not-allowed;
-filter: grayscale(0.5);
+opacity: 0.5; cursor: not-allowed; filter: grayscale(0.5);
 }
 .modal-edad-btn-cancelar {
-background: #ffffff;
-color: #c0392b;
+background: #ffffff; color: #c0392b;
 border: 2px solid #dc3545;
 }
 .modal-edad-btn-cancelar:hover {
-background: #dc3545;
-color: white;
+background: #dc3545; color: white;
 transform: translateY(-2px);
 box-shadow: 0 6px 20px rgba(220, 53, 69, 0.4);
 }
 @media (max-width: 480px) {
-.modal-edad-box {
-max-width: 100%;
-border-radius: 16px;
-}
-.modal-edad-header {
-padding: 18px 20px;
-}
-.modal-edad-header h2 {
-font-size: 0.95rem;
-}
-.modal-edad-icono {
-font-size: 28px;
-}
-.modal-edad-body {
-padding: 18px 20px;
-}
+.modal-edad-box { max-width: 100%; border-radius: 16px; }
+.modal-edad-header { padding: 18px 20px; }
+.modal-edad-header h2 { font-size: 0.95rem; }
+.modal-edad-icono { font-size: 28px; }
+.modal-edad-body { padding: 18px 20px; }
 .modal-edad-fila {
-font-size: 0.75rem;
-flex-direction: column;
-align-items: flex-start;
-gap: 4px;
+font-size: 0.75rem; flex-direction: column;
+align-items: flex-start; gap: 4px;
 }
-.modal-edad-buttons {
-flex-direction: column;
-padding: 0 20px 20px 20px;
+.modal-edad-buttons { flex-direction: column; padding: 0 20px 20px 20px; }
+.modal-edad-btn { padding: 12px 18px; font-size: 0.8rem; }
 }
-.modal-edad-btn {
-padding: 12px 18px;
-font-size: 0.8rem;
-}
-}
-/* ============================================ */
-/* CHECKLIST DE SALUD (Enfermedades y Medicamentos) */
-/* ============================================ */
 .checklist-salud {
 display: grid;
 grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-gap: 8px 12px;
-background: #f8fafc;
-border: 2px solid #dce4ec;
-border-radius: 12px;
-padding: 14px 16px;
-margin-top: 4px;
+gap: 8px 12px; background: #f8fafc;
+border: 2px solid #dce4ec; border-radius: 12px;
+padding: 14px 16px; margin-top: 4px;
 }
 .check-salud-item {
-display: flex !important;
-align-items: center;
-gap: 8px;
-padding: 6px 10px;
-background: #ffffff;
-border: 1.5px solid #e2e8f0;
-border-radius: 8px;
-font-size: 0.75rem !important;
-font-weight: 500 !important;
-color: #1a2a3a !important;
-cursor: pointer;
+display: flex !important; align-items: center; gap: 8px;
+padding: 6px 10px; background: #ffffff;
+border: 1.5px solid #e2e8f0; border-radius: 8px;
+font-size: 0.75rem !important; font-weight: 500 !important;
+color: #1a2a3a !important; cursor: pointer;
 transition: all 0.2s ease;
 text-transform: none !important;
 letter-spacing: 0 !important;
 user-select: none;
 }
 .check-salud-item:hover {
-background: #e8f0f8;
-border-color: #1a3a6b;
+background: #e8f0f8; border-color: #1a3a6b;
 transform: translateY(-1px);
 }
 .check-salud-item input[type="checkbox"] {
-width: 18px;
-height: 18px;
-min-width: 18px;
-cursor: pointer;
-accent-color: #1a3a6b;
-flex-shrink: 0;
-margin: 0;
+width: 18px; height: 18px; min-width: 18px;
+cursor: pointer; accent-color: #1a3a6b;
+flex-shrink: 0; margin: 0;
 }
 .check-salud-item input[type="checkbox"]:checked + span {
-color: #1a3a6b;
-font-weight: 700;
+color: #1a3a6b; font-weight: 700;
 }
 .check-salud-item:has(input[type="checkbox"]:checked) {
-background: #e8f0f8;
-border-color: #1a3a6b;
+background: #e8f0f8; border-color: #1a3a6b;
 box-shadow: 0 2px 6px rgba(26, 58, 107, 0.15);
 }
 .input-otra-salud {
-width: 100%;
-padding: 0.6rem 1.2rem;
-font-size: 0.8rem;
-border: 2px solid #dce4ec;
-border-radius: 10px;
-background: #ffffff;
-color: #1a2a3a;
-outline: none;
-transition: all 0.2s ease;
-text-transform: uppercase;
-font-family: inherit;
+width: 100%; padding: 0.6rem 1.2rem; font-size: 0.8rem;
+border: 2px solid #dce4ec; border-radius: 10px;
+background: #ffffff; color: #1a2a3a;
+outline: none; transition: all 0.2s ease;
+text-transform: uppercase; font-family: inherit;
 }
 .input-otra-salud:focus {
 border-color: #1a3a6b;
 box-shadow: 0 0 0 4px rgba(26, 58, 107, 0.1);
 }
 @media (max-width: 480px) {
-.checklist-salud {
-grid-template-columns: 1fr;
-padding: 10px 12px;
+.checklist-salud { grid-template-columns: 1fr; padding: 10px 12px; }
+.check-salud-item { font-size: 0.7rem !important; padding: 5px 8px; }
 }
-.check-salud-item {
-font-size: 0.7rem !important;
-padding: 5px 8px;
-}
-}
-/* ============================================
-PANEL DE NAVEGACIÓN DEL LISTADO
-============================================ */
 .panel-listado-estudiantes {
 display: none;
 background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%);
-border-radius: 16px;
-padding: 14px 20px;
+border-radius: 16px; padding: 14px 20px;
 margin-bottom: 1rem;
 box-shadow: 0 6px 20px rgba(26, 58, 107, 0.25);
-color: white;
-animation: fadeInUp 0.4s ease;
+color: white; animation: fadeInUp 0.4s ease;
 }
-.panel-listado-estudiantes.activo {
-display: block;
-}
+.panel-listado-estudiantes.activo { display: block; }
 .panel-listado-header {
-display: flex;
-justify-content: space-between;
-align-items: center;
-flex-wrap: wrap;
-gap: 12px;
-margin-bottom: 12px;
+display: flex; justify-content: space-between; align-items: center;
+flex-wrap: wrap; gap: 12px; margin-bottom: 12px;
 }
 .panel-listado-titulo {
-display: flex;
-align-items: center;
-gap: 10px;
-font-size: 0.95rem;
-font-weight: 700;
+display: flex; align-items: center; gap: 10px;
+font-size: 0.95rem; font-weight: 700;
 }
-.panel-listado-titulo .icono {
-font-size: 1.4rem;
-}
+.panel-listado-titulo .icono { font-size: 1.4rem; }
 .panel-listado-contador {
 background: rgba(255, 255, 255, 0.15);
-padding: 6px 16px;
-border-radius: 50px;
-font-size: 0.85rem;
-font-weight: 700;
+padding: 6px 16px; border-radius: 50px;
+font-size: 0.85rem; font-weight: 700;
 border: 2px solid rgba(255, 215, 0, 0.5);
 }
-.panel-listado-contador strong {
-color: #FFD700;
-font-size: 1rem;
-}
+.panel-listado-contador strong { color: #FFD700; font-size: 1rem; }
 .panel-listado-controles {
-display: flex;
-gap: 8px;
-align-items: center;
-flex-wrap: wrap;
+display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
 }
 .btn-nav-listado {
-background: rgba(255, 255, 255, 0.15);
-color: white;
+background: rgba(255, 255, 255, 0.15); color: white;
 border: 2px solid rgba(255, 255, 255, 0.3);
-padding: 8px 16px;
-border-radius: 50px;
-font-weight: 700;
-font-size: 0.75rem;
-cursor: pointer;
-transition: all 0.2s ease;
-font-family: inherit;
-display: inline-flex;
-align-items: center;
-gap: 6px;
+padding: 8px 16px; border-radius: 50px;
+font-weight: 700; font-size: 0.75rem;
+cursor: pointer; transition: all 0.2s ease;
+font-family: inherit; display: inline-flex;
+align-items: center; gap: 6px;
 }
 .btn-nav-listado:hover:not(:disabled) {
 background: rgba(255, 255, 255, 0.25);
 transform: translateY(-1px);
 }
-.btn-nav-listado:disabled {
-opacity: 0.4;
-cursor: not-allowed;
-}
+.btn-nav-listado:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-nav-listado.btn-cerrar-listado {
-background: #dc3545;
-border-color: #dc3545;
+background: #dc3545; border-color: #dc3545;
 }
-.btn-nav-listado.btn-cerrar-listado:hover {
-background: #c82333;
-}
+.btn-nav-listado.btn-cerrar-listado:hover { background: #c82333; }
 .panel-listado-info {
 background: rgba(255, 255, 255, 0.1);
-border-radius: 10px;
-padding: 10px 14px;
-font-size: 0.8rem;
-display: flex;
-gap: 16px;
-flex-wrap: wrap;
+border-radius: 10px; padding: 10px 14px;
+font-size: 0.8rem; display: flex;
+gap: 16px; flex-wrap: wrap;
 }
 .panel-listado-info-item {
-display: flex;
-align-items: center;
-gap: 6px;
+display: flex; align-items: center; gap: 6px;
 }
-.panel-listado-info-item strong {
-color: #FFD700;
-}
+.panel-listado-info-item strong { color: #FFD700; }
 .barra-progreso-listado {
-width: 100%;
-height: 6px;
+width: 100%; height: 6px;
 background: rgba(255, 255, 255, 0.15);
-border-radius: 50px;
-overflow: hidden;
-margin-top: 10px;
+border-radius: 50px; overflow: hidden; margin-top: 10px;
 }
 .barra-progreso-listado-fill {
 height: 100%;
 background: linear-gradient(90deg, #FFD700, #f0c000);
-border-radius: 50px;
-transition: width 0.4s ease;
+border-radius: 50px; transition: width 0.4s ease;
 box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
 }
-/* Botón subir listado */
 .btn-subir-listado {
 background: linear-gradient(145deg, #2a7a4a, #1a5a3a);
-color: white;
-border: none;
-padding: 0.5rem 1.3rem;
-border-radius: 50px;
-font-weight: 700;
-font-size: 0.75rem;
-cursor: pointer;
-font-family: inherit;
+color: white; border: none;
+padding: 0.5rem 1.3rem; border-radius: 50px;
+font-weight: 700; font-size: 0.75rem;
+cursor: pointer; font-family: inherit;
 transition: all 0.2s ease;
-display: inline-flex;
-align-items: center;
-gap: 6px;
+display: inline-flex; align-items: center; gap: 6px;
 box-shadow: 0 3px 10px rgba(26, 90, 58, 0.3);
 }
 .btn-subir-listado:hover {
 transform: translateY(-2px);
 box-shadow: 0 5px 15px rgba(26, 90, 58, 0.45);
 }
-/* ============================================
-MODAL DE MAPEO
-============================================ */
 .modal-mapeo-overlay {
-position: fixed;
-top: 0; left: 0; right: 0; bottom: 0;
+position: fixed; top: 0; left: 0; right: 0; bottom: 0;
 background: rgba(10, 20, 40, 0.85);
 backdrop-filter: blur(4px);
-display: none;
-align-items: flex-start;
-justify-content: center;
-z-index: 99999;
-padding: 20px;
-padding-top: 30px;
+display: none; align-items: flex-start; justify-content: center;
+z-index: 99999; padding: 20px; padding-top: 30px;
 overflow-y: auto;
 }
-.modal-mapeo-overlay.active {
-display: flex;
-}
+.modal-mapeo-overlay.active { display: flex; }
 .modal-mapeo-box {
-background: white;
-border-radius: 18px;
-max-width: 780px;
-width: 100%;
-max-height: 88vh;
-overflow: hidden;
-display: flex;
-flex-direction: column;
+background: white; border-radius: 18px;
+max-width: 780px; width: 100%;
+max-height: 88vh; overflow: hidden;
+display: flex; flex-direction: column;
 box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5);
 animation: modalEdadSlideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 margin-top: 20px;
 }
 .modal-mapeo-header {
 background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%);
-padding: 22px 28px;
-border-radius: 18px 18px 0 0;
-color: white;
-border-bottom: 4px solid #ffd700;
+padding: 22px 28px; border-radius: 18px 18px 0 0;
+color: white; border-bottom: 4px solid #ffd700;
 flex-shrink: 0;
 }
 .modal-mapeo-header h2 {
-margin: 0;
-font-size: 1.15rem;
-display: flex;
-align-items: center;
-gap: 10px;
+margin: 0; font-size: 1.15rem;
+display: flex; align-items: center; gap: 10px;
 }
 .modal-mapeo-header-sub {
-font-size: 0.8rem;
-opacity: 0.9;
-margin-top: 6px;
-font-weight: 400;
+font-size: 0.8rem; opacity: 0.9;
+margin-top: 6px; font-weight: 400;
 }
 .modal-mapeo-body {
-padding: 22px 28px;
-overflow-y: auto;
-flex: 1;
+padding: 22px 28px; overflow-y: auto; flex: 1;
 }
 .modal-mapeo-intro {
-font-size: 0.85rem;
-color: #1a2a3a;
-margin-bottom: 16px;
-line-height: 1.5;
-background: #e8f0f8;
-padding: 12px 16px;
-border-radius: 10px;
-border-left: 4px solid #1a3a6b;
+font-size: 0.85rem; color: #1a2a3a;
+margin-bottom: 16px; line-height: 1.5;
+background: #e8f0f8; padding: 12px 16px;
+border-radius: 10px; border-left: 4px solid #1a3a6b;
 }
-.modal-mapeo-intro strong {
-color: #1a3a6b;
-}
-.mapeo-grid {
-display: grid;
-grid-template-columns: 1fr;
-gap: 10px;
-}
+.modal-mapeo-intro strong { color: #1a3a6b; }
+.mapeo-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .mapeo-item {
-display: grid;
-grid-template-columns: 1fr auto 1.3fr;
-align-items: center;
-gap: 12px;
-padding: 10px 14px;
-background: #f8fafc;
-border: 2px solid #dce4ec;
-border-radius: 10px;
-font-size: 0.85rem;
-transition: all 0.2s ease;
+display: grid; grid-template-columns: 1fr auto 1.3fr;
+align-items: center; gap: 12px;
+padding: 10px 14px; background: #f8fafc;
+border: 2px solid #dce4ec; border-radius: 10px;
+font-size: 0.85rem; transition: all 0.2s ease;
 }
-.mapeo-item:hover {
-border-color: #1a3a6b;
-background: #eef5fc;
-}
-.mapeo-item.autodetectado {
-border-color: #2a7a4a;
-background: #e8f5ee;
-}
-.mapeo-item.no-detectado {
-border-color: #ffc107;
-background: #fff8e1;
-}
+.mapeo-item:hover { border-color: #1a3a6b; background: #eef5fc; }
+.mapeo-item.autodetectado { border-color: #2a7a4a; background: #e8f5ee; }
+.mapeo-item.no-detectado { border-color: #ffc107; background: #fff8e1; }
 .mapeo-columna-nombre {
-font-weight: 700;
-color: #1a3a6b;
-font-size: 0.85rem;
-display: flex;
-align-items: center;
-gap: 8px;
-word-break: break-word;
-flex-wrap: wrap;
+font-weight: 700; color: #1a3a6b; font-size: 0.85rem;
+display: flex; align-items: center; gap: 8px;
+word-break: break-word; flex-wrap: wrap;
 }
 .mapeo-columna-nombre .badge-auto {
-background: #2a7a4a;
-color: white;
-font-size: 0.65rem;
-padding: 2px 8px;
-border-radius: 50px;
-font-weight: 700;
-text-transform: uppercase;
+background: #2a7a4a; color: white; font-size: 0.65rem;
+padding: 2px 8px; border-radius: 50px;
+font-weight: 700; text-transform: uppercase;
 }
 .mapeo-columna-nombre .badge-manual {
-background: #2a5a8b;
-color: white;
-font-size: 0.65rem;
-padding: 2px 8px;
-border-radius: 50px;
-font-weight: 700;
-text-transform: uppercase;
+background: #2a5a8b; color: white; font-size: 0.65rem;
+padding: 2px 8px; border-radius: 50px;
+font-weight: 700; text-transform: uppercase;
 }
 .mapeo-columna-nombre .badge-pendiente {
-background: #e67e22;
-color: white;
-font-size: 0.65rem;
-padding: 2px 8px;
-border-radius: 50px;
-font-weight: 700;
-text-transform: uppercase;
+background: #e67e22; color: white; font-size: 0.65rem;
+padding: 2px 8px; border-radius: 50px;
+font-weight: 700; text-transform: uppercase;
 }
-.mapeo-flecha {
-color: #6a8a9e;
-font-size: 1.2rem;
-font-weight: 700;
-}
+.mapeo-flecha { color: #6a8a9e; font-size: 1.2rem; font-weight: 700; }
 .mapeo-item select {
-padding: 8px 12px;
-border: 2px solid #dce4ec;
-border-radius: 8px;
-font-size: 0.8rem;
-font-family: inherit;
-background: white;
-cursor: pointer;
-transition: all 0.2s ease;
-font-weight: 600;
-color: #1a2a3a;
+padding: 8px 12px; border: 2px solid #dce4ec;
+border-radius: 8px; font-size: 0.8rem;
+font-family: inherit; background: white;
+cursor: pointer; transition: all 0.2s ease;
+font-weight: 600; color: #1a2a3a;
 }
 .mapeo-item select:focus {
-outline: none;
-border-color: #1a3a6b;
+outline: none; border-color: #1a3a6b;
 box-shadow: 0 0 0 3px rgba(26, 58, 107, 0.15);
 }
 .mapeo-item select.opcion-detectada {
-background: #e8f5ee;
-border-color: #2a7a4a;
-color: #1a5a3a;
+background: #e8f5ee; border-color: #2a7a4a; color: #1a5a3a;
 }
 .modal-mapeo-footer {
 padding: 16px 28px 22px;
-display: flex;
-gap: 10px;
-justify-content: flex-end;
+display: flex; gap: 10px; justify-content: flex-end;
 border-top: 1px solid #e2e8f0;
-background: #f8fafc;
-flex-shrink: 0;
+background: #f8fafc; flex-shrink: 0;
 }
 .modal-mapeo-btn {
-padding: 11px 24px;
-border: none;
-border-radius: 50px;
-font-weight: 700;
-font-size: 0.85rem;
-cursor: pointer;
-font-family: inherit;
-transition: all 0.2s ease;
+padding: 11px 24px; border: none;
+border-radius: 50px; font-weight: 700;
+font-size: 0.85rem; cursor: pointer;
+font-family: inherit; transition: all 0.2s ease;
 }
 .modal-mapeo-btn-cancelar {
-background: #ffffff;
-color: #c0392b;
+background: #ffffff; color: #c0392b;
 border: 2px solid #dc3545;
 }
-.modal-mapeo-btn-cancelar:hover {
-background: #dc3545;
-color: white;
-}
+.modal-mapeo-btn-cancelar:hover { background: #dc3545; color: white; }
 .modal-mapeo-btn-cargar {
 background: linear-gradient(145deg, #2a7a4a, #1a5a3a);
-color: white;
-box-shadow: 0 4px 14px rgba(26, 90, 58, 0.35);
+color: white; box-shadow: 0 4px 14px rgba(26, 90, 58, 0.35);
 }
 .modal-mapeo-btn-cargar:hover {
 transform: translateY(-2px);
 box-shadow: 0 6px 20px rgba(26, 90, 58, 0.5);
 }
 .mapeo-resumen {
-display: flex;
-gap: 12px;
-margin-bottom: 14px;
-flex-wrap: wrap;
+display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap;
 }
 .mapeo-resumen-item {
-background: white;
-padding: 8px 14px;
-border-radius: 10px;
-border: 2px solid #dce4ec;
-font-size: 0.8rem;
-display: flex;
-align-items: center;
-gap: 6px;
+background: white; padding: 8px 14px;
+border-radius: 10px; border: 2px solid #dce4ec;
+font-size: 0.8rem; display: flex;
+align-items: center; gap: 6px;
 }
-.mapeo-resumen-item strong {
-color: #1a3a6b;
-font-size: 1rem;
-}
+.mapeo-resumen-item strong { color: #1a3a6b; font-size: 1rem; }
 .mapeo-leyenda {
-display: flex;
-gap: 14px;
-margin-bottom: 14px;
-flex-wrap: wrap;
-font-size: 0.75rem;
-color: #4a6a8a;
+display: flex; gap: 14px; margin-bottom: 14px;
+flex-wrap: wrap; font-size: 0.75rem; color: #4a6a8a;
 }
-.mapeo-leyenda-item {
-display: flex;
-align-items: center;
-gap: 6px;
-}
-.mapeo-leyenda-dot {
-width: 12px;
-height: 12px;
-border-radius: 50%;
-}
+.mapeo-leyenda-item { display: flex; align-items: center; gap: 6px; }
+.mapeo-leyenda-dot { width: 12px; height: 12px; border-radius: 50%; }
 .mapeo-leyenda-dot.verde { background: #2a7a4a; }
 .mapeo-leyenda-dot.amarillo { background: #e67e22; }
 .mapeo-leyenda-dot.gris { background: #dce4ec; }
 @media (max-width: 600px) {
-.mapeo-item {
-grid-template-columns: 1fr;
-gap: 8px;
-}
-.mapeo-flecha {
-display: none;
-}
-.modal-mapeo-overlay {
-padding-top: 15px;
-}
-.modal-mapeo-box {
-margin-top: 10px;
-}
+.mapeo-item { grid-template-columns: 1fr; gap: 8px; }
+.mapeo-flecha { display: none; }
+.modal-mapeo-overlay { padding-top: 15px; }
+.modal-mapeo-box { margin-top: 10px; }
 }
 </style>
 </head>
 <body>
 <div class="form-container">
-<!-- ==========================================
-ENCABEZADO
-========================================== -->
 <div class="form-header">
 <div class="form-header-left">
 <div class="logo-icon">RD</div>
@@ -954,11 +540,7 @@ FORMULARIO DIGITAL
 </div>
 </div>
 </div>
-<!-- ==========================================
-SECCIÓN: FORMULARIO
-========================================== -->
 <div id="seccionFormulario">
-<!-- BARRA DE HERRAMIENTAS -->
 <div class="barra-herramientas">
 <div class="campo-busqueda">
 <input type="text" id="busquedaEstudiante" placeholder="🔍 Buscar por ID, Nombre o Apellido..." />
@@ -969,9 +551,6 @@ SECCIÓN: FORMULARIO
 <button type="button" class="btn-ver-historial" id="btnVerHistorial">📊 Ver historial</button>
 <button type="button" class="btn-cancelar-formulario" id="btnCancelarFormulario" style="padding:0.5rem 1.5rem;background:#dc3545;color:white;border:none;border-radius:50px;font-weight:600;cursor:pointer;font-size:0.75rem;font-family:inherit;transition:all 0.2s ease;">✕ Cancelar</button>
 </div>
-<!-- ==========================================
-PANEL DE NAVEGACIÓN DEL LISTADO
-========================================== -->
 <div class="panel-listado-estudiantes" id="panelListadoEstudiantes">
 <div class="panel-listado-header">
 <div class="panel-listado-titulo">
@@ -1005,7 +584,6 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 <div class="barra-progreso-listado-fill" id="barraProgresoListado" style="width: 0%;"></div>
 </div>
 </div>
-<!-- FOTO DEL ESTUDIANTE -->
 <div class="foto-estudiante-container">
 <div class="foto-estudiante-wrapper">
 <div class="foto-preview" id="fotoPreview">
@@ -1026,39 +604,31 @@ Estudiante <strong id="contadorActual">1</strong> de <strong id="contadorTotal">
 </div>
 <form id="registroForm" onsubmit="return false;">
 <div class="form-grid">
-<!-- ==========================================
-SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
-========================================== -->
 <div class="seccion-titulo full-width">
 📋 SECCIÓN 1: Datos del Estudiante
 <span class="badge-seccion">Pág 1</span>
 </div>
-<!-- Número de orden -->
 <div class="field-group">
 <label for="orden">Número de orden</label>
 <input type="text" id="orden" name="orden" readonly placeholder="Automático" value="1" />
 <span class="inline-hint">Se genera automáticamente</span>
 </div>
-<!-- ID - OPCIONAL -->
 <div class="field-group">
 <label for="idEstudiante">ID (Sigerd) <span class="label-hint">(Opcional)</span></label>
 <input type="text" id="idEstudiante" name="idEstudiante" placeholder="8 dígitos numéricos" maxlength="8" inputmode="numeric" pattern="[0-9]*" />
 <span class="inline-hint" id="idHint">6 a 8 dígitos numéricos (opcional)</span>
 <div id="idError" class="error-mensaje" style="display:none;"></div>
 </div>
-<!-- ⭐ NOMBRE - OBLIGATORIO -->
 <div class="field-group">
 <label for="nombre">Nombre <span class="required">*</span></label>
 <input type="text" id="nombre" name="nombre" placeholder="Ej. JUAN CARLOS" required />
 <span class="inline-hint">Nombre completo del estudiante (OBLIGATORIO)</span>
 </div>
-<!-- ⭐ APELLIDO - OBLIGATORIO -->
 <div class="field-group">
 <label for="apellido">Apellido <span class="required">*</span></label>
 <input type="text" id="apellido" name="apellido" placeholder="Ej. PÉREZ MARTÍNEZ" required />
 <span class="inline-hint">Apellido completo del estudiante (OBLIGATORIO)</span>
 </div>
-<!-- NACIONALIDAD - OPCIONAL -->
 <div class="field-group">
 <label for="nacionalidad">Nacionalidad</label>
 <select id="nacionalidad" name="nacionalidad">
@@ -1066,7 +636,6 @@ SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
 </select>
 <span class="inline-hint">Países de América y continentes (opcional)</span>
 </div>
-<!-- PARENTESCO - OPCIONAL -->
 <div class="field-group">
 <label for="parentescoEstudiante">Parentesco</label>
 <select id="parentescoEstudiante" name="parentescoEstudiante">
@@ -1074,7 +643,6 @@ SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
 </select>
 <span class="inline-hint">Parentesco de la persona con quien vive (opcional)</span>
 </div>
-<!-- SEXO - OPCIONAL -->
 <div class="field-group">
 <label>Sexo</label>
 <div class="sexo-campos">
@@ -1089,25 +657,12 @@ SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
 </div>
 <span class="inline-hint">Selecciona el sexo del estudiante (opcional)</span>
 </div>
-<!-- FECHA DE NACIMIENTO - OPCIONAL -->
 <div class="field-group">
 <label>Fecha de nacimiento</label>
 <div class="fecha-campos">
-<div class="fecha-item">
-<select id="diaNacimiento">
-<option value="">Día</option>
-</select>
-</div>
-<div class="fecha-item">
-<select id="mesNacimiento">
-<option value="">Mes</option>
-</select>
-</div>
-<div class="fecha-item">
-<select id="anoNacimiento">
-<option value="">Año</option>
-</select>
-</div>
+<div class="fecha-item"><select id="diaNacimiento"><option value="">Día</option></select></div>
+<div class="fecha-item"><select id="mesNacimiento"><option value="">Mes</option></select></div>
+<div class="fecha-item"><select id="anoNacimiento"><option value="">Año</option></select></div>
 <div class="edad-container">
 <label for="edad">Edad</label>
 <input type="text" id="edad" name="edad" readonly placeholder="0 años" />
@@ -1115,32 +670,25 @@ SECCIÓN 1 - PÁGINA 1 (DATOS DEL ESTUDIANTE)
 </div>
 <span class="inline-hint" id="edadHint">Selecciona día, mes y año (opcional)</span>
 </div>
-<!-- LIBRO - OPCIONAL -->
 <div class="field-group">
 <label for="libro">📖 Libro</label>
 <input type="text" id="libro" name="libro" placeholder="N° de libro" />
 <span class="inline-hint">Número de libro de registro (opcional)</span>
 </div>
-<!-- FOLIO - OPCIONAL -->
 <div class="field-group">
 <label for="folio">📄 Folio</label>
 <input type="text" id="folio" name="folio" placeholder="N° de folio" />
 <span class="inline-hint">Número de folio de registro (opcional)</span>
 </div>
-<!-- ==========================================
-SECCIÓN 2 - PÁGINA 2
-========================================== -->
 <div class="seccion-titulo full-width" style="margin-top:1rem;">
 📋 SECCIÓN 2: Datos del Estudiante
 <span class="badge-seccion">Pág 2</span>
 </div>
-<!-- DIRECCIÓN - OPCIONAL -->
 <div class="field-group full-width">
 <label for="direccionEstudiante">Dirección</label>
 <input type="text" id="direccionEstudiante" name="direccionEstudiante" placeholder="Calle, No. de Casa, Referencia" />
 <span class="inline-hint">Dirección completa (opcional)</span>
 </div>
-<!-- PROVINCIA - OPCIONAL -->
 <div class="field-group">
 <label for="provincia">Provincia</label>
 <select id="provincia" name="provincia">
@@ -1148,7 +696,6 @@ SECCIÓN 2 - PÁGINA 2
 </select>
 <span class="inline-hint">Selecciona provincia (opcional)</span>
 </div>
-<!-- MUNICIPIO - OPCIONAL -->
 <div class="field-group">
 <label for="municipio">Municipio</label>
 <select id="municipio" name="municipio">
@@ -1156,7 +703,6 @@ SECCIÓN 2 - PÁGINA 2
 </select>
 <span class="inline-hint">Selecciona el municipio (opcional)</span>
 </div>
-<!-- BARRIO - OPCIONAL -->
 <div class="field-group">
 <label for="barrio">Barrio / Paraje / Sector</label>
 <select id="barrio" name="barrio">
@@ -1164,19 +710,15 @@ SECCIÓN 2 - PÁGINA 2
 </select>
 <span class="inline-hint">Carga automática (opcional)</span>
 </div>
-<!-- TELÉFONO ESTUDIANTE - OPCIONAL -->
 <div class="field-group full-width">
 <label for="telefono">Teléfono</label>
 <input type="text" id="telefono" name="telefono" placeholder="809-000-0000" maxlength="12" />
 <span class="inline-hint">Formato: 000-000-0000 · 809/829/849 (opcional)</span>
 </div>
-<!-- NUEVO INSCRITO - OPCIONAL -->
 <div class="field-group full-width">
 <label>📅 Nuevo Inscrito</label>
 <div class="fecha-campos">
-<div class="fecha-item">
-<select id="nuevoDia"><option value="">Día</option></select>
-</div>
+<div class="fecha-item"><select id="nuevoDia"><option value="">Día</option></select></div>
 <div class="fecha-item">
 <select id="nuevoMes">
 <option value="">Mes</option>
@@ -1188,19 +730,14 @@ SECCIÓN 2 - PÁGINA 2
 <option value="11">Noviembre</option><option value="12">Diciembre</option>
 </select>
 </div>
-<div class="fecha-item">
-<select id="nuevoAnio"><option value="">Año</option></select>
-</div>
+<div class="fecha-item"><select id="nuevoAnio"><option value="">Año</option></select></div>
 </div>
 <span class="inline-hint">Fecha de inscripción (opcional)</span>
 </div>
-<!-- RETIRADO - OPCIONAL -->
 <div class="field-group full-width">
 <label>📅 Retirado</label>
 <div class="fecha-campos">
-<div class="fecha-item">
-<select id="retiradoDia"><option value="">Día</option></select>
-</div>
+<div class="fecha-item"><select id="retiradoDia"><option value="">Día</option></select></div>
 <div class="fecha-item">
 <select id="retiradoMes">
 <option value="">Mes</option>
@@ -1212,54 +749,31 @@ SECCIÓN 2 - PÁGINA 2
 <option value="11">Noviembre</option><option value="12">Diciembre</option>
 </select>
 </div>
-<div class="fecha-item">
-<select id="retiradoAnio"><option value="">Año</option></select>
-</div>
+<div class="fecha-item"><select id="retiradoAnio"><option value="">Año</option></select></div>
 </div>
 <span class="inline-hint">Fecha de retiro (opcional)</span>
 </div>
-<!-- CONDICIÓN - OPCIONAL -->
 <div class="field-group full-width">
 <label>Condición inicial</label>
 <div class="checkbox-group">
-<label class="checkbox-opcion">
-<input type="checkbox" name="condicion" value="NUEVO INGRESO" />
-<span>Nuevo Ingreso</span>
-</label>
-<label class="checkbox-opcion">
-<input type="checkbox" name="condicion" value="PROMOVIDO" />
-<span>Promovido</span>
-</label>
-<label class="checkbox-opcion">
-<input type="checkbox" name="condicion" value="REENTRANTE" />
-<span>Reentrante</span>
-</label>
+<label class="checkbox-opcion"><input type="checkbox" name="condicion" value="NUEVO INGRESO" /><span>Nuevo Ingreso</span></label>
+<label class="checkbox-opcion"><input type="checkbox" name="condicion" value="PROMOVIDO" /><span>Promovido</span></label>
+<label class="checkbox-opcion"><input type="checkbox" name="condicion" value="REENTRANTE" /><span>Reentrante</span></label>
 </div>
 <span class="inline-hint">Selecciona la condición (opcional)</span>
 </div>
-<!-- PREPRIMARIO - OPCIONAL -->
 <div class="field-group full-width">
 <label>Realizó el Preprimario</label>
 <div class="checkbox-group">
-<label class="checkbox-opcion">
-<input type="checkbox" name="preprimario" value="SI" />
-<span>Sí</span>
-</label>
-<label class="checkbox-opcion">
-<input type="checkbox" name="preprimario" value="NO" />
-<span>No</span>
-</label>
+<label class="checkbox-opcion"><input type="checkbox" name="preprimario" value="SI" /><span>Sí</span></label>
+<label class="checkbox-opcion"><input type="checkbox" name="preprimario" value="NO" /><span>No</span></label>
 </div>
 <span class="inline-hint">Indica si realizó preprimario (opcional)</span>
 </div>
-<!-- ==========================================
-SECCIÓN 3 - PÁGINA 3
-========================================== -->
 <div class="seccion-titulo full-width" style="margin-top:1rem;">
 🏥 SECCIÓN 3: Datos del Estudiante
 <span class="badge-seccion">Pág 3</span>
 </div>
-<!-- NEAE -->
 <div class="field-group full-width">
 <label for="neae">NEAE <span class="label-hint">(Necesidades Específicas de Apoyo Educativo)</span></label>
 <select id="neae" name="neae">
@@ -1279,95 +793,38 @@ SECCIÓN 3 - PÁGINA 3
 </select>
 <span class="inline-hint">Selecciona el tipo de NEAE (opcional)</span>
 </div>
-<!-- ENFERMEDADES -->
 <div class="field-group full-width">
 <label>🩺 Enfermedades o alérgico a</label>
 <div class="checklist-salud" id="checklistEnfermedades">
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="ASMA" />
-<span>Asma</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="ALERGIA AL POLEN" />
-<span>Alergia al polen</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="ALERGIA A ALIMENTOS" />
-<span>Alergia a alimentos</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="ALERGIA A MEDICAMENTOS" />
-<span>Alergia a medicamentos</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="DIABETES" />
-<span>Diabetes</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="EPILEPSIA" />
-<span>Epilepsia</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="CARDIOPATÍA" />
-<span>Cardiopatía</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="ANEMIA" />
-<span>Anemia</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="CEFALEA / MIGRAÑA" />
-<span>Cefalea / Migraña</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="enfermedad" value="OTRA" id="checkEnfermedadOtra" />
-<span>Otra</span>
-</label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="ASMA" /><span>Asma</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="ALERGIA AL POLEN" /><span>Alergia al polen</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="ALERGIA A ALIMENTOS" /><span>Alergia a alimentos</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="ALERGIA A MEDICAMENTOS" /><span>Alergia a medicamentos</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="DIABETES" /><span>Diabetes</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="EPILEPSIA" /><span>Epilepsia</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="CARDIOPATÍA" /><span>Cardiopatía</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="ANEMIA" /><span>Anemia</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="CEFALEA / MIGRAÑA" /><span>Cefalea / Migraña</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="enfermedad" value="OTRA" id="checkEnfermedadOtra" /><span>Otra</span></label>
 </div>
 <input type="text" id="enfermedadesOtra" class="input-otra-salud" placeholder="Especificar otra enfermedad o alergia..." style="display:none; margin-top:8px;" />
 <span class="inline-hint">Marca todas las que apliquen (opcional)</span>
 </div>
-<!-- MEDICAMENTOS -->
 <div class="field-group full-width">
 <label>💊 Medicamentos que usa</label>
 <div class="checklist-salud" id="checklistMedicamentos">
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="medicamento" value="SALBUTAMOL (INHALADOR)" />
-<span>Salbutamol (inhalador)</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="medicamento" value="LORATADINA" />
-<span>Loratadina</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="medicamento" value="PARACETAMOL" />
-<span>Paracetamol</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="medicamento" value="IBUPROFENO" />
-<span>Ibuprofeno</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="medicamento" value="INSULINA" />
-<span>Insulina</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="medicamento" value="ANTICONVULSIVOS" />
-<span>Anticonvulsivos</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="medicamento" value="ANTIBIÓTICOS" />
-<span>Antibióticos</span>
-</label>
-<label class="check-salud-item">
-<input type="checkbox" data-tipo="medicamento" value="OTRA" id="checkMedicamentoOtra" />
-<span>Otro</span>
-</label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="medicamento" value="SALBUTAMOL (INHALADOR)" /><span>Salbutamol (inhalador)</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="medicamento" value="LORATADINA" /><span>Loratadina</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="medicamento" value="PARACETAMOL" /><span>Paracetamol</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="medicamento" value="IBUPROFENO" /><span>Ibuprofeno</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="medicamento" value="INSULINA" /><span>Insulina</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="medicamento" value="ANTICONVULSIVOS" /><span>Anticonvulsivos</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="medicamento" value="ANTIBIÓTICOS" /><span>Antibióticos</span></label>
+<label class="check-salud-item"><input type="checkbox" data-tipo="medicamento" value="OTRA" id="checkMedicamentoOtra" /><span>Otro</span></label>
 </div>
 <input type="text" id="medicamentosOtra" class="input-otra-salud" placeholder="Especificar otro medicamento..." style="display:none; margin-top:8px;" />
 <span class="inline-hint">Marca todos los que apliquen (opcional)</span>
 </div>
-<!-- BLOQUE TUTOR -->
 <div class="tutor-block">
 <div class="field-group">
 <label for="tutorTipo">Padre / Madre / Tutor</label>
@@ -1430,19 +887,16 @@ SECCIÓN 3 - PÁGINA 3
 <span class="inline-hint">Ocupación u oficio del tutor (opcional)</span>
 </div>
 </div>
-<!-- NOMBRE DE EMERGENCIA -->
 <div class="field-group">
 <label for="emergenciaNombre">👤 Nombre de emergencia</label>
 <input type="text" id="emergenciaNombre" name="emergenciaNombre" placeholder="Nombre del contacto de emergencia" />
 <span class="inline-hint">Contacto de emergencia (opcional)</span>
 </div>
-<!-- TELÉFONO DE EMERGENCIA -->
 <div class="field-group">
 <label for="emergenciaTelefono">📞 Teléfono de emergencia</label>
 <input type="text" id="emergenciaTelefono" name="emergenciaTelefono" placeholder="809-000-0000" maxlength="12" />
 <span class="inline-hint">Formato: 000-000-0000 · 809/829/849 (opcional)</span>
 </div>
-<!-- BOTONES -->
 <div class="btn-group">
 <button type="button" class="btn-submit" id="btnGuardar">✔ Guardar registro</button>
 <button type="button" class="btn-submit-editar" id="btnActualizar" style="display:none;">✏️ Actualizar registro</button>
@@ -1455,9 +909,6 @@ SECCIÓN 3 - PÁGINA 3
 </div>
 </form>
 </div>
-<!-- ==========================================
-SECCIÓN: TABLA DE REGISTROS
-========================================== -->
 <div id="seccionTabla" style="display:none;">
 <div class="tabla-header">
 <div class="tabla-header-izq">
@@ -1493,9 +944,7 @@ SECCIÓN: TABLA DE REGISTROS
 </div>
 </div>
 </div>
-<!-- INPUT OCULTO PARA SUBIR ARCHIVO -->
 <input type="file" id="inputArchivoListado" accept=".xlsx,.xls,.csv" style="display:none;" />
-<!-- MODAL DE MAPEO -->
 <div class="modal-mapeo-overlay" id="modalMapeoOverlay">
 <div class="modal-mapeo-box">
 <div class="modal-mapeo-header">
@@ -1526,117 +975,6 @@ Se usó <strong>detección inteligente</strong>. Puedes ajustar cualquier asigna
 </div>
 </div>
 </div>
-<script src="paraje-barrio.js"></script>
-<script src="formulario.js"></script>
-<!-- SCRIPT DE BLOQUEO Y CUMPLEAÑOS -->
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-'use strict';
-const btnRetornar = document.getElementById('btnRetornarCumple');
-const badgeEstado = document.getElementById('badgeEstado');
-const badgeGrupo = document.getElementById('badgeGrupo');
-const gradoMostrado = document.getElementById('gradoMostrado');
-const seccionMostrado = document.getElementById('seccionMostrado');
-const tandaMostrado = document.getElementById('tandaMostrado');
-const btnBloquearOrden = document.getElementById('btnBloquearOrden');
-const indicadorBloqueo = document.getElementById('indicadorBloqueoOrden');
-const btnOrdenarAZ = document.getElementById('btnOrdenarAZ');
-const btnResetOrden = document.getElementById('btnResetOrden');
-const urlParams = new URLSearchParams(window.location.search);
-const origen = urlParams.get('origen');
-const accion = urlParams.get('accion');
-const grado = urlParams.get('grado');
-const seccion = urlParams.get('seccion');
-const tanda = urlParams.get('tanda');
-const nombre = urlParams.get('nombre');
-const fecha = urlParams.get('fecha');
-const BLOQUEO_ORDEN_KEY = 'minerd_bloqueo_orden';
-const PASSWORD_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
-function hashPassword(password) { let hash = 0; for (let i = 0; i < password.length; i++) { const char = password.charCodeAt(i); hash = ((hash << 5) - hash) + char; hash = hash & hash; } return 'hash_' + Math.abs(hash).toString(16).padStart(8, '0'); }
-function verificarPassword(password) { return hashPassword(password) === PASSWORD_HASH; }
-function verificarBloqueo() { try { return localStorage.getItem(BLOQUEO_ORDEN_KEY) === 'true'; } catch (e) { return false; } }
-function actualizarUI() {
-const bloqueado = verificarBloqueo();
-if (btnBloquearOrden) {
-if (bloqueado) { btnBloquearOrden.textContent = '🔓 Desbloquear Orden'; btnBloquearOrden.className = 'btn-bloquear-orden bloqueado'; btnBloquearOrden.style.background = '#dc3545'; btnBloquearOrden.style.color = 'white'; }
-else { btnBloquearOrden.textContent = '🔒 Bloquear Orden'; btnBloquearOrden.className = 'btn-bloquear-orden'; btnBloquearOrden.style.background = '#6c757d'; btnBloquearOrden.style.color = 'white'; }
-}
-if (indicadorBloqueo) indicadorBloqueo.style.display = bloqueado ? 'inline-block' : 'none';
-if (btnOrdenarAZ) { btnOrdenarAZ.disabled = bloqueado; btnOrdenarAZ.style.opacity = bloqueado ? '0.5' : '1'; btnOrdenarAZ.style.cursor = bloqueado ? 'not-allowed' : 'pointer'; btnOrdenarAZ.title = bloqueado ? '🔒 Orden bloqueado' : ''; }
-if (btnResetOrden) { btnResetOrden.disabled = bloqueado; btnResetOrden.style.opacity = bloqueado ? '0.5' : '1'; btnResetOrden.style.cursor = bloqueado ? 'not-allowed' : 'pointer'; btnResetOrden.title = bloqueado ? '🔒 Orden bloqueado' : ''; }
-if (badgeEstado && bloqueado) { badgeEstado.textContent = '🔒 ORDEN BLOQUEADO'; badgeEstado.style.background = '#dc3545'; badgeEstado.style.color = 'white'; }
-else if (badgeEstado && origen !== 'cumpleaños') { badgeEstado.textContent = '📋 NUEVO REGISTRO'; badgeEstado.style.background = '#e8f0f8'; badgeEstado.style.color = '#1a3a6b'; }
-}
-function toggleBloqueo() {
-const bloqueado = verificarBloqueo();
-const mensaje = bloqueado ? '🔓 Ingrese la contraseña para DESBLOQUEAR:' : '🔒 Ingrese la contraseña para BLOQUEAR:';
-const password = prompt(mensaje);
-if (password === null) return;
-let autenticado = verificarPassword(password);
-if (!autenticado && typeof AuthSystem !== 'undefined') {
-const sesion = AuthSystem.obtenerSesion();
-if (sesion && sesion.cedula) { const resultado = AuthSystem.validarPasswordDocente(sesion.cedula, password); if (resultado.exito) autenticado = true; }
-}
-if (!autenticado) { mostrarToast('❌ Contraseña incorrecta.'); return; }
-localStorage.setItem(BLOQUEO_ORDEN_KEY, String(!bloqueado));
-mostrarToast(!bloqueado ? '🔒 Orden BLOQUEADO' : '✅ Orden DESBLOQUEADO');
-actualizarUI();
-setTimeout(() => location.reload(), 500);
-}
-function mostrarToast(mensaje) {
-const toastAnterior = document.querySelector('.toast-mensaje-formulario');
-if (toastAnterior) toastAnterior.remove();
-const toast = document.createElement('div');
-toast.className = 'toast-mensaje-formulario';
-toast.textContent = mensaje;
-document.body.appendChild(toast);
-setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s ease'; setTimeout(() => toast.remove(), 300); }, 3500);
-}
-try { const bloqueoAdmin = localStorage.getItem('minerd_bloqueo_campos'); if (bloqueoAdmin) { const config = JSON.parse(bloqueoAdmin); if (config.bloqueado === true) localStorage.setItem(BLOQUEO_ORDEN_KEY, 'true'); } } catch (e) {}
-actualizarUI();
-if (btnBloquearOrden) btnBloquearOrden.addEventListener('click', toggleBloqueo);
-window.addEventListener('storage', function(e) { if (e.key === 'minerd_bloqueo_orden' || e.key === 'minerd_bloqueo_campos') actualizarUI(); });
-if (origen === 'cumpleaños') {
-if (btnRetornar) { btnRetornar.classList.add('visible'); btnRetornar.classList.remove('oculto'); }
-if (badgeEstado) { badgeEstado.textContent = '🎂 Desde Cumpleaños'; badgeEstado.classList.add('badge-cumple'); }
-if (badgeGrupo) badgeGrupo.classList.add('badge-grupo-cumple');
-if (grado && gradoMostrado) gradoMostrado.textContent = decodeURIComponent(grado);
-if (seccion && seccionMostrado) seccionMostrado.textContent = decodeURIComponent(seccion);
-if (tanda && tandaMostrado) tandaMostrado.textContent = decodeURIComponent(tanda);
-} else {
-if (btnRetornar) { btnRetornar.classList.remove('visible'); btnRetornar.classList.add('oculto'); btnRetornar.style.display = 'none'; }
-if (badgeGrupo) badgeGrupo.classList.remove('badge-grupo-cumple');
-}
-function calcularEdadManual() {
-const dia = parseInt(document.getElementById('diaNacimiento')?.value);
-const mes = parseInt(document.getElementById('mesNacimiento')?.value);
-const anio = parseInt(document.getElementById('anoNacimiento')?.value);
-const edadInput = document.getElementById('edad');
-if (!edadInput || !dia || !mes || !anio) { edadInput.value = ''; return; }
-const fechaNac = new Date(anio, mes - 1, dia);
-const fechaActual = new Date();
-if (isNaN(fechaNac.getTime())) { edadInput.value = ''; return; }
-let edad = fechaActual.getFullYear() - fechaNac.getFullYear();
-const m = fechaActual.getMonth() - fechaNac.getMonth();
-if (m < 0 || (m === 0 && fechaActual.getDate() < fechaNac.getDate())) edad--;
-if (edad >= 0 && edad <= 120) edadInput.value = `${edad} años`;
-else edadInput.value = '';
-}
-if (btnRetornar) {
-btnRetornar.addEventListener('click', function() {
-const gradoText = gradoMostrado?.textContent || 'No asignado';
-const seccionText = seccionMostrado?.textContent || 'A';
-const tandaText = tandaMostrado?.textContent || 'Matutina';
-window.location.href = `ALERTAS DE CUMPLEANOS.html?grado=${encodeURIComponent(gradoText)}&seccion=${encodeURIComponent(seccionText)}&tanda=${encodeURIComponent(tandaText)}`;
-});
-}
-window.mostrarToastFormulario = mostrarToast;
-window.calcularEdadManual = calcularEdadManual;
-window.verificarBloqueoOrden = verificarBloqueo;
-window.actualizarEstadoBloqueoOrden = actualizarUI;
-});
-</script>
-<!-- MODAL DE ADVERTENCIA DE EDAD -->
 <div class="modal-edad-overlay" id="modalEdadOverlay">
 <div class="modal-edad-box">
 <div class="modal-edad-header">
@@ -1662,58 +1000,148 @@ window.actualizarEstadoBloqueoOrden = actualizarUI;
 </div>
 </div>
 </div>
-<!-- SCRIPT COMPLETO DE CARGA DE LISTADO -->
+<script src="paraje-barrio.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+'use strict';
+const btnRetornar = document.getElementById('btnRetornarCumple');
+const badgeEstado = document.getElementById('badgeEstado');
+const badgeGrupo = document.getElementById('badgeGrupo');
+const gradoMostrado = document.getElementById('gradoMostrado');
+const seccionMostrado = document.getElementById('seccionMostrado');
+const tandaMostrado = document.getElementById('tandaMostrado');
+const btnBloquearOrden = document.getElementById('btnBloquearOrden');
+const indicadorBloqueo = document.getElementById('indicadorBloqueoOrden');
+const btnOrdenarAZ = document.getElementById('btnOrdenarAZ');
+const btnResetOrden = document.getElementById('btnResetOrden');
+const urlParams = new URLSearchParams(window.location.search);
+const origen = urlParams.get('origen');
+const grado = urlParams.get('grado');
+const seccion = urlParams.get('seccion');
+const tanda = urlParams.get('tanda');
+const BLOQUEO_ORDEN_KEY = 'minerd_bloqueo_orden';
+function verificarBloqueo() { try { return localStorage.getItem(BLOQUEO_ORDEN_KEY) === 'true'; } catch (e) { return false; } }
+function actualizarUI() {
+const bloqueado = verificarBloqueo();
+if (btnBloquearOrden) {
+if (bloqueado) { btnBloquearOrden.textContent = '🔓 Desbloquear Orden'; btnBloquearOrden.className = 'btn-bloquear-orden bloqueado'; btnBloquearOrden.style.background = '#dc3545'; btnBloquearOrden.style.color = 'white'; }
+else { btnBloquearOrden.textContent = '🔒 Bloquear Orden'; btnBloquearOrden.className = 'btn-bloquear-orden'; btnBloquearOrden.style.background = '#6c757d'; btnBloquearOrden.style.color = 'white'; }
+}
+if (indicadorBloqueo) indicadorBloqueo.style.display = bloqueado ? 'inline-block' : 'none';
+if (btnOrdenarAZ) { btnOrdenarAZ.disabled = bloqueado; btnOrdenarAZ.style.opacity = bloqueado ? '0.5' : '1'; }
+if (btnResetOrden) { btnResetOrden.disabled = bloqueado; btnResetOrden.style.opacity = bloqueado ? '0.5' : '1'; }
+if (badgeEstado && bloqueado) { badgeEstado.textContent = '🔒 ORDEN BLOQUEADO'; badgeEstado.style.background = '#dc3545'; badgeEstado.style.color = 'white'; }
+else if (badgeEstado && origen !== 'cumpleaños') { badgeEstado.textContent = '📋 NUEVO REGISTRO'; badgeEstado.style.background = '#e8f0f8'; badgeEstado.style.color = '#1a3a6b'; }
+}
+function mostrarToast(mensaje) {
+const toastAnterior = document.querySelector('.toast-mensaje-formulario');
+if (toastAnterior) toastAnterior.remove();
+const toast = document.createElement('div');
+toast.className = 'toast-mensaje-formulario';
+toast.textContent = mensaje;
+document.body.appendChild(toast);
+setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s ease'; setTimeout(() => toast.remove(), 300); }, 3500);
+}
+actualizarUI();
+if (btnBloquearOrden) btnBloquearOrden.addEventListener('click', function() {
+const bloqueado = verificarBloqueo();
+const password = prompt(bloqueado ? '🔓 Ingrese la contraseña para DESBLOQUEAR:' : '🔒 Ingrese la contraseña para BLOQUEAR:');
+if (password === null) return;
+if (password !== 'admin123') { mostrarToast('❌ Contraseña incorrecta.'); return; }
+localStorage.setItem(BLOQUEO_ORDEN_KEY, String(!bloqueado));
+mostrarToast(!bloqueado ? '🔒 Orden BLOQUEADO' : '✅ Orden DESBLOQUEADO');
+actualizarUI();
+});
+window.addEventListener('storage', function(e) { if (e.key === 'minerd_bloqueo_orden') actualizarUI(); });
+if (origen === 'cumpleaños') {
+if (btnRetornar) { btnRetornar.classList.add('visible'); btnRetornar.style.display = 'inline-flex'; }
+if (badgeEstado) { badgeEstado.textContent = '🎂 Desde Cumpleaños'; badgeEstado.classList.add('badge-cumple'); }
+if (badgeGrupo) badgeGrupo.classList.add('badge-grupo-cumple');
+if (grado && gradoMostrado) gradoMostrado.textContent = decodeURIComponent(grado);
+if (seccion && seccionMostrado) seccionMostrado.textContent = decodeURIComponent(seccion);
+if (tanda && tandaMostrado) tandaMostrado.textContent = decodeURIComponent(tanda);
+} else {
+if (btnRetornar) { btnRetornar.classList.remove('visible'); btnRetornar.style.display = 'none'; }
+if (badgeGrupo) badgeGrupo.classList.remove('badge-grupo-cumple');
+}
+function calcularEdadManual() {
+const dia = parseInt(document.getElementById('diaNacimiento')?.value);
+const mes = parseInt(document.getElementById('mesNacimiento')?.value);
+const anio = parseInt(document.getElementById('anoNacimiento')?.value);
+const edadInput = document.getElementById('edad');
+if (!edadInput || !dia || !mes || !anio) { if (edadInput) edadInput.value = ''; return; }
+const fechaNac = new Date(anio, mes - 1, dia);
+const fechaActual = new Date();
+if (isNaN(fechaNac.getTime())) { edadInput.value = ''; return; }
+let edad = fechaActual.getFullYear() - fechaNac.getFullYear();
+const m = fechaActual.getMonth() - fechaNac.getMonth();
+if (m < 0 || (m === 0 && fechaActual.getDate() < fechaNac.getDate())) edad--;
+if (edad >= 0 && edad <= 120) edadInput.value = `${edad} años`;
+else edadInput.value = '';
+}
+if (btnRetornar) {
+btnRetornar.addEventListener('click', function() {
+const gradoText = gradoMostrado?.textContent || 'No asignado';
+const seccionText = seccionMostrado?.textContent || 'A';
+const tandaText = tandaMostrado?.textContent || 'Matutina';
+window.location.href = `ALERTAS DE CUMPLEANOS.html?grado=${encodeURIComponent(gradoText)}&seccion=${encodeURIComponent(seccionText)}&tanda=${encodeURIComponent(tandaText)}`;
+});
+}
+window.mostrarToastFormulario = mostrarToast;
+window.calcularEdadManual = calcularEdadManual;
+window.verificarBloqueoOrden = verificarBloqueo;
+window.actualizarEstadoBloqueoOrden = actualizarUI;
+});
+</script>
 <script>
 (function() {
 'use strict';
-const ListadoEstudiantes = {
-datos: [], indiceActual: 0, mapeo: {}, columnasArchivo: [], activo: false
-};
+const ListadoEstudiantes = { datos: [], indiceActual: 0, mapeo: {}, columnasArchivo: [], activo: false };
 const NOMBRES_MESES = {
-'enero': 1, 'ene': 1, 'jan': 1, 'january': 1, 'janvier': 1, 'janero': 1,
-'febrero': 2, 'feb': 2, 'february': 2, 'fevrier': 2, 'febr': 2,
-'marzo': 3, 'mar': 3, 'march': 3, 'mars': 3, 'mrz': 3,
-'abril': 4, 'abr': 4, 'apr': 4, 'april': 4, 'avril': 4, 'abl': 4,
-'mayo': 5, 'may': 5, 'mai': 5,
-'junio': 6, 'jun': 6, 'june': 6, 'juin': 6,
-'julio': 7, 'jul': 7, 'july': 7, 'juillet': 7, 'jullio': 7,
-'agosto': 8, 'ago': 8, 'aug': 8, 'august': 8, 'aout': 8, 'agto': 8,
-'septiembre': 9, 'sep': 9, 'sept': 9, 'september': 9, 'septembre': 9, 'setiembre': 9, 'set': 9, 'septbre': 9,
-'octubre': 10, 'oct': 10, 'october': 10, 'octobre': 10, 'octbre': 10,
-'noviembre': 11, 'nov': 11, 'november': 11, 'novembre': 11, 'novbre': 11, 'noviember': 11,
-'diciembre': 12, 'dic': 12, 'dec': 12, 'december': 12, 'decembre': 12, 'dicbre': 12, 'disiembre': 12
+'enero': 1, 'ene': 1, 'jan': 1, 'january': 1,
+'febrero': 2, 'feb': 2, 'february': 2,
+'marzo': 3, 'mar': 3, 'march': 3,
+'abril': 4, 'abr': 4, 'apr': 4, 'april': 4,
+'mayo': 5, 'may': 5,
+'junio': 6, 'jun': 6, 'june': 6,
+'julio': 7, 'jul': 7, 'july': 7,
+'agosto': 8, 'ago': 8, 'aug': 8, 'august': 8,
+'septiembre': 9, 'sep': 9, 'sept': 9, 'september': 9, 'setiembre': 9,
+'octubre': 10, 'oct': 10, 'october': 10,
+'noviembre': 11, 'nov': 11, 'november': 11,
+'diciembre': 12, 'dic': 12, 'dec': 12, 'december': 12
 };
 const ALIAS_NACIONALIDADES = {
 'dominicana': ['dominicana', 'republica dominicana', 'rd', 'dominican', 'dom'],
-'haitiana': ['haitiana', 'haiti', 'haitian', 'hayitiana'],
-'venezolana': ['venezolana', 'venezuela', 'venezolan', 'venez'],
-'colombiana': ['colombiana', 'colombia', 'colombian'],
-'puertorriquena': ['puertorriquena', 'puertorriqueña', 'puerto rico', 'pr'],
-'cubana': ['cubana', 'cuba', 'cuban'],
-'estadounidense': ['estadounidense', 'estados unidos', 'usa', 'american', 'americano', 'americana', 'eeuu', 'norteamericana'],
-'mexicana': ['mexicana', 'mexico', 'méxico', 'mexican'],
-'espanola': ['espanola', 'española', 'españa', 'espana', 'spanish'],
-'italiana': ['italiana', 'italia', 'italian'],
-'francesa': ['francesa', 'francia', 'french'],
-'alemana': ['alemana', 'alemania', 'german'],
-'china': ['china', 'chino', 'chinese'],
-'japonesa': ['japonesa', 'japon', 'japanese'],
-'brasileña': ['brasileña', 'brasil', 'brazilian'],
-'argentina': ['argentina', 'argentino', 'argentin'],
-'chilena': ['chilena', 'chile', 'chilean'],
-'peruana': ['peruana', 'peru', 'perú', 'peruvian'],
-'ecuatoriana': ['ecuatoriana', 'ecuador', 'ecuadorian'],
-'panamena': ['panamena', 'panameña', 'panama', 'panamanian'],
-'costarricense': ['costarricense', 'costa rica', 'costa rican'],
-'guatemalteca': ['guatemalteca', 'guatemala', 'guatemalan'],
-'hondurena': ['hondurena', 'hondureña', 'honduras', 'honduran'],
-'salvadorena': ['salvadorena', 'salvadoreña', 'el salvador', 'salvadoran'],
-'nicaragüense': ['nicaraguense', 'nicaragua', 'nicaraguan'],
-'uruguaya': ['uruguaya', 'uruguay', 'uruguayan'],
-'paraguaya': ['paraguaya', 'paraguay', 'paraguayan'],
-'boliviana': ['boliviana', 'bolivia', 'bolivian'],
-'canadiense': ['canadiense', 'canada', 'canadá', 'canadian'],
-'jamaicana': ['jamaicana', 'jamaica', 'jamaican']
+'haitiana': ['haitiana', 'haiti', 'haitian'],
+'venezolana': ['venezolana', 'venezuela'],
+'colombiana': ['colombiana', 'colombia'],
+'puertorriquena': ['puertorriquena', 'puertorriqueña', 'puerto rico'],
+'cubana': ['cubana', 'cuba'],
+'estadounidense': ['estadounidense', 'estados unidos', 'usa', 'americano', 'americana', 'eeuu'],
+'mexicana': ['mexicana', 'mexico', 'méxico'],
+'espanola': ['espanola', 'española', 'españa', 'espana'],
+'italiana': ['italiana', 'italia'],
+'francesa': ['francesa', 'francia'],
+'alemana': ['alemana', 'alemania'],
+'china': ['china', 'chino'],
+'japonesa': ['japonesa', 'japon'],
+'brasileña': ['brasileña', 'brasil'],
+'argentina': ['argentina', 'argentino'],
+'chilena': ['chilena', 'chile'],
+'peruana': ['peruana', 'peru', 'perú'],
+'ecuatoriana': ['ecuatoriana', 'ecuador'],
+'panamena': ['panamena', 'panameña', 'panama'],
+'costarricense': ['costarricense', 'costa rica'],
+'guatemalteca': ['guatemalteca', 'guatemala'],
+'hondurena': ['hondurena', 'hondureña', 'honduras'],
+'salvadorena': ['salvadorena', 'salvadoreña', 'el salvador'],
+'nicaragüense': ['nicaraguense', 'nicaragua'],
+'uruguaya': ['uruguaya', 'uruguay'],
+'paraguaya': ['paraguaya', 'paraguay'],
+'boliviana': ['boliviana', 'bolivia'],
+'canadiense': ['canadiense', 'canada', 'canadá'],
+'jamaicana': ['jamaicana', 'jamaica']
 };
 const CAMPOS_FORMULARIO = [
 { id: 'nombre', label: '👤 Nombre' }, { id: 'apellido', label: '👤 Apellido' },
@@ -1733,35 +1161,35 @@ const CAMPOS_FORMULARIO = [
 { id: 'emergenciaTelefono', label: '📞 Teléfono Emergencia' }
 ];
 const ALIAS_COLUMNAS = {
-'nombre': ['nombre', 'nombres', 'primer nombre', 'nombre estudiante', 'primer nombre estudiante', 'nombre del estudiante', 'nom', 'nombres estudiante', '1er nombre', 'nombre1', 'nombre 1', 'name', 'first name'],
-'apellido': ['apellido', 'apellidos', 'primer apellido', 'apellido estudiante', 'segundo apellido', 'apellido del estudiante', 'ape', 'apellidos estudiante', '1er apellido', 'apellido1', 'apellido 1', 'last name', 'surname', 'family name'],
-'idEstudiante': ['id', 'id estudiante', 'código', 'codigo', 'sigerd', 'id sigerd', 'matricula', 'matrícula', 'codigo estudiante', 'código estudiante', 'cod', 'cod estudiante', 'cod.', 'no.', 'numero', 'número', 'no estudiante', 'num', 'num estudiante', 'id alumno', 'codigo alumno', 'código alumno', 'student id', 'code'],
-'nacionalidad': ['nacionalidad', 'pais', 'país', 'nacionalidad estudiante', 'nacionalidad del estudiante', 'nacionalidad alumno', 'nation', 'country', 'ciudadania', 'ciudadanía'],
-'parentescoEstudiante': ['parentesco', 'relacion', 'relación', 'con quien vive', 'vive con', 'parentesco estudiante', 'relacion estudiante', 'relación estudiante', 'parentezco', 'convive con', 'quien vive', 'quién vive'],
-'sexo': ['sexo', 'género', 'genero', 'sexo estudiante', 'genero estudiante', 'género estudiante', 'm/f', 'masculino/femenino', 'sex'],
-'fechaNacimiento': ['fecha nacimiento', 'fecha de nacimiento', 'fec. nac.', 'fec nac', 'nacimiento', 'fecha_nacimiento', 'fec. nac', 'fecha nac', 'fecha nac.', 'fnac', 'f. nac', 'f.nac', 'dob', 'birth date', 'birthdate', 'fecha de nac', 'dia de nacimiento', 'dia nacimiento', 'fecha nacimento'],
-'libro': ['libro', 'n° libro', 'no libro', 'numero libro', 'nro libro', 'num libro', 'libro registro', 'n libro', 'no. libro'],
-'folio': ['folio', 'n° folio', 'no folio', 'numero folio', 'nro folio', 'num folio', 'folio registro', 'n folio', 'no. folio'],
-'direccionEstudiante': ['direccion', 'dirección', 'domicilio', 'direccion estudiante', 'dirección estudiante', 'dirección del estudiante', 'direccion del estudiante', 'residencia', 'calle', 'address', 'domicilio estudiante', 'direccion alumno', 'dirección alumno'],
-'provincia': ['provincia', 'prov', 'prov.', 'provincia estudiante', 'provincia residencia', 'provincia domicilio'],
-'municipio': ['municipio', 'mun', 'mun.', 'municipio estudiante', 'municipio residencia'],
-'barrio': ['barrio', 'sector', 'paraje', 'comunidad', 'barrio estudiante', 'sector estudiante', 'zona', 'localidad', 'comunidad estudiante'],
-'telefono': ['telefono', 'teléfono', 'tel', 'celular', 'telefono estudiante', 'teléfono estudiante', 'tel estudiante', 'celular estudiante', 'phone', 'cel', 'cel.', 'telefono del estudiante', 'teléfono del estudiante', 'no telefono', 'número teléfono', 'numero telefono'],
-'nuevoInscrito': ['fecha inscrito', 'fecha nuevo inscrito', 'fecha de inscripcion', 'fecha inscripción', 'inscrito', 'fecha inscripcion', 'fecha de inscripción', 'fecha ingreso', 'fecha de ingreso', 'dia inscrito', 'fecha nuevo ingreso'],
-'retirado': ['fecha retirado', 'fecha retiro', 'fecha de retiro', 'retirado', 'fecha de retirado', 'dia retirado', 'dia retiro'],
-'condicion': ['condicion', 'condición', 'estado', 'tipo estudiante', 'estado estudiante', 'condicion estudiante', 'condición estudiante', 'tipo', 'status', 'condicion inicial', 'condición inicial'],
-'preprimario': ['preprimario', 'realizo preprimario', 'realizó preprimario', 'pre-primario', 'educacion inicial', 'educación inicial', 'nivel inicial', 'pre kinder'],
-'neae': ['neae', 'necesidades especiales', 'nee', 'necesidades educativas', 'nee estudiante', 'necesidad especial', 'neae estudiante', 'necesidades de apoyo', 'apoyo educativo'],
-'enfermedades': ['enfermedades', 'alergias', 'enfermedad', 'alergia', 'enfermedades estudiante', 'alergias estudiante', 'condicion salud', 'condición de salud', 'salud', 'enfermo', 'alergico', 'alérgico'],
-'medicamentos': ['medicamentos', 'medicacion', 'medicación', 'medicina', 'medicamentos estudiante', 'medicación estudiante', 'tratamiento', 'medicinas', 'farmacos', 'fármacos'],
-'tutorTipo': ['tutor', 'tipo tutor', 'parentesco tutor', 'representante', 'padre madre tutor', 'tutor legal', 'tipo de tutor', 'representante legal', 'encargado', 'acudiente', 'guardian', 'guardián', 'tipo representante'],
-'tutorCedula': ['cedula tutor', 'cédula tutor', 'cedula representante', 'id tutor', 'cedula padre', 'cédula padre', 'cedula del tutor', 'cédula del tutor', 'id representante', 'cedula representante legal', 'cédula representante', 'cedula encargato', 'cédula encargado'],
-'tutorDireccion': ['direccion tutor', 'dirección tutor', 'domicilio tutor', 'direccion representante', 'dirección del tutor', 'direccion del tutor', 'domicilio representante', 'direccion representante legal'],
-'tutorTelefono': ['telefono tutor', 'teléfono tutor', 'celular tutor', 'telefono representante', 'teléfono del tutor', 'telefono del tutor', 'celular representante', 'telefono representante legal', 'tel tutor'],
-'tutorEscolaridad': ['escolaridad tutor', 'nivel educativo tutor', 'estudios tutor', 'escolaridad', 'nivel educativo', 'nivel de escolaridad', 'grado estudios', 'escolaridad representante', 'educacion tutor', 'educación tutor'],
-'tutorOcupacion': ['ocupacion tutor', 'oficio tutor', 'ocupación tutor', 'trabajo tutor', 'ocupacion', 'oficio', 'profesion', 'profesión', 'ocupacion representante', 'trabajo', 'empleo', 'ocupacion del tutor'],
-'emergenciaNombre': ['nombre emergencia', 'contacto emergencia', 'emergencia nombre', 'nombre de emergencia', 'contacto de emergencia', 'persona emergencia', 'contacto emergencias', 'nombre contacto emergencia'],
-'emergenciaTelefono': ['telefono emergencia', 'teléfono emergencia', 'tel emergencia', 'telefono de emergencia', 'teléfono de emergencia', 'celular emergencia', 'tel emergencias', 'telefono contacto emergencia']
+'nombre': ['nombre', 'nombres', 'primer nombre', 'nombre estudiante', 'nombre del estudiante', 'nom', 'nombres estudiante', 'name', 'first name'],
+'apellido': ['apellido', 'apellidos', 'primer apellido', 'apellido estudiante', 'apellido del estudiante', 'ape', 'last name', 'surname', 'family name'],
+'idEstudiante': ['id', 'id estudiante', 'código', 'codigo', 'sigerd', 'id sigerd', 'matricula', 'matrícula', 'codigo estudiante', 'cod', 'student id', 'code'],
+'nacionalidad': ['nacionalidad', 'pais', 'país', 'nacionalidad estudiante', 'nation', 'country'],
+'parentescoEstudiante': ['parentesco', 'relacion', 'relación', 'con quien vive', 'vive con', 'parentesco estudiante', 'convive con'],
+'sexo': ['sexo', 'género', 'genero', 'sexo estudiante', 'sex'],
+'fechaNacimiento': ['fecha nacimiento', 'fecha de nacimiento', 'fec. nac.', 'nacimiento', 'fecha_nacimiento', 'fnac', 'dob', 'birth date'],
+'libro': ['libro', 'n° libro', 'no libro', 'numero libro', 'libro registro'],
+'folio': ['folio', 'n° folio', 'no folio', 'numero folio', 'folio registro'],
+'direccionEstudiante': ['direccion', 'dirección', 'domicilio', 'direccion estudiante', 'residencia', 'calle', 'address'],
+'provincia': ['provincia', 'prov', 'provincia estudiante'],
+'municipio': ['municipio', 'mun', 'municipio estudiante'],
+'barrio': ['barrio', 'sector', 'paraje', 'comunidad', 'barrio estudiante', 'zona'],
+'telefono': ['telefono', 'teléfono', 'tel', 'celular', 'telefono estudiante', 'phone', 'cel'],
+'nuevoInscrito': ['fecha inscrito', 'fecha nuevo inscrito', 'fecha de inscripcion', 'fecha inscripción', 'inscrito', 'fecha ingreso'],
+'retirado': ['fecha retirado', 'fecha retiro', 'fecha de retiro', 'retirado'],
+'condicion': ['condicion', 'condición', 'estado', 'tipo estudiante', 'condicion inicial'],
+'preprimario': ['preprimario', 'realizo preprimario', 'pre-primario', 'educacion inicial'],
+'neae': ['neae', 'necesidades especiales', 'nee', 'necesidades educativas'],
+'enfermedades': ['enfermedades', 'alergias', 'enfermedad', 'alergia', 'salud'],
+'medicamentos': ['medicamentos', 'medicacion', 'medicación', 'medicina', 'tratamiento'],
+'tutorTipo': ['tutor', 'tipo tutor', 'parentesco tutor', 'representante', 'padre madre tutor', 'encargado'],
+'tutorCedula': ['cedula tutor', 'cédula tutor', 'cedula representante', 'id tutor', 'cedula padre'],
+'tutorDireccion': ['direccion tutor', 'dirección tutor', 'domicilio tutor', 'direccion representante'],
+'tutorTelefono': ['telefono tutor', 'teléfono tutor', 'celular tutor', 'telefono representante'],
+'tutorEscolaridad': ['escolaridad tutor', 'nivel educativo tutor', 'escolaridad', 'nivel educativo'],
+'tutorOcupacion': ['ocupacion tutor', 'oficio tutor', 'ocupación tutor', 'ocupacion', 'profesion', 'profesión'],
+'emergenciaNombre': ['nombre emergencia', 'contacto emergencia', 'emergencia nombre', 'nombre de emergencia'],
+'emergenciaTelefono': ['telefono emergencia', 'teléfono emergencia', 'tel emergencia', 'telefono de emergencia']
 };
 const btnSubirListado = document.getElementById('btnSubirListado');
 const inputArchivoListado = document.getElementById('inputArchivoListado');
@@ -1815,8 +1243,6 @@ return;
 }
 ListadoEstudiantes.columnasArchivo = Object.keys(jsonDatos[0]);
 ListadoEstudiantes.datos = jsonDatos;
-console.log('📋 PRIMER ESTUDIANTE:', jsonDatos[0]);
-console.log('📋 COLUMNAS:', ListadoEstudiantes.columnasArchivo);
 mostrarToast(`✅ Archivo cargado: ${jsonDatos.length} estudiantes detectados`);
 abrirModalMapeo();
 } catch (err) {
@@ -2220,7 +1646,7 @@ if (indice < 0 || indice >= ListadoEstudiantes.datos.length) return;
 ListadoEstudiantes.indiceActual = indice;
 const est = ListadoEstudiantes.datos[indice];
 limpiarFormularioRapido();
-const camposTexto = ['nombre', 'apellido', 'idEstudiante', 'libro', 'folio', 'direccionEstudiante', 'telefono', 'tutorTipo', 'tutorCedula', 'tutorDireccion', 'tutorTelefono', 'emergenciaNombre', 'emergenciaTelefono', 'enfermedades', 'medicamentos'];
+const camposTexto = ['nombre', 'apellido', 'idEstudiante', 'libro', 'folio', 'direccionEstudiante', 'telefono', 'tutorTipo', 'tutorCedula', 'tutorDireccion', 'tutorTelefono', 'emergenciaNombre', 'emergenciaTelefono'];
 camposTexto.forEach(id => {
 const input = document.getElementById(id);
 if (input) { const valor = obtenerValorCampo(est, id); if (valor) input.value = valor; }
@@ -2323,104 +1749,27 @@ window.cargarEstudianteDelListado = function(indice) { cargarEstudianteEnFormula
 window.obtenerEstudianteActual = function() { return ListadoEstudiantes.datos[ListadoEstudiantes.indiceActual] || null; };
 })();
 </script>
-<!-- ==========================================
-LÓGICA PRINCIPAL DEL FORMULARIO (FIREBASE ONLY)
-========================================== -->
 <script>
-// ==========================================
-// ✅ FUNCIÓN HELPER: VALIDAR CONEXIÓN FIREBASE
-// Se usa en TODAS las funciones que llaman a Firestore
-// ==========================================
-function validarConexionFirebase() {
-    if (!window.db) {
-        console.error('❌ window.db NO está definido. Firebase no se inicializó correctamente.');
-        return { valido: false, error: 'La conexión con Firebase no está disponible. Recarga la página o verifica firebase-config.js' };
-    }
-    if (!window.firestore) {
-        console.error('❌ window.firestore NO está definido.');
-        return { valido: false, error: 'Firestore no está disponible. Recarga la página.' };
-    }
-    if (!window.firestore.collection || typeof window.firestore.collection !== 'function') {
-        console.error('❌ La función collection() no está disponible en window.firestore.');
-        return { valido: false, error: 'La función collection() no está disponible. Verifica firebase-config.js' };
-    }
-    // Verificar que db sea una instancia válida de Firestore (no null, no undefined, no string)
-    if (typeof window.db !== 'object' || window.db === null) {
-        console.error('❌ window.db no es una referencia válida de Firestore:', typeof window.db);
-        return { valido: false, error: 'La referencia a Firebase no es válida.' };
-    }
-    console.log('✅ Conexión Firebase validada correctamente');
-    return { valido: true, db: window.db, firestore: window.firestore };
+const STORAGE_KEY_ESTUDIANTES = 'minerd_estudiantes_local';
+function obtenerDocenteUid() { return 'docente_local'; }
+function generarUID() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+function generarDocId(docenteUid, nombre, apellido, grado, seccion, uid) {
+const clean = (str) => String(str || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").substring(0, 15).toUpperCase();
+return `${clean(docenteUid || 'anonimo')}_${clean(nombre || 'SIN')}_${clean(apellido || 'NOMBRE')}_${clean(grado || 'GRADO')}_${clean(seccion || 'SEC')}_${clean(uid || Date.now())}`;
 }
-
-// ==========================================
-// 1. FUNCIÓN GLOBAL PARA ELIMINAR DATOS DEL DOCENTE (Punto 1)
-// ==========================================
-window.eliminarDatosDocenteCompleto = async function(docenteUid) {
-if (!docenteUid) return { exito: false, error: "UID de docente requerido" };
-
-// ✅ VALIDACIÓN FIREBASE
-const validacion = validarConexionFirebase();
-if (!validacion.valido) {
-    return { exito: false, error: validacion.error };
-}
-
-try {
-const { db } = validacion;
-const { collection, query, where, getDocs, deleteDoc, doc } = validacion.firestore;
-const { getStorage, ref, deleteObject } = window.storage;
-const storage = getStorage();
-const colecciones = ["estudiantes", "portadas", "boletines", "asistencia", "evaluaciones"];
-let totalEliminados = 0;
-for (const col of colecciones) {
-const q = query(collection(db, col), where("docenteUid", "==", docenteUid));
-const snapshot = await getDocs(q);
-const batchPromises = [];
-snapshot.forEach((document) => {
-const data = document.data();
-// Si es estudiante, borrar su foto de Storage
-if (col === "estudiantes" && data.fotoStoragePath) {
-batchPromises.push(deleteObject(ref(storage, data.fotoStoragePath)).catch(e => console.warn("No se pudo borrar foto:", e)));
-}
-batchPromises.push(deleteDoc(doc(db, col, document.id)));
-totalEliminados++;
-});
-await Promise.all(batchPromises);
-}
-console.log(`✅ Eliminados ${totalEliminados} documentos asociados al docente ${docenteUid}`);
-return { exito: true, total: totalEliminados };
-} catch (error) {
-console.error("❌ Error eliminando datos del docente:", error);
-return { exito: false, error: error.message };
-}
-};
-// ==========================================
-// 2. MÓDULO FORMULARIO SIGERD (Puntos 2, 3, 4)
-// ==========================================
 const FormularioSigerd = (function() {
 'use strict';
-let datosParajeBarrio = null;
 let contadorOrden = 1;
 let registros = [];
 let modoEdicion = false;
 let indiceEdicion = -1;
 let ordenAZActivo = false;
 let archivoFotoSeleccionado = null;
-let sistemaFotoInicializado = false;
-let edadConfirmada = false;
-let edadActualDetectada = null;
 let elementos = {};
 const NACIONALIDAD_POR_DEFECTO = 'DOMINICANO/A';
 const NACIONALIDADES = ['DOMINICANO/A', 'HAITIANO/A', 'AFRICANO/A', 'ANTIGUANO/A', 'ARGENTINO/A', 'ASIÁTICO/A', 'BAHAMEÑO/A', 'BARBADENSE', 'BELICEÑO/A', 'BOLIVIANO/A', 'BRASILEÑO/A', 'CANADIENSE', 'CHILENO/A', 'COLOMBIANO/A', 'COSTARRICENSE', 'CUBANO/A', 'DOMINIQUÉS/A', 'ECUATORIANO/A', 'EUROPEO/A', 'GRANADINO/A', 'GUATEMALTECO/A', 'GUYANÉS/A', 'HONDUREÑO/A', 'JAMAICANO/A', 'MEXICANO/A', 'NICARAGÜENSE', 'OCEANIANO/A', 'OTRO', 'PANAMEÑO/A', 'PARAGUAYO/A', 'PERUANO/A', 'SALVADOREÑO/A', 'SANCRISTOBALEÑO/A', 'SANTALUCENSE/A', 'SANVICENTINO/A', 'SURINAMÉS/A', 'TRINITARIO/A', 'URUGUAYO/A', 'VENEZOLANO/A'];
 const PARENTESCOS = ['PADRE', 'MADRE', 'TUTOR(A)', 'ABUELO(A)', 'HERMANO(A)', 'TÍO(A)', 'PRIMO(A)', 'VECINO(A)', 'AMIGO(A)', 'ENCARGADO(A)', 'OTRO'];
-const EDADES_POR_GRADO = { 1: { oficial: 6, min: 5, max: 7, nombre: '1er Grado' }, 2: { oficial: 7, min: 6, max: 8, nombre: '2do Grado' }, 3: { oficial: 8, min: 7, max: 9, nombre: '3er Grado' }, 4: { oficial: 9, min: 8, max: 10, nombre: '4to Grado' }, 5: { oficial: 10, min: 9, max: 11, nombre: '5to Grado' }, 6: { oficial: 11, min: 10, max: 12, nombre: '6to Grado' } };
 function esc(valor) { if (!valor && valor !== 0) return ''; return String(valor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function generarUID() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
-// Genera un ID único y determinista para evitar duplicados (Punto 4)
-function generarDocId(docenteUid, nombre, apellido, grado, seccion) {
-const clean = (str) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").substring(0, 15).toUpperCase();
-return `${clean(docenteUid || 'anonimo')}_${clean(nombre || 'SIN')}_${clean(apellido || 'NOMBRE')}_${clean(grado || 'GRADO')}_${clean(seccion || 'SEC')}`;
-}
 function obtenerGrupoActual() {
 const urlParams = new URLSearchParams(window.location.search);
 return {
@@ -2429,70 +1778,56 @@ seccion: (urlParams.get('seccion') || 'A').trim().toUpperCase(),
 tanda: (urlParams.get('tanda') || 'MATUTINA').trim().toUpperCase()
 };
 }
+function tieneParametrosURL() {
+const urlParams = new URLSearchParams(window.location.search);
+return urlParams.has('grado') || urlParams.has('seccion') || urlParams.has('tanda');
+}
 function obtenerRegistrosFiltrados() {
+if (!tieneParametrosURL()) return registros;
 const grupo = obtenerGrupoActual();
-return registros.filter(r => (r.grado || '').toUpperCase() === grupo.grado && (r.seccion || '').toUpperCase() === grupo.seccion && (r.tanda || '').toUpperCase() === grupo.tanda);
-}
-// CARGA EN TIEMPO REAL DESDE FIREBASE (Punto 2)
-// ✅ CORREGIDO: Validación robusta antes de usar collection()
-async function cargarRegistrosDesdeFirebase() {
-try {
-mostrarMensaje('🔄 Conectando a la base de datos en tiempo real...', 'info');
-
-// ✅ VALIDACIÓN FIREBASE - DETIENE TODO SI FALLA
-const validacion = validarConexionFirebase();
-if (!validacion.valido) {
-    mostrarMensaje('❌ ' + validacion.error, 'error');
-    return;
-}
-
-const { db, firestore } = validacion;
-const { collection, query, where, onSnapshot } = firestore;
-const { auth } = window;
-
-const grupo = obtenerGrupoActual();
-const docenteUid = auth?.currentUser?.uid || 'anonimo';
-
-console.log('🔍 Parámetros de consulta Firebase:', { docenteUid, grupo });
-console.log('🔍 Tipo de db:', typeof db, '| Es objeto:', db !== null && typeof db === 'object');
-
-const q = query(
-collection(db, "estudiantes"),
-where("docenteUid", "==", docenteUid),
-where("grado", "==", grupo.grado),
-where("seccion", "==", grupo.seccion),
-where("tanda", "==", grupo.tanda)
+return registros.filter(r =>
+(r.grado || '').toUpperCase() === grupo.grado &&
+(r.seccion || '').toUpperCase() === grupo.seccion &&
+(r.tanda || '').toUpperCase() === grupo.tanda
 );
-onSnapshot(q, (querySnapshot) => {
-registros = [];
-querySnapshot.forEach((docSnapshot) => {
-let data = docSnapshot.data();
-data.docId = docSnapshot.id; // Guardar el ID del documento
-if (!data.uid) data.uid = generarUID();
-registros.push(data);
+}
+function guardarOrdenesEnLocal() {
+try {
+const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+registros.forEach(reg => {
+const idx = todos.findIndex(t => t.docId === reg.docId);
+if (idx >= 0) todos[idx].orden = reg.orden;
 });
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
+} catch (e) {
+console.warn('No se pudo guardar el orden:', e);
+}
+}
+function cargarRegistrosDesdeLocal() {
+try {
+const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+if (tieneParametrosURL()) {
+const grupo = obtenerGrupoActual();
+registros = todos.filter(r =>
+(r.grado || '').toUpperCase() === grupo.grado &&
+(r.seccion || '').toUpperCase() === grupo.seccion &&
+(r.tanda || '').toUpperCase() === grupo.tanda
+);
+} else {
+registros = todos;
+}
+registros.forEach(r => { if (!r.uid) r.uid = generarUID(); });
 reasignarOrdenes();
 renderizarTabla();
 actualizarContadorOrden();
 actualizarBotonOrdenarAZ();
 if (!window.firebaseLoaded) {
 window.firebaseLoaded = true;
-mostrarMensaje(`✅ ${registros.length} estudiantes cargados en tiempo real.`, 'success');
+mostrarMensaje(`✅ ${registros.length} estudiantes cargados (modo local).`, 'success');
 }
-}, (error) => {
-console.error("❌ Error escuchando cambios en Firebase:", error);
-let mensajeError = '❌ Error de conexión en tiempo real.';
-if (error.code === 'failed-precondition') {
-    mensajeError = '⚠️ Falta índice compuesto en Firestore. Abre la consola (F12) para ver el enlace de creación.';
-    console.error('👉 ENLACE PARA CREAR ÍNDICE:', error.message);
-} else if (error.code === 'permission-denied') {
-    mensajeError = '🔒 Permisos denegados en Firestore.';
-}
-mostrarMensaje(mensajeError, 'error');
-});
-} catch (error) {
-console.error("❌ Error cargando de Firebase:", error);
-mostrarMensaje('❌ Error de conexión. Verifique su internet. Detalle: ' + error.message, 'error');
+} catch (e) {
+console.error('Error cargando localStorage:', e);
+mostrarMensaje('❌ Error al cargar el historial local.', 'error');
 }
 }
 function reasignarOrdenes() {
@@ -2574,110 +1909,79 @@ if (!isNaN(idx) && idx >= 0 && idx < registros.length) eliminarRegistro(idx);
 elementos.tablaBody.appendChild(tr);
 });
 }
-// ✅ CORREGIDO: Validación Firebase antes de guardar
 async function guardarRegistro() {
 if (!validarFormularioCompleto()) return;
-
-// ✅ VALIDACIÓN FIREBASE - DETIENE EL GUARDADO SI FALLA
-const validacion = validarConexionFirebase();
-if (!validacion.valido) {
-    mostrarMensaje('❌ ' + validacion.error, 'error');
-    return;
-}
-
 const datos = construirObjetoRegistro();
-const { db, firestore } = validacion;
-const { auth } = window;
-const docenteUid = auth?.currentUser?.uid || 'anonimo';
+const docenteUid = obtenerDocenteUid();
+const uidNuevo = generarUID();
+const docId = generarDocId(docenteUid, datos.nombre, datos.apellido, datos.grado, datos.seccion, uidNuevo);
 let fotoUrl = null;
 let fotoStoragePath = null;
-// SUBIDA DE FOTO A FIREBASE STORAGE (Punto 3)
 if (archivoFotoSeleccionado) {
-mostrarMensaje('📤 Subiendo foto a Firebase Storage...', 'info');
 try {
-const { getStorage, ref, uploadBytes, getDownloadURL } = window.storage;
-const storage = getStorage();
-const clean = (str) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-const fotoId = `${clean(datos.nombre)}_${clean(datos.apellido)}_${Date.now()}`;
-fotoStoragePath = `fotos_estudiantes/${docenteUid}/${fotoId}.jpg`;
-const storageRef = ref(storage, fotoStoragePath);
-await uploadBytes(storageRef, archivoFotoSeleccionado);
-fotoUrl = await getDownloadURL(storageRef);
+fotoUrl = await new Promise((resolve, reject) => {
+const reader = new FileReader();
+reader.onload = e => resolve(e.target.result);
+reader.onerror = reject;
+reader.readAsDataURL(archivoFotoSeleccionado);
+});
+fotoStoragePath = 'local';
 } catch (e) {
-console.error("Error subiendo foto:", e);
-mostrarMensaje('⚠️ Foto no pudo subirse, se guardará sin ella.', 'warning');
+console.warn('No se pudo procesar la foto:', e);
 }
 }
-// Generar docId único para evitar duplicados (Punto 4)
-const docId = generarDocId(docenteUid, datos.nombre, datos.apellido, datos.grado, datos.seccion);
 const registro = {
 ...datos,
-uid: generarUID(),
+uid: uidNuevo,
 docId: docId,
 docenteUid: docenteUid,
 orden: '0',
 fecha: obtenerFecha(),
 fotoUrl: fotoUrl,
 fotoStoragePath: fotoStoragePath,
-sincronizadoEnFirebase: new Date().toISOString()
+sincronizadoEnFirebase: null
 };
 try {
-mostrarMensaje('💾 Guardando en la base de datos...', 'info');
-const { doc, setDoc } = firestore;
-// setDoc con merge: true garantiza que si el docId ya existe, se actualiza en lugar de duplicar
-await setDoc(doc(db, "estudiantes", docId), registro, { merge: true });
+const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+todos.push(registro);
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
 registros.push(registro);
 reasignarOrdenes();
+guardarOrdenesEnLocal();
 renderizarTabla();
 actualizarContadorOrden();
 actualizarBotonOrdenarAZ();
-mostrarMensaje(`✅ Registro guardado exitosamente.
-Número de orden: ${registro.orden}
-Nombre: ${registro.nombre} ${registro.apellido}`, 'success');
+mostrarMensaje(
+`✅ Registro guardado exitosamente.\nNúmero de orden: ${registro.orden}\nNombre: ${registro.nombre} ${registro.apellido}`,
+'success'
+);
 limpiarFormulario();
 } catch (error) {
-console.error(error);
-mostrarMensaje('❌ Error al guardar en Firebase: ' + error.message, 'error');
+console.error('Error guardando en localStorage:', error);
+mostrarMensaje('❌ Error al guardar: ' + error.message, 'error');
 }
 }
-// ✅ CORREGIDO: Validación Firebase antes de eliminar
 async function eliminarRegistro(index) {
 if (index < 0 || index >= registros.length) return;
 const reg = registros[index];
 const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
-if (confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) {
-
-    // ✅ VALIDACIÓN FIREBASE
-    const validacion = validarConexionFirebase();
-    if (!validacion.valido) {
-        mostrarMensaje('❌ ' + validacion.error, 'error');
-        return;
-    }
-
-    try {
-    mostrarMensaje('🗑️ Eliminando de la base de datos...', 'info');
-    const { db, firestore } = validacion;
-    const { doc, deleteDoc } = firestore;
-    if (reg.docId) await deleteDoc(doc(db, "estudiantes", reg.docId));
-    // Borrar foto de Storage si existe
-    if (reg.fotoStoragePath) {
-    try {
-    const { getStorage, ref, deleteObject } = window.storage;
-    await deleteObject(ref(getStorage(), reg.fotoStoragePath));
-    } catch(e) { console.warn("No se pudo borrar la foto:", e); }
-    }
-    registros.splice(index, 1);
-    reasignarOrdenes();
-    renderizarTabla();
-    actualizarContadorOrden();
-    actualizarBotonOrdenarAZ();
-    if (modoEdicion && indiceEdicion === index) cancelarEdicion();
-    else if (modoEdicion && indiceEdicion > index) indiceEdicion--;
-    mostrarMensaje(`✅ Registro eliminado exitosamente.`, 'success');
-    } catch (error) {
-    console.error("Error eliminando:", error);
-    mostrarMensaje('❌ Error al eliminar el registro.', 'error');
-    }
+if (!confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) return;
+try {
+let todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+todos = todos.filter(t => t.docId !== reg.docId);
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
+registros.splice(index, 1);
+reasignarOrdenes();
+guardarOrdenesEnLocal();
+renderizarTabla();
+actualizarContadorOrden();
+actualizarBotonOrdenarAZ();
+if (modoEdicion && indiceEdicion === index) cancelarEdicion();
+else if (modoEdicion && indiceEdicion > index) indiceEdicion--;
+mostrarMensaje(`✅ Registro eliminado exitosamente.`, 'success');
+} catch (error) {
+console.error('Error eliminando:', error);
+mostrarMensaje('❌ Error al eliminar el registro.', 'error');
 }
 }
 function construirObjetoRegistro() {
@@ -2738,12 +2042,6 @@ if (elementos.emergenciaNombreInput) elementos.emergenciaNombreInput.value = '';
 if (elementos.emergenciaTelefonoInput) elementos.emergenciaTelefonoInput.value = '';
 document.querySelectorAll('input[name="condicion"], input[name="preprimario"]').forEach(cb => cb.checked = false);
 archivoFotoSeleccionado = null;
-const preview = document.getElementById('previewFoto');
-const estado = document.getElementById('estadoFoto');
-const inputNuevo = document.getElementById('inputFoto');
-if (preview) { preview.src = ''; preview.style.display = 'none'; }
-if (estado) estado.textContent = '';
-if (inputNuevo) inputNuevo.value = '';
 const imgPrincipal = document.getElementById('fotoImagen');
 if (imgPrincipal) { imgPrincipal.src = ''; imgPrincipal.style.display = 'none'; imgPrincipal.classList.remove('mostrar'); }
 const placeholder = document.querySelector('.foto-placeholder');
@@ -2805,8 +2103,7 @@ if(sel) { sel.innerHTML = '<option value="">Año</option>'; const actual = new D
 elementos.diaNacimiento.addEventListener('change', calcularEdad);
 elementos.mesNacimiento.addEventListener('change', calcularEdad);
 elementos.anoNacimiento.addEventListener('change', calcularEdad);
-// INICIALIZAR CARGA DESDE FIREBASE
-cargarRegistrosDesdeFirebase();
+cargarRegistrosDesdeLocal();
 elementos.btnGuardar.addEventListener('click', guardarRegistro);
 document.getElementById('btnVerHistorial')?.addEventListener('click', () => { document.getElementById('seccionFormulario').style.display = 'none'; document.getElementById('seccionTabla').style.display = 'block'; renderizarTabla(); });
 document.getElementById('btnVolverFormulario')?.addEventListener('click', () => { document.getElementById('seccionTabla').style.display = 'none'; document.getElementById('seccionFormulario').style.display = 'block'; });
@@ -2816,7 +2113,22 @@ ordenAZActivo = !ordenAZActivo;
 renderizarTabla();
 this.textContent = ordenAZActivo ? '✅ Ordenado A-Z' : '🔤 Ordenar A-Z (Nombre)';
 });
-// Inicializar foto
+document.getElementById('btnResetOrden')?.addEventListener('click', function() {
+if (confirm('¿Reiniciar el conteo de orden a 1?')) {
+contadorOrden = 1;
+if (elementos.ordenInput) elementos.ordenInput.value = 1;
+mostrarMensaje('🔄 Conteo reiniciado a 1', 'info');
+}
+});
+document.getElementById('btnLimpiarTabla')?.addEventListener('click', function() {
+if (confirm('⚠️ ¿Eliminar TODOS los registros de este grupo? Esta acción no se puede deshacer.')) {
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify([]));
+registros = [];
+renderizarTabla();
+actualizarContadorOrden();
+mostrarMensaje('🗑️ Todos los registros fueron eliminados.', 'success');
+}
+});
 const inputFoto = document.getElementById('inputFoto');
 if (inputFoto) {
 inputFoto.addEventListener('change', function(e) {
@@ -2931,22 +2243,12 @@ const enfermedades = reg.enfermedades.split(',').map(e => e.trim().toUpperCase()
 document.querySelectorAll('input[data-tipo="enfermedad"]').forEach(chk => {
 chk.checked = enfermedades.includes(chk.value.toUpperCase());
 });
-const otraEnf = enfermedades.find(e => !['ASMA', 'ALERGIA AL POLEN', 'ALERGIA A ALIMENTOS', 'ALERGIA A MEDICAMENTOS', 'DIABETES', 'EPILEPSIA', 'CARDIOPATÍA', 'ANEMIA', 'CEFALEA / MIGRAÑA', 'OTRA'].includes(e));
-if (otraEnf && elementos.enfermedadesOtra) {
-elementos.enfermedadesOtra.value = otraEnf;
-elementos.enfermedadesOtra.style.display = 'block';
-}
 }
 if (reg.medicamentos) {
 const medicamentos = reg.medicamentos.split(',').map(m => m.trim().toUpperCase());
 document.querySelectorAll('input[data-tipo="medicamento"]').forEach(chk => {
 chk.checked = medicamentos.includes(chk.value.toUpperCase());
 });
-const otroMed = medicamentos.find(m => !['SALBUTAMOL (INHALADOR)', 'LORATADINA', 'PARACETAMOL', 'IBUPROFENO', 'INSULINA', 'ANTICONVULSIVOS', 'ANTIBIÓTICOS', 'OTRA'].includes(m));
-if (otroMed && elementos.medicamentosOtra) {
-elementos.medicamentosOtra.value = otroMed;
-elementos.medicamentosOtra.style.display = 'block';
-}
 }
 elementos.emergenciaNombreInput.value = reg.emergenciaNombre || '';
 elementos.emergenciaTelefonoInput.value = reg.emergenciaTelefono || '';
@@ -2954,11 +2256,7 @@ document.querySelectorAll('input[name="condicion"]').forEach(cb => { cb.checked 
 document.querySelectorAll('input[name="preprimario"]').forEach(cb => { cb.checked = (cb.value === reg.preprimario); });
 if (reg.fotoUrl) {
 const img = document.getElementById('fotoImagen');
-if (img) {
-img.src = reg.fotoUrl;
-img.style.display = 'block';
-img.classList.add('mostrar');
-}
+if (img) { img.src = reg.fotoUrl; img.style.display = 'block'; img.classList.add('mostrar'); }
 const ph = document.querySelector('.foto-placeholder');
 if (ph) ph.style.display = 'none';
 }
@@ -2980,45 +2278,25 @@ badgeEstado.style.color = '#000';
 document.getElementById('seccionFormulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
 mostrarMensaje(`📝 Editando registro #${reg.orden}: ${reg.nombre} ${reg.apellido}`, 'info');
 }
-// ✅ CORREGIDO: Validación Firebase antes de actualizar
 async function actualizarRegistro(index) {
 if (index < 0 || index >= registros.length) return;
 if (!validarFormularioCompleto()) return;
-
-// ✅ VALIDACIÓN FIREBASE
-const validacion = validarConexionFirebase();
-if (!validacion.valido) {
-    mostrarMensaje('❌ ' + validacion.error, 'error');
-    return;
-}
-
 const regOriginal = registros[index];
 const datosActualizados = construirObjetoRegistro();
-const { db, firestore } = validacion;
-const { auth } = window;
-const docenteUid = auth?.currentUser?.uid || 'anonimo';
+const docenteUid = obtenerDocenteUid();
 let fotoUrl = regOriginal.fotoUrl;
 let fotoStoragePath = regOriginal.fotoStoragePath;
 if (archivoFotoSeleccionado) {
-mostrarMensaje('📤 Subiendo nueva foto...', 'info');
 try {
-const { getStorage, ref, uploadBytes, getDownloadURL } = window.storage;
-const storage = getStorage();
-const clean = (str) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-const fotoId = `${clean(datosActualizados.nombre)}_${clean(datosActualizados.apellido)}_${Date.now()}`;
-fotoStoragePath = `fotos_estudiantes/${docenteUid}/${fotoId}.jpg`;
-const storageRef = ref(storage, fotoStoragePath);
-await uploadBytes(storageRef, archivoFotoSeleccionado);
-fotoUrl = await getDownloadURL(storageRef);
-if (regOriginal.fotoStoragePath && regOriginal.fotoStoragePath !== fotoStoragePath) {
-try {
-const { deleteObject } = window.storage;
-await deleteObject(ref(storage, regOriginal.fotoStoragePath));
-} catch(e) { console.warn("No se pudo borrar foto anterior:", e); }
-}
+fotoUrl = await new Promise((resolve, reject) => {
+const reader = new FileReader();
+reader.onload = e => resolve(e.target.result);
+reader.onerror = reject;
+reader.readAsDataURL(archivoFotoSeleccionado);
+});
+fotoStoragePath = 'local';
 } catch (e) {
-console.error("Error subiendo foto:", e);
-mostrarMensaje('⚠️ Foto no pudo subirse, se mantendrá la anterior.', 'warning');
+console.warn('No se pudo procesar la foto:', e);
 }
 }
 const registroActualizado = {
@@ -3030,19 +2308,21 @@ docenteUid: docenteUid,
 orden: regOriginal.orden,
 fecha: regOriginal.fecha,
 fotoUrl: fotoUrl,
-fotoStoragePath: fotoStoragePath,
-sincronizadoEnFirebase: new Date().toISOString()
+fotoStoragePath: fotoStoragePath
 };
 try {
-mostrarMensaje('💾 Actualizando en la base de datos...', 'info');
-const { doc, setDoc } = firestore;
-await setDoc(doc(db, "estudiantes", regOriginal.docId), registroActualizado, { merge: true });
+const todos = JSON.parse(localStorage.getItem(STORAGE_KEY_ESTUDIANTES) || '[]');
+const idx = todos.findIndex(t => t.docId === regOriginal.docId);
+if (idx >= 0) todos[idx] = registroActualizado;
+else todos.push(registroActualizado);
+localStorage.setItem(STORAGE_KEY_ESTUDIANTES, JSON.stringify(todos));
+cargarRegistrosDesdeLocal();
 mostrarMensaje(`✅ Registro actualizado exitosamente.`, 'success');
 cancelarEdicion();
 limpiarFormulario();
 } catch (error) {
-console.error(error);
-mostrarMensaje('❌ Error al actualizar en Firebase: ' + error.message, 'error');
+console.error('Error actualizando:', error);
+mostrarMensaje('❌ Error al actualizar: ' + error.message, 'error');
 }
 }
 function cancelarEdicion() {
@@ -3062,6 +2342,7 @@ badgeEstado.style.color = '#1a3a6b';
 }
 limpiarFormulario();
 }
+document.getElementById('btnCancelarEdicion')?.addEventListener('click', cancelarEdicion);
 return {
 inicializar: inicializarFormulario,
 limpiarFormulario: limpiarFormulario,
@@ -3069,7 +2350,13 @@ obtenerRegistros: () => registros
 };
 })();
 document.addEventListener('DOMContentLoaded', function() {
-setTimeout(() => { if (typeof FormularioSigerd !== 'undefined') FormularioSigerd.inicializar(); }, 100);
+if (typeof FormularioSigerd !== 'undefined') {
+FormularioSigerd.inicializar();
+} else {
+setTimeout(() => {
+if (typeof FormularioSigerd !== 'undefined') FormularioSigerd.inicializar();
+}, 200);
+}
 });
 </script>
 </body>
