@@ -4,6 +4,7 @@
  * ✅ VERIFICACIÓN DE PORTADA ACTIVA/INACTIVA
  * ✅ SOLO FIREBASE - NO localStorage para datos de portada
  * ✅ DATOS AISLADOS POR CÉDULA DEL DOCENTE
+ * ✅ FIX: En modo admin sin grado, NO redirige al login
  */
 
 const RUTA_BASE = '';
@@ -41,6 +42,7 @@ inicializarModoAdmin();
 
 // ============================================
 // 📚 DETECCIÓN DE GRADO SELECCIONADO
+// ✅ CORREGIDO: En modo admin intenta obtener el grado de los datos guardados
 // ============================================
 let gradoSeleccionado = null;
 let gradoBloqueado = false;
@@ -48,13 +50,45 @@ let seccionAsignada = '';
 let tandaAsignada = '';
 
 function obtenerGradoSeleccionado() {
+    // 1. Verificar en la URL
     const urlParams = new URLSearchParams(window.location.search);
     const gradoUrl = urlParams.get('grado');
-    if (gradoUrl) return decodeURIComponent(gradoUrl);
+    if (gradoUrl) {
+        return decodeURIComponent(gradoUrl);
+    }
+    
+    // ✅ 2. MODO ADMIN: Intentar obtener el grado de los datos guardados del docente
+    if (modoAdmin && cedulaDocenteAdmin) {
+        // Buscar en localStorage primero (datos recientes)
+        try {
+            const clavePorDocente = 'registroGradoData_' + cedulaDocenteAdmin;
+            const guardado = localStorage.getItem(clavePorDocente);
+            if (guardado) {
+                const datos = JSON.parse(guardado);
+                if (datos.grado) {
+                    console.log('🎯 Modo admin: grado obtenido de localStorage:', datos.grado);
+                    return datos.grado;
+                }
+            }
+        } catch (e) {}
+        
+        // Buscar en datosSincronizados
+        try {
+            const sincro = JSON.parse(localStorage.getItem('datosSincronizados') || 'null');
+            if (sincro && sincro.cedulaDocente === cedulaDocenteAdmin && sincro.grado) {
+                console.log('🎯 Modo admin: grado obtenido de datosSincronizados:', sincro.grado);
+                return sincro.grado;
+            }
+        } catch (e) {}
+    }
+    
+    // 3. Verificar en localStorage (sesión normal)
     const sesion = AuthSystem.obtenerSesion();
     if (sesion && sesion.cedula) {
         const gradoGuardado = AuthSystem.obtenerGradoSeleccionado(sesion.cedula);
-        if (gradoGuardado) return gradoGuardado;
+        if (gradoGuardado) {
+            return gradoGuardado;
+        }
     }
     return null;
 }
@@ -83,13 +117,17 @@ async function verificarPortadaActiva() {
     if (window.obtenerPortadaDocenteFirebase) {
       try {
         const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
+        
         if (resultado) {
           const portadaActiva = resultado.portadaActiva;
+          
           console.log('📊 Campo portadaActiva en Firebase:', portadaActiva);
+          
           if (portadaActiva === false) {
             console.log('🚫 Portada DESACTIVADA para docente:', cedula);
             return false;
           }
+          
           console.log('✅ Portada ACTIVA para docente:', cedula);
           return true;
         } else {
@@ -104,8 +142,10 @@ async function verificarPortadaActiva() {
     
     const contrasenas = AuthSystem.obtenerContrasenas();
     const docente = contrasenas.find(c => c.cedula === cedula);
+    
     if (docente) {
       const portadaActiva = docente.portadaActiva;
+      
       if (portadaActiva === false) {
         console.log('🚫 Portada DESACTIVADA (memoria local) para docente:', cedula);
         return false;
@@ -126,6 +166,7 @@ async function verificarPortadaActiva() {
 function mostrarMensajeBloqueoPortada() {
   const container = document.querySelector('.registro-container');
   if (!container) return;
+  
   container.innerHTML = `
     <div style="text-align:center; padding:60px 20px;">
       <div style="font-size:80px; margin-bottom:20px;">🔒</div>
@@ -144,7 +185,9 @@ function mostrarMensajeBloqueoPortada() {
 }
 
 function cerrarSesionYVolver() {
-  if (AuthSystem && AuthSystem.cerrarSesion) AuthSystem.cerrarSesion();
+  if (AuthSystem && AuthSystem.cerrarSesion) {
+    AuthSystem.cerrarSesion();
+  }
   window.location.href = 'index.html';
 }
 
@@ -158,32 +201,65 @@ function cargarSeccionYTanda() {
         console.warn('⚠️ No se encontraron los campos de sección y tanda');
         return { seccion: '', tanda: '' };
     }
+
     const candidatos = [];
+
     try {
         const urlParams = new URLSearchParams(window.location.search);
-        candidatos.push({ nombre: 'URL', seccion: urlParams.get('seccion') ? decodeURIComponent(urlParams.get('seccion')) : '', tanda: urlParams.get('tanda') ? decodeURIComponent(urlParams.get('tanda')) : '' });
+        candidatos.push({
+            nombre: 'URL',
+            seccion: urlParams.get('seccion') ? decodeURIComponent(urlParams.get('seccion')) : '',
+            tanda: urlParams.get('tanda') ? decodeURIComponent(urlParams.get('tanda')) : ''
+        });
+
         const gradoCompleto = JSON.parse(localStorage.getItem('minerd_grado_completo') || 'null');
-        if (gradoCompleto) candidatos.push({ nombre: 'minerd_grado_completo', seccion: gradoCompleto.seccion || '', tanda: gradoCompleto.tanda || '' });
+        if (gradoCompleto) {
+            candidatos.push({
+                nombre: 'minerd_grado_completo',
+                seccion: gradoCompleto.seccion || '',
+                tanda: gradoCompleto.tanda || ''
+            });
+        }
+
         const datosSincronizados = JSON.parse(localStorage.getItem('datosSincronizados') || 'null');
-        if (datosSincronizados) candidatos.push({ nombre: 'datosSincronizados', seccion: datosSincronizados.seccion || '', tanda: datosSincronizados.tanda || '' });
-        candidatos.push({ nombre: 'claves individuales', seccion: localStorage.getItem('minerd_seccion_actual') || '', tanda: localStorage.getItem('minerd_tanda_actual') || '' });
-    } catch (e) { console.warn('⚠️ Error cargando sección y tanda:', e); }
+        if (datosSincronizados) {
+            candidatos.push({
+                nombre: 'datosSincronizados',
+                seccion: datosSincronizados.seccion || '',
+                tanda: datosSincronizados.tanda || ''
+            });
+        }
+
+        candidatos.push({
+            nombre: 'claves individuales',
+            seccion: localStorage.getItem('minerd_seccion_actual') || '',
+            tanda: localStorage.getItem('minerd_tanda_actual') || ''
+        });
+    } catch (e) {
+        console.warn('⚠️ Error cargando sección y tanda:', e);
+    }
+
     let elegido = candidatos.find(c => c.seccion && c.tanda);
     if (!elegido) elegido = candidatos.find(c => c.seccion || c.tanda);
+
     const seccion = elegido ? elegido.seccion : '';
     const tanda = elegido ? elegido.tanda : '';
     const fuente = elegido ? elegido.nombre : 'sin asignar';
+
     seccionAsignada = seccion;
     tandaAsignada = tanda;
     seccionInput.value = seccion || 'Sin asignar';
     tandaInput.value = tanda || 'Sin asignar';
+
     console.log(`📌 SECCIÓN FINAL: "${seccionInput.value}" | TANDA FINAL: "${tandaInput.value}" (fuente: ${fuente})`);
+
     seccionInput.classList.add('campo-bloqueado-permanente');
     tandaInput.classList.add('campo-bloqueado-permanente');
     seccionInput.disabled = true;
     tandaInput.disabled = true;
     seccionInput.readOnly = true;
     tandaInput.readOnly = true;
+
     return { seccion, tanda };
 }
 
@@ -195,7 +271,9 @@ function mostrarBadgeAsignacionCompleta(grado, seccion, tanda) {
     const gradoTexto = document.getElementById('badgeGradoTexto');
     const seccionTexto = document.getElementById('badgeSeccionTexto');
     const tandaTexto = document.getElementById('badgeTandaTexto');
+
     if (!badge || !gradoTexto) return;
+
     if (grado) {
         gradoTexto.textContent = grado;
         seccionTexto.textContent = seccion || 'Sin sección';
@@ -212,16 +290,23 @@ function mostrarBadgeAsignacionCompleta(grado, seccion, tanda) {
 function bloquearGradoSelect(grado) {
     const gradoSelect = document.getElementById('grado');
     if (!gradoSelect) return;
+
     gradoSelect.value = grado;
     gradoSelect.disabled = true;
     gradoSelect.classList.add('bloqueado');
     gradoSelect.classList.remove('error');
     gradoSelect.classList.add('success');
+
     const errorSpan = document.getElementById('errorGrado');
-    if (errorSpan) { errorSpan.textContent = '✅ Grado seleccionado y bloqueado'; errorSpan.style.color = '#28a745'; }
+    if (errorSpan) {
+        errorSpan.textContent = '✅ Grado seleccionado y bloqueado';
+        errorSpan.style.color = '#28a745';
+    }
+
     actualizarGradoVisual(grado);
     mostrarBadgeAsignacionCompleta(grado, seccionAsignada, tandaAsignada);
     gradoSelect.dispatchEvent(new Event('change'));
+
     console.log(`🔒 Grado bloqueado: ${grado}`);
 }
 
@@ -232,7 +317,9 @@ function cambiarGrado() {
     if (confirm('¿Desea cambiar de grado? Se guardarán los datos actuales.')) {
         guardarDatos();
         const sesion = AuthSystem.obtenerSesion();
-        if (sesion && sesion.cedula) AuthSystem.eliminarGradoSeleccionado(sesion.cedula);
+        if (sesion && sesion.cedula) {
+            AuthSystem.eliminarGradoSeleccionado(sesion.cedula);
+        }
         window.top.location.href = 'login.html?action=select_grado';
     }
 }
@@ -242,16 +329,18 @@ function cambiarGrado() {
 // ============================================
 async function guardarDatos() {
     const grado = gradoSeleccionado || obtenerGradoSeleccionado();
-    // ✅ Si es modo admin, usar la cédula del docente seleccionado
     const cedula = modoAdmin && cedulaDocenteAdmin ? cedulaDocenteAdmin : (AuthSystem.obtenerSesion()?.cedula || null);
+
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
         console.warn('⚠️ No hay cédula válida, no se pueden guardar datos');
         return;
     }
+
     let seccionGuardar = seccionAsignada || document.getElementById('seccionAsignada')?.value || '';
     let tandaGuardar = tandaAsignada || document.getElementById('tandaAsignada')?.value || '';
     if (seccionGuardar === 'Sin asignar') seccionGuardar = '';
     if (tandaGuardar === 'Sin asignar') tandaGuardar = '';
+
     const datos = {
         centro: document.getElementById('centroEducativo')?.value || '',
         codigo: document.getElementById('codigo')?.value || '',
@@ -267,6 +356,7 @@ async function guardarDatos() {
         cedulaDocente: cedula,
         timestamp: new Date().toISOString()
     };
+
     if (window.guardarPortadaDocenteFirebase) {
         try {
             await window.guardarPortadaDocenteFirebase(cedula, datos);
@@ -311,19 +401,29 @@ function cargarDatosGrado() {
 // ============================================
 function bloquearCamposFormulario() {
     if (window.adminBloqueoActivo) return;
+
     const camposBloqueables = ['centroEducativo', 'codigo', 'seccionAsignada', 'tandaAsignada', 'regional', 'distrito', 'anioInicio', 'anioFin'];
     camposBloqueables.forEach(id => {
         const campo = document.getElementById(id);
-        if (campo) { campo.disabled = true; campo.style.background = '#f0f0f0'; campo.style.color = '#666'; campo.style.cursor = 'not-allowed'; campo.style.opacity = '0.8'; }
+        if (campo) {
+            campo.disabled = true;
+            campo.style.background = '#f0f0f0';
+            campo.style.color = '#666';
+            campo.style.cursor = 'not-allowed';
+            campo.style.opacity = '0.8';
+        }
     });
+
     const btnValidar = document.getElementById('btnValidar');
     const btnLimpiar = document.getElementById('btnLimpiar');
     const buttonRow = document.getElementById('buttonRow');
     const buttonRowIngresar = document.getElementById('buttonRowIngresar');
+
     if (btnValidar) { btnValidar.disabled = true; btnValidar.textContent = '✅ Validado'; }
     if (btnLimpiar) btnLimpiar.style.display = 'inline-block';
     if (buttonRow) { buttonRow.style.display = 'flex'; buttonRow.style.justifyContent = 'center'; }
     if (buttonRowIngresar) buttonRowIngresar.style.display = 'flex';
+
     window.camposBloqueados = true;
     window.formularioValidado = true;
     guardarDatos();
@@ -335,19 +435,29 @@ function bloquearCamposFormulario() {
 // ============================================
 function desbloquearCamposFormulario() {
     if (window.adminBloqueoActivo) return;
+
     const camposBloqueables = ['centroEducativo', 'codigo', 'regional', 'distrito', 'anioInicio', 'anioFin'];
     camposBloqueables.forEach(id => {
         const campo = document.getElementById(id);
-        if (campo) { campo.disabled = false; campo.style.background = ''; campo.style.color = ''; campo.style.cursor = ''; campo.style.opacity = ''; }
+        if (campo) {
+            campo.disabled = false;
+            campo.style.background = '';
+            campo.style.color = '';
+            campo.style.cursor = '';
+            campo.style.opacity = '';
+        }
     });
+
     const btnValidar = document.getElementById('btnValidar');
     const btnLimpiar = document.getElementById('btnLimpiar');
     const buttonRow = document.getElementById('buttonRow');
     const buttonRowIngresar = document.getElementById('buttonRowIngresar');
+
     if (btnValidar) { btnValidar.disabled = false; btnValidar.style.display = 'inline-block'; btnValidar.textContent = '✅ Validar Campos'; }
     if (btnLimpiar) btnLimpiar.style.display = 'inline-block';
     if (buttonRow) { buttonRow.style.display = 'flex'; buttonRow.style.justifyContent = 'center'; }
     if (buttonRowIngresar) buttonRowIngresar.style.display = 'none';
+
     window.camposBloqueados = false;
     window.formularioValidado = false;
     guardarDatos();
@@ -361,22 +471,35 @@ function desbloquearAlEditar() {
     if (window.camposBloqueados === true && !window.adminBloqueoActivo) {
         window.camposBloqueados = false;
         window.formularioValidado = false;
+
         const camposBloqueables = ['centroEducativo', 'codigo', 'regional', 'distrito', 'anioInicio', 'anioFin'];
         camposBloqueables.forEach(id => {
             const campo = document.getElementById(id);
-            if (campo) { campo.disabled = false; campo.style.background = ''; campo.style.color = ''; campo.style.cursor = ''; campo.style.opacity = ''; }
+            if (campo) {
+                campo.disabled = false;
+                campo.style.background = '';
+                campo.style.color = '';
+                campo.style.cursor = '';
+                campo.style.opacity = '';
+            }
         });
+
         const btnValidar = document.getElementById('btnValidar');
         const btnLimpiar = document.getElementById('btnLimpiar');
         const buttonRow = document.getElementById('buttonRow');
         const buttonRowIngresar = document.getElementById('buttonRowIngresar');
+
         if (btnValidar) { btnValidar.disabled = false; btnValidar.style.display = 'inline-block'; btnValidar.textContent = '✅ Validar Campos'; }
         if (btnLimpiar) btnLimpiar.style.display = 'inline-block';
         if (buttonRow) { buttonRow.style.display = 'flex'; buttonRow.style.justifyContent = 'center'; }
         if (buttonRowIngresar) buttonRowIngresar.style.display = 'none';
+
         document.querySelectorAll('.field-input, .field-select').forEach(campo => {
-            if (campo.id !== 'grado' && campo.id !== 'seccionAsignada' && campo.id !== 'tandaAsignada') campo.classList.remove('success');
+            if (campo.id !== 'grado' && campo.id !== 'seccionAsignada' && campo.id !== 'tandaAsignada') {
+                campo.classList.remove('success');
+            }
         });
+
         guardarDatos();
         mostrarMensaje('🔓 Campos desbloqueados - Puede editar y volver a validar', 'info');
     }
@@ -384,11 +507,13 @@ function desbloquearAlEditar() {
 
 // ============================================
 // 📌 INICIALIZAR GRADO SELECCIONADO
+// ✅ CORREGIDO: En modo admin NO redirige al login si no hay grado
 // ============================================
 function inicializarGrado() {
     gradoSeleccionado = obtenerGradoSeleccionado();
     const asignacion = cargarSeccionYTanda();
     console.log('📌 Asignación cargada:', asignacion);
+
     if (gradoSeleccionado) {
         gradoBloqueado = true;
         bloquearGradoSelect(gradoSeleccionado);
@@ -396,12 +521,39 @@ function inicializarGrado() {
         mostrarBadgeAsignacionCompleta(gradoSeleccionado, seccionAsignada, tandaAsignada);
         mostrarMensaje(`📚 Grado seleccionado: ${gradoSeleccionado}`, 'exito');
     } else {
-        setTimeout(() => {
-            if (!gradoSeleccionado) {
-                alert('⚠️ No hay grado seleccionado. Redirigiendo al login...');
-                window.location.href = 'login.html';
-            }
-        }, 500);
+        // ✅ MODO ADMIN: No redirigir al login, mostrar mensaje
+        if (modoAdmin && cedulaDocenteAdmin) {
+            console.log('🎯 Modo admin sin grado seleccionado - mostrando portada vacía');
+            
+            // Mostrar mensaje informativo en lugar de alert
+            const mensaje = document.createElement('div');
+            mensaje.style.cssText = 'position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#fff3cd; border:2px solid #ffc107; color:#856404; padding:12px 24px; border-radius:8px; font-family:Arial, sans-serif; font-size:14px; font-weight:600; z-index:10001; box-shadow:0 4px 15px rgba(0,0,0,0.2);';
+            mensaje.innerHTML = '⚠️ <strong>Sin grado asignado</strong> - Este docente no tiene un grado seleccionado. Puede asignarle uno desde el panel de Asignaciones.';
+            document.body.appendChild(mensaje);
+            
+            // Auto-ocultar después de 5 segundos
+            setTimeout(() => {
+                mensaje.style.opacity = '0';
+                mensaje.style.transition = 'opacity 0.5s ease';
+                setTimeout(() => mensaje.remove(), 500);
+            }, 5000);
+            
+            // Restaurar título por defecto
+            restaurarGradoDefault();
+            
+            // Mostrar badge oculto
+            const badge = document.getElementById('badgeAsignacionCompleta');
+            if (badge) badge.classList.remove('visible');
+            
+        } else {
+            // ✅ USUARIO NORMAL: Sí redirigir al login
+            setTimeout(() => {
+                if (!gradoSeleccionado) {
+                    alert('⚠️ No hay grado seleccionado. Redirigiendo al login...');
+                    window.location.href = 'login.html';
+                }
+            }, 500);
+        }
     }
 }
 
@@ -702,9 +854,7 @@ function mostrarMensaje(texto, tipo) {
     }, 4000);
 }
 
-function limpiarError(campo) {
-    campo.classList.remove('error', 'success');
-}
+function limpiarError(campo) { campo.classList.remove('error', 'success'); }
 
 function marcarError(campo, mensaje) {
     campo.classList.add('error');
@@ -992,7 +1142,6 @@ camposEdicion.forEach(id => {
 // ============================================
 async function cargarDatosGuardados() {
     try {
-        // ✅ Si es modo admin, usar la cédula del docente seleccionado
         const cedula = modoAdmin && cedulaDocenteAdmin ? cedulaDocenteAdmin : (AuthSystem.obtenerSesion()?.cedula || null);
         if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
             console.log('📭 Sin cédula válida → portada vacía');
@@ -1061,7 +1210,6 @@ async function cargarDatosGuardados() {
 // INICIALIZACIÓN PRINCIPAL
 // ============================================
 async function inicializar() {
-    // ✅ PRIMERO: Verificar si la portada está activa
     console.log('🔍 Iniciando verificación de portada activa...');
     const portadaActiva = await verificarPortadaActiva();
     if (!portadaActiva) {
