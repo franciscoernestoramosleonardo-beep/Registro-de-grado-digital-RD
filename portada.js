@@ -15,6 +15,7 @@
  *   Los datos se guardan en la colección "contrasenas" como campo "portada"
  *   Un docente nuevo ve la portada VACÍA (no los datos del docente anterior)
  * - ✅ NUEVO: Verificación de portada activa/desactivada por admin
+ * - ✅ NUEVO: Validaciones estrictas para evitar documentos fantasma
  */
 
 // ============================================
@@ -50,14 +51,16 @@ function obtenerGradoSeleccionado() {
 
 // ============================================
 // 🚫 VERIFICAR SI LA PORTADA ESTÁ ACTIVA
+// ✅ CON VALIDACIONES ESTRICTAS
 // ============================================
 async function verificarPortadaActiva() {
   try {
     const sesion = AuthSystem.obtenerSesion();
     const cedula = sesion && sesion.cedula ? sesion.cedula : null;
     
-    if (!cedula) {
-      console.log('📭 Sin sesión activa');
+    // ✅ VALIDACIÓN ESTRICTA: Si no hay cédula válida, no permitir acceso
+    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
+      console.log('🚫 [SEGURIDAD] Sesión inválida o sin cédula:', cedula);
       return false;
     }
     
@@ -273,16 +276,17 @@ function cambiarGrado() {
 // ============================================
 // 📌 FUNCIÓN PARA GUARDAR DATOS
 // ✅ SOLO FIREBASE - NO localStorage
-// ✅ Se guarda en colección "contrasenas" como campo "portada"
+// ✅ CON VALIDACIONES ESTRICTAS PARA EVITAR DOCUMENTOS FANTASMA
 // ============================================
 async function guardarDatos() {
     const grado = gradoSeleccionado || obtenerGradoSeleccionado();
     const sesion = AuthSystem.obtenerSesion();
     const cedula = sesion && sesion.cedula ? sesion.cedula : null;
 
-    // ✅ Si no hay cédula, no guardar nada
-    if (!cedula) {
-        console.warn('⚠️ No hay sesión activa, no se pueden guardar datos');
+    // ✅ VALIDACIÓN ESTRICTA: Si no hay cédula válida, NO guardar nada
+    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
+        console.warn('⚠️ [SEGURIDAD] Cédula inválida detectada:', cedula);
+        console.warn('⚠️ [SEGURIDAD] No se guardarán los datos para evitar documentos fantasma');
         return;
     }
 
@@ -1217,14 +1221,19 @@ async function limpiarTodo() {
 
     actualizarAnioEscolar();
 
-    // ✅ Eliminar datos de portada SOLO en Firebase
+    // ✅ Eliminar datos de portada SOLO en Firebase (con validación de cédula)
     try {
         const sesion = AuthSystem.obtenerSesion();
-        if (sesion && sesion.cedula) {
+        const cedula = sesion && sesion.cedula ? sesion.cedula : null;
+        
+        // ✅ VALIDACIÓN ESTRICTA
+        if (cedula && cedula !== 'undefined' && cedula !== 'null' && String(cedula).trim() !== '') {
             if (window.eliminarPortadaDocenteFirebase) {
-                await window.eliminarPortadaDocenteFirebase(sesion.cedula);
-                console.log('🧹 Datos de portada eliminados de Firebase para docente:', sesion.cedula);
+                await window.eliminarPortadaDocenteFirebase(cedula);
+                console.log('🧹 Datos de portada eliminados de Firebase para docente:', cedula);
             }
+        } else {
+            console.warn('⚠️ [SEGURIDAD] Cédula inválida al limpiar, no se elimina de Firebase');
         }
     } catch (e) {
         console.error('❌ Error eliminando de Firebase:', e);
@@ -1560,16 +1569,16 @@ camposEdicion.forEach(id => {
 // ============================================
 // 📂 CARGAR DATOS GUARDADOS
 // ✅ SOLO FIREBASE - NO localStorage
-// ✅ Lee el campo "portada" del documento en "contrasenas"
+// ✅ CON VALIDACIONES ESTRICTAS
 // ============================================
 async function cargarDatosGuardados() {
     try {
         const sesion = AuthSystem.obtenerSesion();
         const cedula = sesion && sesion.cedula ? sesion.cedula : null;
 
-        // ✅ Si no hay sesión o cédula → portada vacía
-        if (!cedula) {
-            console.log('📭 Sin sesión activa → portada vacía');
+        // ✅ VALIDACIÓN ESTRICTA: Si no hay cédula válida → portada vacía
+        if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
+            console.log('📭 [SEGURIDAD] Sin sesión válida → portada vacía');
             return;
         }
 
@@ -1687,6 +1696,7 @@ async function inicializar() {
     console.log('%c🔧 Mensaje de mantenimiento por admin listo', 'font-size: 12px; color: #ff6b6b;');
     console.log('%c🆕 DATOS DE PORTADA EN FIREBASE (colección contrasenas)', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
     console.log('%c🆕 VERIFICACIÓN DE PORTADA ACTIVA/INACTIVA', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
+    console.log('%c🆕 VALIDACIONES ESTRICTAS CONTRA DOCUMENTOS FANTASMA', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
 
     setTimeout(() => {
         const totalCentros = Object.keys(mapaCentrosPorNombre).length;
