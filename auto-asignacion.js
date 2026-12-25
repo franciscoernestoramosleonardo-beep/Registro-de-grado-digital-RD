@@ -1,7 +1,8 @@
 // ============================================================
-// AUTO-ASIGNACION.JS v3
+// AUTO-ASIGNACION.JS v4
 // Carga grado/sección/tanda automáticamente
-// Usa la MISMA lógica que registro-de-grado.html (que sí funciona)
+// ✅ NUEVO: Expone window.__cedulaDocente para formulario.js
+// ✅ NUEVO: Expone window.__gradoActual, __seccionActual, __tandaActual
 // ============================================================
 (function() {
   'use strict';
@@ -86,8 +87,38 @@
     return { grado, seccion, tanda };
   }
 
+  function obtenerCedulaDocente() {
+    // 1) Desde sessionStorage (sesión activa del login)
+    try {
+      const raw = sessionStorage.getItem('minerd_session_activa');
+      if (raw) {
+        const sesion = JSON.parse(raw);
+        if (sesion && sesion.cedula) return String(sesion.cedula).trim();
+      }
+    } catch (e) {}
+
+    // 2) Desde AuthSystem
+    try {
+      if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
+        const sesion = AuthSystem.obtenerSesion();
+        if (sesion && sesion.cedula) return String(sesion.cedula).trim();
+      }
+    } catch (e) {}
+
+    return '';
+  }
+
   function pintarBadges() {
     const datos = obtenerGradoSeccionTanda();
+    const cedula = obtenerCedulaDocente();
+
+    // ✅ NUEVO: Exponer variables globales para formulario.js
+    window.__cedulaDocente = cedula;
+    window.__gradoActual = datos.grado;
+    window.__seccionActual = datos.seccion;
+    window.__tandaActual = datos.tanda;
+
+    // Pintar badges del encabezado
     const bg = document.getElementById('gradoMostrado');
     const bs = document.getElementById('seccionMostrado');
     const bt = document.getElementById('tandaMostrado');
@@ -96,8 +127,24 @@
     if (bs) bs.textContent = datos.seccion;
     if (bt) bt.textContent = datos.tanda;
 
-    console.log('✅ [AUTO-ASIGNACION] Cargado:', datos);
+    console.log('✅ [AUTO-ASIGNACION v4] Cédula:', cedula || '(sin sesión)');
+    console.log('✅ [AUTO-ASIGNACION v4] Asignación:', datos);
+    console.log('📌 Variables globales expuestas:');
+    console.log('   window.__cedulaDocente =', cedula);
+    console.log('   window.__gradoActual =', datos.grado);
+    console.log('   window.__seccionActual =', datos.seccion);
+    console.log('   window.__tandaActual =', datos.tanda);
     console.log('📌 Barra superior: 🎓 ' + datos.grado + ' · Sec. ' + datos.seccion + ' · ' + datos.tanda);
+
+    // ✅ NUEVO: Disparar evento para que formulario.js sepa que ya puede cargar
+    window.dispatchEvent(new CustomEvent('docenteIdentificado', {
+      detail: {
+        cedula: cedula,
+        grado: datos.grado,
+        seccion: datos.seccion,
+        tanda: datos.tanda
+      }
+    }));
   }
 
   // Ejecutar cuando el DOM esté listo

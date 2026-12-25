@@ -5,6 +5,7 @@
 // ✅ Portada dentro de "contrasenas" como campo "portada"
 // ✅ Colección "portadas" ahora guarda datos COMPLETOS
 // ✅ Validaciones estrictas contra documentos fantasma
+// ✅ NUEVO: Colección "estudiantes" guardada por CÉDULA del docente
 // ======================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -43,6 +44,7 @@ window.__datosFirebase = {
   portadas: {},
   portadasDatos: {},
   config: {},
+  estudiantes: {},   // ✅ NUEVO: { "023-0116694-2": { lista: [...], ... } }
   listo: false
 };
 
@@ -82,14 +84,15 @@ function _docToObj(d) {
 async function cargarDatosInicialesFirebase() {
   try {
     console.log('🔥 [Firebase] Cargando datos iniciales...');
-    const [snapContrasenas, snapCodigos, snapAsignaciones, snapHuellas, snapPortadas, snapPortadasDatos, snapConfig] = await Promise.all([
+    const [snapContrasenas, snapCodigos, snapAsignaciones, snapHuellas, snapPortadas, snapPortadasDatos, snapConfig, snapEstudiantes] = await Promise.all([
       getDocs(collection(db, 'contrasenas')),
       getDocs(collection(db, 'codigos')),
       getDocs(collection(db, 'asignaciones')),
       getDocs(collection(db, 'huellas')),
       getDocs(collection(db, 'portadas')),
       getDocs(collection(db, 'portadas_datos')),
-      getDocs(collection(db, 'configuracion_sistema'))
+      getDocs(collection(db, 'configuracion_sistema')),
+      getDocs(collection(db, 'estudiantes'))   // ✅ NUEVO
     ]);
 
     window.__datosFirebase.contrasenas = snapContrasenas.docs.map(_docToObj);
@@ -114,6 +117,25 @@ async function cargarDatosInicialesFirebase() {
     const configObj = {};
     snapConfig.docs.forEach(d => { configObj[d.id] = d.data(); });
     window.__datosFirebase.config = configObj;
+
+    // ✅ NUEVO: Cargar estudiantes por cédula
+    const estudiantesObj = {};
+    snapEstudiantes.docs.forEach(d => {
+      const data = d.data();
+      estudiantesObj[d.id] = {
+        cedula: data.cedula || d.id,
+        nombreDocente: data.nombreDocente || '',
+        grado: data.grado || '',
+        seccion: data.seccion || '',
+        tanda: data.tanda || '',
+        lista: Array.isArray(data.lista) ? data.lista : [],
+        totalEstudiantes: data.totalEstudiantes || (Array.isArray(data.lista) ? data.lista.length : 0),
+        fechaCreacion: data.fechaCreacion || null,
+        fechaActualizacion: data.fechaActualizacion || null
+      };
+    });
+    window.__datosFirebase.estudiantes = estudiantesObj;
+    console.log('👨‍🎓 [Firebase] Estudiantes cargados para', Object.keys(estudiantesObj).length, 'docente(s)');
 
     window.__datosFirebase.listo = true;
     console.log('✅ [Firebase] Datos iniciales cargados');
@@ -177,7 +199,29 @@ function escucharCambiosFirebase() {
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'configuracion_sistema' } }));
     });
 
-    console.log('✅ [Firebase] Listeners activos');
+    // ✅ NUEVO: Listener en tiempo real de estudiantes
+    onSnapshot(collection(db, 'estudiantes'), (snap) => {
+      const estudiantesObj = {};
+      snap.docs.forEach(d => {
+        const data = d.data();
+        estudiantesObj[d.id] = {
+          cedula: data.cedula || d.id,
+          nombreDocente: data.nombreDocente || '',
+          grado: data.grado || '',
+          seccion: data.seccion || '',
+          tanda: data.tanda || '',
+          lista: Array.isArray(data.lista) ? data.lista : [],
+          totalEstudiantes: data.totalEstudiantes || (Array.isArray(data.lista) ? data.lista.length : 0),
+          fechaCreacion: data.fechaCreacion || null,
+          fechaActualizacion: data.fechaActualizacion || null
+        };
+      });
+      window.__datosFirebase.estudiantes = estudiantesObj;
+      window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'estudiantes' } }));
+      window.dispatchEvent(new CustomEvent('estudiantesActualizados', { detail: { timestamp: Date.now() } }));
+    });
+
+    console.log('✅ [Firebase] Listeners activos (incluye estudiantes)');
   } catch (error) {
     console.error('❌ [Firebase] Error iniciando listeners:', error);
   }
@@ -276,6 +320,8 @@ async function eliminarDocenteCompleto(cedula) {
       huellas: false,
       portadas: 0,
       portadasDatos: 0,
+      estudiantes: false,   // ✅ NUEVO
+      cantidadEstudiantes: 0, // ✅ NUEVO
       errores: []
     };
 
@@ -315,6 +361,24 @@ async function eliminarDocenteCompleto(cedula) {
       }
     }
 
+    // ✅ NUEVO: Eliminar TODOS los estudiantes del docente (documento completo)
+    try {
+      const estRef = doc(db, 'estudiantes', cedulaLimpia);
+      const estSnap = await getDoc(estRef);
+      if (estSnap.exists()) {
+        const estData = estSnap.data();
+        resultados.cantidadEstudiantes = Array.isArray(estData.lista) ? estData.lista.length : 0;
+        await deleteDoc(estRef);
+        resultados.estudiantes = true;
+        console.log(`✅ 🎓 Eliminado documento de estudiantes: ${cedulaLimpia} (${resultados.cantidadEstudiantes} estudiantes)`);
+      } else {
+        console.log('📭 No había estudiantes para esta cédula');
+      }
+    } catch (e) {
+      console.warn('⚠️ No se pudo eliminar estudiantes:', e);
+      resultados.errores.push('estudiantes: ' + e.message);
+    }
+
     try {
       await deleteDoc(doc(db, 'contrasenas', cedulaLimpia));
       resultados.contrasenas = true;
@@ -344,6 +408,7 @@ async function eliminarDocenteCompleto(cedula) {
       window.__datosFirebase.codigos = window.__datosFirebase.codigos.filter(c => c.cedula !== cedulaLimpia);
       window.__datosFirebase.asignaciones = window.__datosFirebase.asignaciones.filter(a => a.cedula !== cedulaLimpia);
       delete window.__datosFirebase.huellas[cedulaLimpia];
+      delete window.__datosFirebase.estudiantes[cedulaLimpia]; // ✅ NUEVO
       for (const asig of asignacionesDelDocente) {
         const grado = (asig.grado || '').trim();
         const seccion = (asig.seccion || '').trim();
@@ -360,7 +425,7 @@ async function eliminarDocenteCompleto(cedula) {
     return {
       exito: true,
       resultados,
-      mensaje: `Docente eliminado: ${resultados.contrasenas ? 'contrasenas ✓' : '✗'}, ${resultados.codigos ? 'codigos ✓' : '✗'}, ${resultados.asignaciones ? 'asignaciones ✓' : '✗'}, ${resultados.huellas ? 'huellas ✓' : '✗'}, ${resultados.portadas} portadas, ${resultados.portadasDatos} datos de portada`
+      mensaje: `Docente eliminado: ${resultados.contrasenas ? 'contrasenas ✓' : '✗'}, ${resultados.codigos ? 'codigos ✓' : '✗'}, ${resultados.asignaciones ? 'asignaciones ✓' : '✗'}, ${resultados.huellas ? 'huellas ✓' : '✗'}, ${resultados.estudiantes ? 'estudiantes ✓ (' + resultados.cantidadEstudiantes + ')' : '✗'}, ${resultados.portadas} portadas, ${resultados.portadasDatos} datos de portada`
     };
   } catch (error) {
     console.error('❌ [Firebase] Error eliminando docente completo:', error);
@@ -393,24 +458,12 @@ async function guardarHuellaFirebase(cedula, huella) {
 }
 
 // ======================================================
-// ✅ CORREGIDO: PORTADAS CON DATOS COMPLETOS
-// Ahora guarda centro, código, regional, distrito, año escolar
+// ✅ PORTADAS (igual que antes)
 // ======================================================
-
-/**
- * ✅ Guarda la portada como COMPLETA con TODOS los datos del centro educativo
- * @param {string} grado - Grado (ej: "Sexto Grado")
- * @param {string} seccion - Sección (ej: "A")
- * @param {string} tanda - Tanda (ej: "Jornada Escolar Extendida")
- * @param {object} datosPortada - Datos completos de la portada (centro, código, regional, distrito, año)
- * @param {string} cedulaDocente - Cédula del docente que completó la portada
- */
 async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
   try {
     const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     const ref = doc(db, 'portadas', clave);
-    
-    // ✅ Construir payload completo
     const payload = {
       completa: true,
       fecha: new Date().toISOString(),
@@ -418,8 +471,6 @@ async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortad
       seccion: seccion || '',
       tanda: tanda || ''
     };
-    
-    // ✅ Si se pasan los datos de la portada, guardarlos también
     if (datosPortada) {
       payload.datos = {
         centro: datosPortada.centro || datosPortada.centroEducativo || '',
@@ -433,15 +484,11 @@ async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortad
         tanda: datosPortada.tanda || tanda || ''
       };
     }
-    
-    // ✅ Guardar la cédula del docente que completó la portada
     if (cedulaDocente) {
       payload.cedulaDocente = cedulaDocente;
     }
-    
     await setDoc(ref, payload, { merge: true });
     console.log('✅ [Firebase] Portada guardada con datos completos:', clave);
-    console.log('📊 Datos guardados:', payload);
     return { exito: true };
   } catch (error) {
     console.error('❌ [Firebase] Error marcando portada:', error);
@@ -527,34 +574,26 @@ async function cargarContrasenasDesdeFirebase() {
 }
 
 // ======================================================
-// ✅ FUNCIONES PARA PORTADA DENTRO DE "contrasenas"
+// ✅ PORTADA DENTRO DE "contrasenas" (igual que antes)
 // ======================================================
-
 async function guardarPortadaDocenteFirebase(cedula, datos) {
   try {
-    if (!cedula || 
-        cedula === 'undefined' || 
-        cedula === 'null' || 
-        String(cedula).trim() === '' ||
-        String(cedula).trim() === 'undefined' ||
-        String(cedula).trim() === 'null') {
+    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '' ||
+        String(cedula).trim() === 'undefined' || String(cedula).trim() === 'null') {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-
     const cedulaLimpia = String(cedula).trim();
     if (!/^\d{3}-\d{7}-\d{1}$/.test(cedulaLimpia)) {
       console.error('🚫 [BLOQUEO] Formato de cédula inválido:', cedulaLimpia);
       return { exito: false, mensaje: 'Formato de cédula inválido' };
     }
-    
     const ref = doc(db, 'contrasenas', cedulaLimpia);
     await setDoc(ref, {
       cedula: cedulaLimpia,
       portada: datos || {},
       portadaFechaActualizacion: new Date().toISOString()
     }, { merge: true });
-    
     console.log('✅ [Firebase] Portada guardada en contrasenas para docente:', cedulaLimpia);
     return { exito: true };
   } catch (error) {
@@ -565,19 +604,13 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
 
 async function obtenerPortadaDocenteFirebase(cedula) {
   try {
-    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      return null;
-    }
+    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') return null;
     const ref = doc(db, 'contrasenas', cedula);
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const data = snap.data();
-      if (data.portada) {
-        console.log('✅ [Firebase] Portada encontrada para docente:', cedula);
-        return { cedula: cedula, datos: data.portada, ...data };
-      }
+      if (data.portada) return { cedula: cedula, datos: data.portada, ...data };
     }
-    console.log('📭 [Firebase] No hay portada guardada para docente:', cedula);
     return null;
   } catch (error) {
     console.error('❌ [Firebase] Error obteniendo portada:', error);
@@ -587,14 +620,9 @@ async function obtenerPortadaDocenteFirebase(cedula) {
 
 async function eliminarPortadaDocenteFirebase(cedula) {
   try {
-    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
-      return { exito: false };
-    }
+    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') return { exito: false };
     const ref = doc(db, 'contrasenas', cedula);
-    await setDoc(ref, {
-      portada: null,
-      portadaFechaActualizacion: null
-    }, { merge: true });
+    await setDoc(ref, { portada: null, portadaFechaActualizacion: null }, { merge: true });
     console.log('✅ [Firebase] Portada eliminada para docente:', cedula);
     return { exito: true };
   } catch (error) {
@@ -602,10 +630,6 @@ async function eliminarPortadaDocenteFirebase(cedula) {
     throw error;
   }
 }
-
-// ======================================================
-// ✅ FUNCIONES PARA ACTIVAR/DESACTIVAR PORTADA
-// ======================================================
 
 async function togglePortadaDocenteFirebase(cedula, activa) {
   try {
@@ -659,6 +683,106 @@ async function togglePortadaGlobalFirebase(activa) {
 }
 
 // ======================================================
+// 🎓 NUEVO: ESTUDIANTES GUARDADOS POR CÉDULA DEL DOCENTE
+// ======================================================
+
+/**
+ * Lee los estudiantes de un docente desde Firestore.
+ * @param {string} cedula - Cédula del docente (ID del documento)
+ * @returns {Promise<object>} { lista: [], grado, seccion, tanda, ... }
+ */
+async function cargarEstudiantesFirebase(cedula) {
+  try {
+    const cedulaLimpia = String(cedula || '').trim();
+    if (!cedulaLimpia || cedulaLimpia === 'undefined' || cedulaLimpia === 'null') {
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
+      return { lista: [], cedula: '', grado: '', seccion: '', tanda: '' };
+    }
+    const ref = doc(db, 'estudiantes', cedulaLimpia);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      console.log('📭 [Firebase] No hay estudiantes para:', cedulaLimpia);
+      return { lista: [], cedula: cedulaLimpia, grado: '', seccion: '', tanda: '' };
+    }
+    const data = snap.data();
+    const resultado = {
+      cedula: data.cedula || cedulaLimpia,
+      nombreDocente: data.nombreDocente || '',
+      grado: data.grado || '',
+      seccion: data.seccion || '',
+      tanda: data.tanda || '',
+      lista: Array.isArray(data.lista) ? data.lista : [],
+      fechaCreacion: data.fechaCreacion || null,
+      fechaActualizacion: data.fechaActualizacion || null
+    };
+    console.log(`✅ [Firebase] ${resultado.lista.length} estudiante(s) cargados para ${cedulaLimpia}`);
+    return resultado;
+  } catch (error) {
+    console.error('❌ [Firebase] Error cargando estudiantes:', error);
+    return { lista: [], cedula: String(cedula || ''), grado: '', seccion: '', tanda: '' };
+  }
+}
+
+/**
+ * Guarda (sobrescribe) TODA la lista de estudiantes de un docente.
+ * @param {string} cedula - Cédula del docente
+ * @param {array} lista - Array completo de estudiantes
+ * @param {object} meta - { nombreDocente, grado, seccion, tanda }
+ */
+async function guardarEstudiantesFirebase(cedula, lista, meta = {}) {
+  try {
+    const cedulaLimpia = String(cedula || '').trim();
+    if (!cedulaLimpia || cedulaLimpia === 'undefined' || cedulaLimpia === 'null') {
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
+      return { exito: false, mensaje: 'Cédula inválida' };
+    }
+    if (!Array.isArray(lista)) lista = [];
+    const ref = doc(db, 'estudiantes', cedulaLimpia);
+    const payload = {
+      cedula: cedulaLimpia,
+      nombreDocente: meta.nombreDocente || '',
+      grado: meta.grado || '',
+      seccion: meta.seccion || '',
+      tanda: meta.tanda || '',
+      lista: lista,
+      totalEstudiantes: lista.length,
+      fechaActualizacion: new Date().toISOString()
+    };
+    await setDoc(ref, payload, { merge: true });
+    console.log(`✅ [Firebase] ${lista.length} estudiante(s) guardados para ${cedulaLimpia}`);
+    if (window.__datosFirebase) {
+      window.__datosFirebase.estudiantes[cedulaLimpia] = { ...payload };
+    }
+    return { exito: true, cantidad: lista.length };
+  } catch (error) {
+    console.error('❌ [Firebase] Error guardando estudiantes:', error);
+    throw error;
+  }
+}
+
+/**
+ * Elimina TODOS los estudiantes de un docente.
+ * @param {string} cedula - Cédula del docente
+ */
+async function eliminarEstudiantesFirebase(cedula) {
+  try {
+    const cedulaLimpia = String(cedula || '').trim();
+    if (!cedulaLimpia || cedulaLimpia === 'undefined' || cedulaLimpia === 'null') {
+      return { exito: false, mensaje: 'Cédula inválida' };
+    }
+    await deleteDoc(doc(db, 'estudiantes', cedulaLimpia));
+    console.log('✅ [Firebase] Estudiantes eliminados para:', cedulaLimpia);
+    if (window.__datosFirebase) {
+      delete window.__datosFirebase.estudiantes[cedulaLimpia];
+    }
+    return { exito: true };
+  } catch (error) {
+    console.error('❌ [Firebase] Error eliminando estudiantes:', error);
+    throw error;
+  }
+}
+
+// ======================================================
 // ✅ EXPOSICIÓN DE FUNCIONES EN WINDOW
 // ======================================================
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
@@ -681,9 +805,13 @@ window.obtenerPortadaDocenteFirebase = obtenerPortadaDocenteFirebase;
 window.eliminarPortadaDocenteFirebase = eliminarPortadaDocenteFirebase;
 window.togglePortadaDocenteFirebase = togglePortadaDocenteFirebase;
 window.togglePortadaGlobalFirebase = togglePortadaGlobalFirebase;
+// ✅ NUEVO: Estudiantes
+window.cargarEstudiantesFirebase = cargarEstudiantesFirebase;
+window.guardarEstudiantesFirebase = guardarEstudiantesFirebase;
+window.eliminarEstudiantesFirebase = eliminarEstudiantesFirebase;
 
 document.dispatchEvent(new CustomEvent('firebaseListo'));
-console.log('✅ Firebase Centralizado: CARGADO (portadas con datos completos)');
+console.log('✅ Firebase Centralizado: CARGADO (portadas completas + estudiantes por cédula)');
 
 // ======================================================
 // ✅ EXPORTACIONES
@@ -711,5 +839,9 @@ export {
   obtenerPortadaDocenteFirebase,
   eliminarPortadaDocenteFirebase,
   togglePortadaDocenteFirebase,
-  togglePortadaGlobalFirebase
+  togglePortadaGlobalFirebase,
+  // ✅ NUEVO: Estudiantes
+  cargarEstudiantesFirebase,
+  guardarEstudiantesFirebase,
+  eliminarEstudiantesFirebase
 };
