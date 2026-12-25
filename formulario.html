@@ -554,8 +554,11 @@
   </div>
 </div>
 
+<!-- ... todo tu HTML ... -->
+
 <script src="paraje-barrio.js"></script>
 
+<!-- Firebase (módulo ES) -->
 <script type="module">
   import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
   window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
@@ -563,6 +566,136 @@
   window.cargarDatosInicialesFirebase().then(() => window.escucharCambiosFirebase());
 </script>
 
+<!-- Formulario original -->
 <script src="formulario.js"></script>
+
+<!-- ✅ AQUÍ PEGAS EL CÓDIGO DE AUTO-ASIGNACIÓN -->
+<script>
+// ============================================================
+// AUTO-ASIGNACION.JS v2
+// Carga grado/sección/tanda automáticamente desde Firebase
+// ============================================================
+(function() {
+  'use strict';
+  var intentos = 0;
+  var MAX_INTENTOS = 60;
+  var yaPintado = false;
+
+  function leerSesion() {
+    try {
+      var raw = sessionStorage.getItem('minerd_session_activa');
+      if (raw) return JSON.parse(raw);
+    } catch (e) { console.warn('⚠️ Error leyendo sesión:', e); }
+    return null;
+  }
+
+  function normalizarCedula(ced) {
+    return String(ced || '').trim().replace(/\s+/g, '');
+  }
+
+  function buscarAsignacion(cedula) {
+    if (!cedula) return null;
+    if (!window.__datosFirebase) {
+      console.log('⏳ Firebase aún no está listo');
+      return null;
+    }
+    if (!window.__datosFirebase.listo) {
+      console.log('⏳ Firebase.listo = false');
+      return null;
+    }
+
+    var lista = window.__datosFirebase.asignaciones || [];
+    console.log('📋 Asignaciones en Firebase:', lista.length, 'docentes');
+    console.log('📋 Cédulas disponibles:', lista.map(function(a) { return a.cedula; }));
+
+    var cedNorm = normalizarCedula(cedula);
+    console.log('🔍 Buscando cédula normalizada:', cedNorm);
+
+    var doc = lista.find(function(a) {
+      return normalizarCedula(a.cedula) === cedNorm;
+    });
+
+    if (!doc) {
+      var cedSinGuiones = cedNorm.replace(/-/g, '');
+      doc = lista.find(function(a) {
+        return normalizarCedula(a.cedula).replace(/-/g, '') === cedSinGuiones;
+      });
+    }
+
+    if (doc) {
+      console.log('✅ Docente encontrado:', doc.cedula);
+      console.log('📚 Asignaciones del docente:', doc.asignaciones);
+      if (Array.isArray(doc.asignaciones) && doc.asignaciones.length > 0) {
+        return doc.asignaciones[0];
+      }
+      console.warn('⚠️ Docente encontrado pero sin asignaciones');
+    } else {
+      console.warn('⚠️ No se encontró docente con cédula:', cedula);
+    }
+    return null;
+  }
+
+  function pintarBadges(grado, seccion, tanda) {
+    var bg = document.getElementById('gradoMostrado');
+    var bs = document.getElementById('seccionMostrado');
+    var bt = document.getElementById('tandaMostrado');
+    if (bg) bg.textContent = grado || '-';
+    if (bs) bs.textContent = seccion || '-';
+    if (bt) bt.textContent = tanda || '-';
+    yaPintado = true;
+  }
+
+  function intentar() {
+    intentos++;
+    var sesion = leerSesion();
+    var firebaseListo = window.__datosFirebase && window.__datosFirebase.listo === true;
+
+    console.log('🔄 Intento ' + intentos + '/' + MAX_INTENTOS + ' | Sesión:', sesion ? sesion.cedula : '(sin sesión)', '| Firebase listo:', firebaseListo);
+
+    if (!sesion || !sesion.cedula) {
+      if (intentos < 5) { setTimeout(intentar, 500); return; }
+      console.warn('⚠️ No hay sesión activa. Usando fallback.');
+      var u = new URLSearchParams(window.location.search);
+      pintarBadges(u.get('grado') || 'Primer Grado', u.get('seccion') || 'A', u.get('tanda') || 'Matutina');
+      return;
+    }
+
+    if (!firebaseListo) {
+      if (intentos < MAX_INTENTOS) { setTimeout(intentar, 500); return; }
+      console.error('❌ Firebase no se cargó en 30 segundos');
+      pintarBadges('Primer Grado', 'A', 'Matutina');
+      return;
+    }
+
+    var asig = buscarAsignacion(sesion.cedula);
+
+    if (asig && asig.grado) {
+      console.log('✅ Asignación encontrada:', asig);
+      pintarBadges(asig.grado, asig.seccion || 'A', asig.tanda || 'Matutina');
+      console.log('✅ [AUTO-ASIGNACION] Cargado:', {
+        cedula: sesion.cedula,
+        nombre: sesion.nombre,
+        grado: asig.grado,
+        seccion: asig.seccion,
+        tanda: asig.tanda
+      });
+      return;
+    }
+
+    if (intentos < MAX_INTENTOS) { setTimeout(intentar, 500); return; }
+
+    console.warn('⚠️ Timeout: no se encontró asignación. Usando fallback.');
+    var u2 = new URLSearchParams(window.location.search);
+    pintarBadges(u2.get('grado') || 'Primer Grado', u2.get('seccion') || 'A', u2.get('tanda') || 'Matutina');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { setTimeout(intentar, 500); });
+  } else {
+    setTimeout(intentar, 500);
+  }
+})();
+</script>
+
 </body>
 </html>
