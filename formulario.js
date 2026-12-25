@@ -2,8 +2,10 @@
 // FORMULARIO.js — JS unificado
 // ✅ Guarda estudiantes en Firebase por cédula del docente
 // ✅ Muestra nombre del docente (desde colección "codigos")
-// ✅ NUEVO: Fotos 2x2 en IndexedDB (local del ordenador)
+// ✅ Fotos 2x2 en IndexedDB (local del ordenador)
 // ✅ Cada docente ve SOLO sus estudiantes
+// ✅ Botón 📷 para subir foto desde la tabla
+// ✅ FIX: Miniaturas se muestran correctamente
 // ============================================================
 
 // ==================== BLOQUEO Y CUMPLEAÑOS ====================
@@ -143,7 +145,6 @@ const FormularioSigerd = (function() {
   let fotoNombreArchivoGlobal = null;
   let sistemaFotoInicializado = false;
 
-  // ✅ Variables para sincronización con Firebase
   let cedulaDocenteActual = '';
   let nombreDocenteActual = '';
   let gradoDocenteActual = '';
@@ -201,7 +202,7 @@ const FormularioSigerd = (function() {
   let edadActualDetectada = null;
   let elementos = {};
 
-  // ========== ✅ SINCRONIZACIÓN FIREBASE + NOMBRE DEL DOCENTE ==========
+  // ========== SINCRONIZACIÓN FIREBASE + NOMBRE DEL DOCENTE ==========
   function obtenerDatosDocente() {
     cedulaDocenteActual = window.__cedulaDocente || '';
     gradoDocenteActual = window.__gradoActual || '';
@@ -769,7 +770,6 @@ const FormularioSigerd = (function() {
     const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
 
     if (confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) {
-      // ✅ Eliminar foto de IndexedDB (local)
       if (reg.fotoLocal && reg.uid && cedulaDocenteActual && window.FotosLocal) {
         try {
           await window.FotosLocal.eliminarFoto(cedulaDocenteActual, reg.uid);
@@ -813,7 +813,7 @@ const FormularioSigerd = (function() {
     }
   }
 
-  // ========== TABLA ==========
+  // ✅ CORREGIDA: Renderizar tabla con miniaturas que cargan asíncronamente
   function renderizarTabla() {
     const f = obtenerRegistrosFiltrados();
     if (f.length === 0) {
@@ -836,7 +836,7 @@ const FormularioSigerd = (function() {
       tr.innerHTML = `
         <td><strong>${pos + 1}</strong></td>
         <td>${esc(reg.id)}</td>
-        <td>${mini.outerHTML}</td>
+        <td><div class="celda-foto-placeholder" style="display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin:0 auto;"></div></td>
         <td>${esc(reg.nombre)}</td>
         <td>${esc(reg.apellido)}</td>
         <td>${esc(reg.grado)}</td>
@@ -870,22 +870,90 @@ const FormularioSigerd = (function() {
         <td>${esc(reg.tutorEscolaridad || '-')}</td>
         <td>${esc(reg.tutorOcupacion || '-')}</td>
         <td style="font-size:0.65rem;color:#6b8a9e;">${esc(reg.fecha)}</td>
-        <td><button type="button" class="btn-eliminar-fila" data-idx="${idxReal}" title="Eliminar">🗑️</button></td>`;
+        <td>
+          <button type="button" class="btn-subir-fila" data-idx="${idxReal}" title="Subir foto" style="background:#002D62;color:white;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:14px;margin-right:4px;">📷</button>
+          <button type="button" class="btn-eliminar-fila" data-idx="${idxReal}" title="Eliminar" style="background:#dc3545;color:white;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:14px;">🗑️</button>
+        </td>`;
+      // ✅ FIX: insertar el elemento real (no HTML string) para que la carga asíncrona funcione
+      const contenedorFoto = tr.querySelector('.celda-foto-placeholder');
+      if (contenedorFoto) contenedorFoto.appendChild(mini);
+
       tr.addEventListener('click', function(e) {
-        if (e.target.closest('.btn-eliminar-fila')) return;
+        if (e.target.closest('.btn-eliminar-fila') || e.target.closest('.btn-subir-fila')) return;
         const idx = parseInt(this.dataset.idx);
         if (!isNaN(idx) && idx >= 0 && idx < registros.length) cargarRegistroParaEditar(idx);
       });
-      const btn = tr.querySelector('.btn-eliminar-fila');
-      btn.addEventListener('click', function(e) {
+      const btnEliminar = tr.querySelector('.btn-eliminar-fila');
+      btnEliminar.addEventListener('click', function(e) {
         e.stopPropagation();
         const idx = parseInt(this.dataset.idx);
         if (!isNaN(idx) && idx >= 0 && idx < registros.length) eliminarRegistro(idx);
       });
+      // ✅ NUEVO: Listener para botón de subir foto
+      const btnSubir = tr.querySelector('.btn-subir-fila');
+      if (btnSubir) {
+        btnSubir.addEventListener('click', function(e) {
+          e.stopPropagation();
+          const idx = parseInt(this.dataset.idx);
+          if (!isNaN(idx) && idx >= 0 && idx < registros.length) subirFotoDesdeTabla(idx);
+        });
+      }
       elementos.tablaBody.appendChild(tr);
     });
     actualizarContadorOrden();
     actualizarBotonOrdenarAZ();
+  }
+
+  // ✅ NUEVO: Subir foto a un estudiante existente desde la tabla
+  async function subirFotoDesdeTabla(index) {
+    if (index < 0 || index >= registros.length) return;
+    const reg = registros[index];
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = async function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!window.FotosLocal || !cedulaDocenteActual) {
+        mostrarMensaje('❌ Sistema de fotos no disponible.', 'error');
+        return;
+      }
+      try {
+        mostrarMensaje('📤 Procesando foto...', 'info');
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = ev => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const ctx = canvas.getContext('2d');
+              const t = 130; canvas.width = t; canvas.height = t;
+              const lado = Math.min(img.width, img.height);
+              const ox = (img.width - lado) / 2, oy = (img.height - lado) / 2;
+              ctx.drawImage(img, ox, oy, lado, lado, 0, 0, t, t);
+              resolve(canvas.toDataURL('image/jpeg', 0.85));
+            };
+            img.onerror = reject;
+            img.src = ev.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const ok = await window.FotosLocal.guardarFoto(cedulaDocenteActual, reg.uid, base64, reg.nombre, reg.apellido);
+        if (ok) {
+          registros[index].fotoLocal = true;
+          sincronizarConFirebase();
+          renderizarTabla();
+          mostrarMensaje('✅ Foto guardada localmente.', 'success');
+        } else {
+          mostrarMensaje('❌ No se pudo guardar la foto.', 'error');
+        }
+      } catch (err) {
+        console.error('Error subiendo foto:', err);
+        mostrarMensaje('❌ Error al procesar la imagen.', 'error');
+      }
+    };
+    input.click();
   }
 
   // ✅ NUEVO: Cargar registro para editar con foto desde IndexedDB
@@ -1058,7 +1126,6 @@ const FormularioSigerd = (function() {
     const uid = generarUID();
     const registro = { ...datos, uid: uid, orden: '0', fecha: obtenerFecha() };
 
-    // ✅ NUEVO: Guardar foto en IndexedDB (local) en vez de Firebase Storage
     if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada()) {
       const base64 = window.fotoSistema.getBase64();
       if (base64 && cedulaDocenteActual && window.FotosLocal) {
@@ -1118,7 +1185,6 @@ const FormularioSigerd = (function() {
     const datos = construirObjetoRegistro();
     const uid = original.uid || generarUID();
 
-    // ✅ NUEVO: Si la foto fue modificada, guardarla en IndexedDB
     if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada() && window.fotoSistema.getModificada()) {
       const base64 = window.fotoSistema.getBase64();
       if (base64 && cedulaDocenteActual && window.FotosLocal) {
@@ -1670,7 +1736,7 @@ const FormularioSigerd = (function() {
     actualizarBadges(); verificarOrigen();
     setTimeout(inicializarSistemaFoto, 300);
     setTimeout(actualizarBotonOrdenarAZ, 100);
-    console.log('✅ FORMULARIO.js inicializado correctamente (con Firebase sync + nombre docente + fotos locales IndexedDB)');
+    console.log('✅ FORMULARIO.js inicializado correctamente (con Firebase sync + nombre docente + fotos locales IndexedDB + botón 📷)');
   }
 
   return {
