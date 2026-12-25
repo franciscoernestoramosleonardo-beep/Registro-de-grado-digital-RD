@@ -22,6 +22,10 @@
     <div class="form-header-right">
       <span class="badge" id="badgeEstado">📋 NUEVO REGISTRO</span>
       <div class="badge-grupo" id="badgeGrupo">
+        <!-- ✅ NUEVO: Badge del docente (se llena automáticamente desde Firebase) -->
+        <span class="badge-grado-item" id="badgeDocentePortada" style="background:#002D62; color:white;">
+          👨‍🏫 <span id="nombreDocenteMostrado">Sin docente</span>
+        </span>
         <span class="badge-grado-item" id="badgeGradoPortada">
           🎓 <span id="gradoMostrado">Cargando...</span>
         </span>
@@ -556,6 +560,7 @@
 
 <script src="paraje-barrio.js"></script>
 
+<!-- ✅ Firebase (módulo ES) -->
 <script type="module">
   import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
   window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
@@ -563,7 +568,10 @@
   window.cargarDatosInicialesFirebase().then(() => window.escucharCambiosFirebase());
 </script>
 
+<!-- ✅ Formulario -->
 <script src="formulario.js"></script>
+
+<!-- ✅ Auto-asignación (lee sesión y pinta badges) -->
 <script src="auto-asignacion.js"></script>
 
 </body>
