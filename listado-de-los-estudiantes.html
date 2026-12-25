@@ -43,6 +43,16 @@
             letter-spacing: 0.5px;
         }
 
+        .toolbar-listado .info-docente {
+            color: #ffd700;
+            font-size: 13px;
+            font-weight: bold;
+            padding: 4px 12px;
+            background: rgba(255, 215, 0, 0.15);
+            border-radius: 4px;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+
         .toolbar-listado .btn-group { display: flex; gap: 10px; flex-wrap: wrap; }
 
         .btn-listado {
@@ -116,6 +126,18 @@
         }
 
         .info-encabezado span { padding: 0 6px; }
+
+        .info-docente-listado {
+            font-size: 11px;
+            font-weight: bold;
+            color: #002D62;
+            margin-bottom: 8px;
+            padding: 4px 8px;
+            background: #e6f3ff;
+            border-radius: 4px;
+            border: 1px solid #002D62;
+            text-align: center;
+        }
 
         .tabla-container-listado { flex: 1; overflow: hidden; }
 
@@ -324,6 +346,9 @@
             <span id="yearDisplayListado">-</span>
             <span class="estado-live"><span class="punto"></span> En vivo</span>
         </div>
+        <div class="info-docente">
+            👨‍🏫 <span id="docenteDisplayListado">Cargando docente...</span>
+        </div>
         <div class="btn-group">
             <button class="btn-listado btn-actualizar" onclick="actualizarListado()">🔄 Actualizar</button>
             <button class="btn-listado btn-imprimir" onclick="imprimirListado()">🖨️ Imprimir</button>
@@ -335,6 +360,11 @@
     <div class="hoja-listado" id="hojaListado">
         <div class="titulo-listado">LISTADO DE ESTUDIANTES</div>
         <div class="subtitulo-listado">Nivel Primario - Registro de Calificaciones</div>
+
+        <div class="info-docente-listado">
+            👨‍🏫 Docente: <strong id="docenteNombreListado">Cargando...</strong> • 
+            📋 Cédula: <strong id="docenteCedulaListado">-</strong>
+        </div>
 
         <div class="info-encabezado">
             <span>🏫 Centro Educativo: <strong id="centroDisplayListado">-</strong></span>
@@ -364,6 +394,18 @@
         <div class="watermark-listado">Ministerio de Educación • República Dominicana</div>
     </div>
 
+    <!-- ✅ NUEVO: Scripts de Firebase y AuthSystem -->
+    <script type="module">
+        import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
+        window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+        window.escucharCambiosFirebase = escucharCambiosFirebase;
+        window.cargarDatosInicialesFirebase().then(() => {
+            window.escucharCambiosFirebase();
+            console.log('✅ Firebase cargado en listado-estudiantes.html');
+        });
+    </script>
+    <script src="auth.js"></script>
+
     <script>
     (function() {
         'use strict';
@@ -374,10 +416,68 @@
         let currentYear = '2025-2026';
         let currentCentro = '-';
         let currentCodigo = '-';
+        let currentDocenteCedula = '';
+        let currentDocenteNombre = '';
         let estudiantesFiltrados = [];
 
         // ============================================
-        // ✅ DETECTAR GRADO, SECCIÓN Y TANDA (MISMO MÉTODO QUE EL FORMULARIO)
+        // ✅ OBTENER DATOS DEL DOCENTE DESDE FIREBASE
+        // ============================================
+
+        function obtenerDatosDocente() {
+            // 1. Obtener cédula de la sesión
+            let sesion = null;
+            try {
+                const raw = sessionStorage.getItem('minerd_session_activa');
+                if (raw) sesion = JSON.parse(raw);
+            } catch (e) {}
+
+            if (!sesion && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
+                sesion = AuthSystem.obtenerSesion();
+            }
+
+            if (!sesion || !sesion.cedula) {
+                console.warn('⚠️ No hay sesión activa');
+                return false;
+            }
+
+            currentDocenteCedula = String(sesion.cedula || '').trim();
+            currentDocenteNombre = sesion.nombre || 'Sin nombre';
+
+            // 2. Buscar nombre en Firebase (colección "codigos")
+            if (window.__datosFirebase && Array.isArray(window.__datosFirebase.codigos)) {
+                const cod = window.__datosFirebase.codigos.find(c =>
+                    String(c.cedula || '').trim() === currentDocenteCedula
+                );
+                if (cod && cod.nombre) {
+                    currentDocenteNombre = String(cod.nombre).trim().toUpperCase();
+                }
+            }
+
+            // 3. Fallback: colección "contrasenas"
+            if (!currentDocenteNombre && window.__datosFirebase && Array.isArray(window.__datosFirebase.contrasenas)) {
+                const con = window.__datosFirebase.contrasenas.find(c =>
+                    String(c.cedula || '').trim() === currentDocenteCedula
+                );
+                if (con && con.nombre) {
+                    currentDocenteNombre = String(con.nombre).trim().toUpperCase();
+                }
+            }
+
+            // 4. Actualizar UI
+            const elDocente = document.getElementById('docenteDisplayListado');
+            const elDocenteNombre = document.getElementById('docenteNombreListado');
+            const elDocenteCedula = document.getElementById('docenteCedulaListado');
+            if (elDocente) elDocente.textContent = currentDocenteNombre;
+            if (elDocenteNombre) elDocenteNombre.textContent = currentDocenteNombre;
+            if (elDocenteCedula) elDocenteCedula.textContent = currentDocenteCedula;
+
+            console.log('✅ [LISTADO] Docente:', { cedula: currentDocenteCedula, nombre: currentDocenteNombre });
+            return true;
+        }
+
+        // ============================================
+        // ✅ DETECTAR GRADO, SECCIÓN Y TANDA
         // ============================================
 
         function obtenerGradoDesdePortada() {
@@ -481,7 +581,6 @@
             }
         }
 
-        // ✅ NUEVO: mismo formato que usa el formulario
         function obtenerGrupoActual() {
             const grado = obtenerGradoDesdePortada();
             const seccion = obtenerSeccionDesdePortada();
@@ -510,6 +609,129 @@
             return textos[grade] || '3er';
         }
 
+        // ============================================
+        // ✅ CARGAR ESTUDIANTES DESDE FIREBASE
+        // ============================================
+
+        function cargarEstudiantes() {
+            try {
+                // ✅ NUEVO: Leer desde Firebase (colección "estudiantes")
+                if (window.__datosFirebase && window.__datosFirebase.estudiantes && currentDocenteCedula) {
+                    const docEstudiante = window.__datosFirebase.estudiantes[currentDocenteCedula];
+                    if (docEstudiante && Array.isArray(docEstudiante.lista)) {
+                        console.log(`✅ [LISTADO] ${docEstudiante.lista.length} estudiante(s) cargados desde Firebase para ${currentDocenteCedula}`);
+                        return docEstudiante.lista;
+                    }
+                }
+
+                // Fallback: localStorage (por compatibilidad)
+                const stored = localStorage.getItem('registrosSigerd');
+                if (!stored) return [];
+                const registros = JSON.parse(stored);
+                if (!Array.isArray(registros) || registros.length === 0) return [];
+                return registros;
+            } catch (e) {
+                console.error('❌ Error cargando estudiantes:', e);
+                return [];
+            }
+        }
+
+        function filtrarEstudiantes(registros) {
+            const grupo = obtenerGrupoActual();
+            const gradoActual = grupo.grado.toUpperCase().trim();
+            const seccionActual = grupo.seccion.toUpperCase().trim();
+            const tandaActual = grupo.tanda.toUpperCase().trim();
+
+            const filtrados = registros.filter(r => {
+                const gradoRegistro = (r.grado || '').toUpperCase().trim();
+                const seccionRegistro = (r.seccion || '').toUpperCase().trim();
+                const tandaRegistro = (r.tanda || '').toUpperCase().trim();
+
+                if (!gradoRegistro) return false;
+
+                return gradoRegistro === gradoActual &&
+                       seccionRegistro === seccionActual &&
+                       tandaRegistro === tandaActual;
+            });
+
+            console.log(`📊 MOSTRANDO ${filtrados.length} registros para: ${grupo.grado}, Sección: ${grupo.seccion}, Tanda: ${grupo.tanda}`);
+            return filtrados;
+        }
+
+        function cargarDatosConOrden() {
+            let registros = cargarEstudiantes();
+            if (registros.length === 0) return [];
+
+            registros = filtrarEstudiantes(registros);
+
+            let ordenAZ = false;
+            try {
+                const stored = localStorage.getItem('ordenAZActivo');
+                if (stored !== null) ordenAZ = JSON.parse(stored);
+            } catch (e) {}
+
+            if (ordenAZ) {
+                registros.sort((a, b) => {
+                    const nombreA = (a.nombre || '').toUpperCase();
+                    const nombreB = (b.nombre || '').toUpperCase();
+                    return nombreA.localeCompare(nombreB);
+                });
+            } else {
+                registros.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
+            }
+
+            estudiantesFiltrados = registros;
+            return registros;
+        }
+
+        // ============================================
+        // ✅ OBTENER FOTO (Firebase Storage o IndexedDB)
+        // ============================================
+
+        function obtenerFoto(uid) {
+            if (!uid) return null;
+            try {
+                // Opción 1: IndexedDB (FotosLocal)
+                if (window.FotosLocal && currentDocenteCedula) {
+                    // Nota: FotosLocal.obtenerFoto es async, pero para simplificar usamos localStorage como fallback
+                }
+
+                // Opción 2: localStorage (fallback)
+                const data = localStorage.getItem(`foto_${uid}`);
+                if (data) {
+                    const parsed = JSON.parse(data);
+                    if (parsed && parsed.base64) return parsed.base64;
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        function calcularEdadDesdeFecha(fechaNac) {
+            if (!fechaNac || fechaNac === '-') return '-';
+            try {
+                const partes = fechaNac.split('/');
+                if (partes.length !== 3) return '-';
+                const dia = parseInt(partes[0]);
+                const mes = parseInt(partes[1]) - 1;
+                const anio = parseInt(partes[2]);
+                const fechaNacimiento = new Date(anio, mes, dia);
+                const fechaActual = new Date();
+                let edadCalc = fechaActual.getFullYear() - fechaNacimiento.getFullYear();
+                const m = fechaActual.getMonth() - fechaNacimiento.getMonth();
+                if (m < 0 || (m === 0 && fechaActual.getDate() < fechaNacimiento.getDate())) {
+                    edadCalc--;
+                }
+                if (edadCalc >= 0 && edadCalc <= 120) return edadCalc;
+                return '-';
+            } catch (e) {
+                return '-';
+            }
+        }
+
+        // ============================================
+        // ✅ SINCRONIZAR DATOS
+        // ============================================
+
         function sincronizarDatos() {
             try {
                 const grupo = obtenerGrupoActual();
@@ -524,6 +746,9 @@
                     if (datos.centroEducativo) currentCentro = datos.centroEducativo;
                     if (datos.codigoCentro) currentCodigo = datos.codigoCentro;
                 }
+
+                // ✅ NUEVO: Obtener datos del docente
+                obtenerDatosDocente();
 
                 actualizarInfoListado();
                 return true;
@@ -556,112 +781,7 @@
         }
 
         // ============================================
-        // ✅ FILTRADO EXACTO (CORREGIDO)
-        // ============================================
-
-        function cargarEstudiantes() {
-            try {
-                const stored = localStorage.getItem('registrosSigerd');
-                if (!stored) return [];
-                const registros = JSON.parse(stored);
-                if (!Array.isArray(registros) || registros.length === 0) return [];
-                return registros;
-            } catch (e) {
-                console.error('❌ Error cargando estudiantes:', e);
-                return [];
-            }
-        }
-
-        // ✅ CORREGIDO: filtrado EXACTO por grado + sección + tanda
-        // (antes mezclaba estudiantes de otras secciones)
-        function filtrarEstudiantes(registros) {
-            const grupo = obtenerGrupoActual();
-            const gradoActual = grupo.grado.toUpperCase().trim();
-            const seccionActual = grupo.seccion.toUpperCase().trim();
-            const tandaActual = grupo.tanda.toUpperCase().trim();
-
-            const filtrados = registros.filter(r => {
-                const gradoRegistro = (r.grado || '').toUpperCase().trim();
-                const seccionRegistro = (r.seccion || '').toUpperCase().trim();
-                const tandaRegistro = (r.tanda || '').toUpperCase().trim();
-
-                if (!gradoRegistro) return false;
-
-                // ✅ Comparación EXACTA, no "includes"
-                return gradoRegistro === gradoActual &&
-                       seccionRegistro === seccionActual &&
-                       tandaRegistro === tandaActual;
-            });
-
-            console.log(`📊 MOSTRANDO ${filtrados.length} registros para: ${grupo.grado}, Sección: ${grupo.seccion}, Tanda: ${grupo.tanda}`);
-            return filtrados;
-        }
-
-        function cargarDatosConOrden() {
-            let registros = cargarEstudiantes();
-            if (registros.length === 0) return [];
-
-            // ✅ FILTRADO EXACTO (ya no mezcla secciones)
-            registros = filtrarEstudiantes(registros);
-
-            let ordenAZ = false;
-            try {
-                const stored = localStorage.getItem('ordenAZActivo');
-                if (stored !== null) ordenAZ = JSON.parse(stored);
-            } catch (e) {}
-
-            if (ordenAZ) {
-                registros.sort((a, b) => {
-                    const nombreA = (a.nombre || '').toUpperCase();
-                    const nombreB = (b.nombre || '').toUpperCase();
-                    return nombreA.localeCompare(nombreB);
-                });
-            } else {
-                registros.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
-            }
-
-            estudiantesFiltrados = registros;
-            return registros;
-        }
-
-        // ✅ NUEVO: obtener foto por uid (igual que el formulario)
-        function obtenerFoto(uid) {
-            if (!uid) return null;
-            try {
-                const data = localStorage.getItem(`foto_${uid}`);
-                if (data) {
-                    const parsed = JSON.parse(data);
-                    if (parsed && parsed.base64) return parsed.base64;
-                }
-            } catch (e) {}
-            return null;
-        }
-
-        // ✅ Calcular edad (misma lógica que el formulario)
-        function calcularEdadDesdeFecha(fechaNac) {
-            if (!fechaNac || fechaNac === '-') return '-';
-            try {
-                const partes = fechaNac.split('/');
-                if (partes.length !== 3) return '-';
-                const dia = parseInt(partes[0]);
-                const mes = parseInt(partes[1]) - 1;
-                const anio = parseInt(partes[2]);
-                const fechaNacimiento = new Date(anio, mes, dia);
-                const fechaActual = new Date();
-                let edadCalc = fechaActual.getFullYear() - fechaNacimiento.getFullYear();
-                const m = fechaActual.getMonth() - fechaNacimiento.getMonth();
-                if (m < 0 || (m === 0 && fechaActual.getDate() < fechaNacimiento.getDate())) {
-                    edadCalc--;
-                }
-                if (edadCalc >= 0 && edadCalc <= 120) return edadCalc;
-                return '-';
-            } catch (e) {
-                return '-';
-            }
-        }
-
-        // ============================================
-        // ✅ GENERAR LISTADO (CORREGIDO con foto)
+        // ✅ GENERAR LISTADO
         // ============================================
 
         function generarListado() {
@@ -688,7 +808,6 @@
             estudiantes.forEach(function(est, index) {
                 const nombre = (est.nombre || '').toUpperCase();
                 const apellido = (est.apellido || '').toUpperCase();
-                // ✅ ID: usar el campo correcto que guarda el formulario
                 const idEstudiante = est.id || est.idEstudiante || '-';
                 const fechaNac = est.fechaNac || est.fechaNacimiento || '-';
                 const grado = est.grado || '-';
@@ -701,7 +820,6 @@
 
                 const edad = calcularEdadDesdeFecha(fechaNac);
 
-                // ✅ FOTO: leer por uid
                 const fotoBase64 = obtenerFoto(est.uid);
                 const fotoHTML = fotoBase64
                     ? `<img src="${fotoBase64}" class="foto-mini-listado" alt="Foto" />`
@@ -902,10 +1020,9 @@
         }
 
         // ============================================
-        // ✅ SINCRONIZACIÓN EN VIVO (NUEVO)
+        // ✅ SINCRONIZACIÓN EN VIVO (Firebase + localStorage)
         // ============================================
 
-        // Actualización entre pestañas (si editas en otra pestaña, aquí se refleja)
         window.addEventListener('storage', function(e) {
             if (e.key === 'datosSincronizados' ||
                 e.key === 'registrosSigerd' ||
@@ -920,23 +1037,49 @@
             }
         });
 
+        // ✅ NUEVO: Escuchar cambios en Firebase
+        window.addEventListener('firebaseDatosActualizados', function(e) {
+            if (e.detail && e.detail.coleccion === 'estudiantes') {
+                console.log('🔄 [LISTADO] Estudiantes actualizados en Firebase');
+                setTimeout(function() {
+                    sincronizarDatos();
+                    generarListado();
+                }, 100);
+            }
+        });
+
         // ============================================
         // INICIALIZACIÓN
         // ============================================
 
         function init() {
             console.log('📋 LISTADO DE ESTUDIANTES - Inicializando...');
-            sincronizarDatos();
-            generarListado();
+            
+            // Esperar a que Firebase cargue
+            if (window.__datosFirebase && window.__datosFirebase.listo) {
+                sincronizarDatos();
+                generarListado();
+            } else {
+                window.addEventListener('firebaseDatosListos', function() {
+                    console.log('🔔 [LISTADO] Firebase listo');
+                    sincronizarDatos();
+                    generarListado();
+                });
+                // Fallback: iniciar después de 2 segundos
+                setTimeout(function() {
+                    sincronizarDatos();
+                    generarListado();
+                }, 2000);
+            }
 
-            // ✅ Auto-refresh cada 2 segundos (antes era 5s)
+            // Auto-refresh cada 2 segundos
             setInterval(function() {
                 sincronizarDatos();
                 generarListado();
             }, 2000);
 
             console.log('✅ Listado cargado - Filtro EXACTO por grado+sección+tanda');
-            console.log('📡 Sincronización en vivo activada');
+            console.log('📡 Sincronización en vivo activada (Firebase + localStorage)');
         }
 
         if (document.readyState === 'loading') {
