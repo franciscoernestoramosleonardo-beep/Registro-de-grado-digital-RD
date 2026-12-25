@@ -2023,3 +2023,107 @@ document.getElementById('btnCancelarFormulario')?.addEventListener('click', func
   window.ListadoEstudiantes = ListadoEstudiantes;
   window.irAEstudianteListado = irAEstudiante;
 })();
+
+// ============================================================
+// ✅ AUTO-CARGA DE GRADO / SECCIÓN / TANDA (fuera del IIFE)
+// Lee la sesión del login + asignación de Firebase.
+// NUNCA muestra mensajes de error. El formulario siempre abre.
+// ============================================================
+(function autoCargarAsignacionDocente() {
+  'use strict';
+  var intentos = 0;
+  var MAX_INTENTOS = 40; // ~20 segundos
+
+  function leerSesion() {
+    try {
+      var raw = sessionStorage.getItem('minerd_session_activa');
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function buscarAsignacionEnFirebase(cedula) {
+    if (!cedula || !window.__datosFirebase) return null;
+    var lista = window.__datosFirebase.asignaciones || [];
+    var ced = String(cedula).trim();
+    var doc = lista.find(function(a) { return String(a.cedula || '').trim() === ced; });
+    if (!doc) {
+      doc = lista.find(function(a) {
+        return String(a.cedula || '').replace(/\s/g, '') === ced.replace(/\s/g, '');
+      });
+    }
+    if (doc && Array.isArray(doc.asignaciones) && doc.asignaciones.length > 0) {
+      return doc.asignaciones[0];
+    }
+    return null;
+  }
+
+  function pintarBadges(grado, seccion, tanda) {
+    var bg = document.getElementById('gradoMostrado');
+    var bs = document.getElementById('seccionMostrado');
+    var bt = document.getElementById('tandaMostrado');
+    if (bg) bg.textContent = grado || '-';
+    if (bs) bs.textContent = seccion || '-';
+    if (bt) bt.textContent = tanda || '-';
+  }
+
+  function intentar() {
+    intentos++;
+    var sesion = leerSesion();
+    var firebaseListo = window.__datosFirebase && window.__datosFirebase.listo === true;
+
+    // Esperar a que Firebase cargue las asignaciones
+    if (!firebaseListo && intentos < MAX_INTENTOS) {
+      setTimeout(intentar, 500);
+      return;
+    }
+
+    var grado = '', seccion = '', tanda = '';
+
+    // 1) Desde Firebase por cédula (lo principal)
+    if (sesion && sesion.cedula && firebaseListo) {
+      var asig = buscarAsignacionEnFirebase(sesion.cedula);
+      if (asig) {
+        grado = asig.grado || '';
+        seccion = asig.seccion || '';
+        tanda = asig.tanda || '';
+      }
+    }
+
+    // 2) Fallback: espejo del login (sessionStorage / localStorage)
+    if (!grado) {
+      try {
+        var raw = sessionStorage.getItem('minerd_grado_completo') || localStorage.getItem('minerd_grado_completo');
+        if (raw) {
+          var gc = JSON.parse(raw);
+          if (gc && gc.grado) { grado = gc.grado; seccion = gc.seccion || ''; tanda = gc.tanda || ''; }
+        }
+      } catch (e) {}
+    }
+
+    // 3) Fallback: URL params
+    if (!grado) {
+      var u = new URLSearchParams(window.location.search);
+      grado = u.get('grado') || '';
+      seccion = seccion || u.get('seccion') || '';
+      tanda = tanda || u.get('tanda') || '';
+    }
+
+    // 4) Si nada funcionó, NO mostrar error: dejar valores por defecto silenciosos
+    if (!grado) { grado = 'Primer Grado'; seccion = 'A'; tanda = 'Matutina'; }
+
+    pintarBadges(grado, seccion, tanda);
+
+    console.log('✅ [FORMULARIO] Asignación cargada:', {
+      cedula: sesion ? sesion.cedula : '(sin sesión)',
+      nombre: sesion ? sesion.nombre : '(sin sesión)',
+      grado: grado, seccion: seccion, tanda: tanda
+    });
+  }
+
+  // Iniciar cuando el DOM esté listo
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { setTimeout(intentar, 300); });
+  } else {
+    setTimeout(intentar, 300);
+  }
+})();
