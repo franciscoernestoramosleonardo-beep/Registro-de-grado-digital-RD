@@ -555,6 +555,16 @@
 </div>
 
 <script src="paraje-barrio.js"></script>
+
+<!-- Firebase (módulo ES) -->
+<script type="module">
+  import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
+  window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+  window.escucharCambiosFirebase = escucharCambiosFirebase;
+  window.cargarDatosInicialesFirebase().then(() => window.escucharCambiosFirebase());
+</script>
+
+<!-- Formulario -->
 <script src="formulario.js"></script>
 </body>
 </html>

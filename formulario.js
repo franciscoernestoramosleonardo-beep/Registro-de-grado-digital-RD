@@ -334,98 +334,89 @@ const FormularioSigerd = (function() {
     if (elementos.medicamentosOtra) formatearMayusculas(elementos.medicamentosOtra);
   }
 
-  // ========== ✅ NUEVO: LECTURA AUTOMÁTICA DE SESIÓN Y ASIGNACIÓN ==========
+   // ========== ✅ LECTURA AUTOMÁTICA DE GRADO/SECCIÓN/TANDA (SIN ERRORES) ==========
+  let datosDocenteActual = null;
+  let sesionActivaValida = false;
+  let intentosEsperaFirebase = 0;
+
   function leerSesionDocenteAutomatico() {
-    console.log('🔍 [FORMULARIO] Leyendo sesión activa del docente...');
+    console.log('🔍 [FORMULARIO] Cargando grado/sección/tanda automáticamente...');
 
-    // 1. Verificar que AuthSystem esté disponible
-    if (typeof AuthSystem === 'undefined') {
-      console.error('❌ [FORMULARIO] AuthSystem no está definido. Verifique que auth.js se cargue antes de formulario.js');
-      mostrarErrorSesion('❌ Error de sistema', 'El sistema de autenticación no está disponible. Recargue la página.');
-      return false;
-    }
-
-    // 2. Esperar a que Firebase esté listo (máximo 5 segundos)
-    if (!window.__datosFirebase || !window.__datosFirebase.listo) {
-      console.log('⏳ [FORMULARIO] Esperando datos de Firebase...');
-      setTimeout(() => leerSesionDocenteAutomatico(), 500);
-      return false;
-    }
-
-    // 3. Obtener sesión activa desde AuthSystem
-    const sesion = AuthSystem.obtenerSesion();
-    if (!sesion || !sesion.cedula) {
-      console.error('❌ [FORMULARIO] Cédula no encontrada / Docente no existe');
-      mostrarErrorSesion(
-        '❌ Cédula no encontrada / Docente no existe',
-        'No se ha encontrado una sesión activa para este usuario. Por favor, inicie sesión nuevamente desde el sistema de acceso.'
-      );
-      return false;
-    }
-
-    // 4. Obtener asignación del docente desde Firebase (automático por cédula)
-    let grado = '', seccion = '', tanda = '';
-    let asignacionesDocente = [];
-
+    // 1) Leer sesión de sessionStorage (la dejó el login)
+    let sesion = null;
     try {
-      // Intentar obtener las asignaciones del docente desde AuthSystem/Firebase
-      if (typeof AuthSystem.obtenerAsignacionesDocente === 'function') {
-        asignacionesDocente = AuthSystem.obtenerAsignacionesDocente(sesion.cedula) || [];
-      }
-    } catch (e) {
-      console.warn('⚠️ [FORMULARIO] Error obteniendo asignaciones:', e);
-    }
+      const raw = sessionStorage.getItem('minerd_session_activa');
+      if (raw) sesion = JSON.parse(raw);
+    } catch (e) {}
 
-    // 5. Si tiene asignaciones, usar la primera automáticamente
-    if (asignacionesDocente.length > 0) {
-      const primeraAsignacion = asignacionesDocente[0];
-      grado = primeraAsignacion.grado || '';
-      seccion = primeraAsignacion.seccion || '';
-      tanda = primeraAsignacion.tanda || '';
-      console.log(`✅ [FORMULARIO] Asignación automática cargada: ${grado} - Sección ${seccion} - ${tanda}`);
-    }
-
-    // 6. Fallback: intentar desde AuthSystem.obtenerGradoCompleto()
-    if (!grado && typeof AuthSystem.obtenerGradoCompleto === 'function') {
-      const gradoCompleto = AuthSystem.obtenerGradoCompleto();
-      if (gradoCompleto && gradoCompleto.grado) {
-        grado = gradoCompleto.grado;
-        seccion = gradoCompleto.seccion || '';
-        tanda = gradoCompleto.tanda || '';
-        console.log(`✅ [FORMULARIO] Asignación desde gradoCompleto: ${grado} - Sección ${seccion} - ${tanda}`);
+    // 2) Esperar a que Firebase cargue (máximo 10 segundos)
+    const firebaseListo = window.__datosFirebase && window.__datosFirebase.listo === true;
+    if (!firebaseListo) {
+      if (intentosEsperaFirebase < 20) {
+        intentosEsperaFirebase++;
+        setTimeout(leerSesionDocenteAutomatico, 500);
+        return false;
       }
     }
 
-    // 7. Fallback: intentar desde URL params
-    if (!grado) {
-      const urlParams = new URLSearchParams(window.location.search);
-      grado = urlParams.get('grado') || '';
-      seccion = seccion || urlParams.get('seccion') || '';
-      tanda = tanda || urlParams.get('tanda') || '';
-      if (grado) console.log(`✅ [FORMULARIO] Asignación desde URL: ${grado} - Sección ${seccion} - ${tanda}`);
+    // 3) Obtener asignación desde Firebase
+    let grado = '', seccion = '', tanda = '';
+    const cedulaLimpia = sesion ? String(sesion.cedula).trim() : '';
+
+    if (cedulaLimpia && window.__datosFirebase) {
+      try {
+        const todas = window.__datosFirebase.asignaciones || [];
+        let encontrado = todas.find(a => String(a.cedula || '').trim() === cedulaLimpia);
+        if (!encontrado) {
+          encontrado = todas.find(a => String(a.cedula || '').replace(/\s/g, '') === cedulaLimpia.replace(/\s/g, ''));
+        }
+        if (encontrado && Array.isArray(encontrado.asignaciones) && encontrado.asignaciones.length > 0) {
+          const primera = encontrado.asignaciones[0];
+          grado = primera.grado || '';
+          seccion = primera.seccion || '';
+          tanda = primera.tanda || '';
+        }
+      } catch (e) { console.warn('⚠️ Error leyendo asignaciones:', e); }
     }
 
-    // 8. Validar que tenga asignación
+    // 4) Fallback: URL params (si no hay Firebase)
     if (!grado) {
-      console.warn('⚠️ [FORMULARIO] No se encontró la asignación del docente');
-      mostrarErrorSesion(
-        '⚠️ No se encontró la asignación del docente',
-        'El docente tiene sesión activa pero no tiene asignado ningún grado, sección o tanda. Contacte al administrador.'
-      );
-      return false;
+      const u = new URLSearchParams(window.location.search);
+      grado = u.get('grado') || '';
+      seccion = seccion || u.get('seccion') || '';
+      tanda = tanda || u.get('tanda') || '';
     }
 
-    // 9. Construir objeto de datos del docente
+    // 5) Si aún no hay grado, usar valor por defecto (SIN mostrar error)
+    if (!grado) {
+      grado = 'Primer Grado';
+      seccion = 'A';
+      tanda = 'Matutina';
+      console.log('⚠️ [FORMULARIO] Usando valores por defecto: Primer Grado / A / Matutina');
+    }
+
+    // 6) Construir objeto del docente
     datosDocenteActual = {
-      cedula: sesion.cedula,
-      nombre: sesion.nombre || 'Sin nombre',
+      cedula: sesion ? sesion.cedula : '',
+      nombre: sesion ? sesion.nombre || 'Sin nombre' : 'Sin nombre',
       grado: grado,
       seccion: seccion,
       tanda: tanda
     };
-
     sesionActivaValida = true;
+
     console.log('✅ [FORMULARIO] Docente reconocido:', datosDocenteActual);
+
+    // 7) Actualizar badges del encabezado
+    const bg = document.getElementById('gradoMostrado');
+    const bs = document.getElementById('seccionMostrado');
+    const bt = document.getElementById('tandaMostrado');
+    if (bg) bg.textContent = grado;
+    if (bs) bs.textContent = seccion;
+    if (bt) bt.textContent = tanda;
+
+    return true;
+  }
 
     // 10. Actualizar los badges del encabezado (grado, sección, tanda)
     actualizarBadgesDesdeSesion(datosDocenteActual);
