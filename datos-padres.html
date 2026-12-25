@@ -60,6 +60,16 @@
             border: 1px solid #FFD700;
         }
 
+        .header-docente {
+            color: #ffffff;
+            font-size: 12px;
+            background: rgba(0, 45, 98, 0.3);
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            margin-right: 8px;
+        }
+
         .contador {
             color: #a0b0c0;
             font-size: 13px;
@@ -640,6 +650,7 @@
         <div class="header">
             <h1>👨‍👩‍👧 Datos de Padres o Tutores</h1>
             <div>
+                <span class="header-docente" id="docenteDisplay">👨‍🏫 Cargando...</span>
                 <span class="header-info" id="gradoDisplay">🎓 Cargando...</span>
                 <span class="contador" id="totalDisplay">👥 0 estudiantes</span>
             </div>
@@ -1135,6 +1146,20 @@
     <div id="toastMensaje" class="toast-mensaje">📌 Mensaje</div>
 
     <!-- ============================================
+    ✅ NUEVO: Scripts de Firebase y AuthSystem
+    ============================================ -->
+    <script type="module">
+        import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
+        window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+        window.escucharCambiosFirebase = escucharCambiosFirebase;
+        window.cargarDatosInicialesFirebase().then(() => {
+            window.escucharCambiosFirebase();
+            console.log('✅ Firebase cargado en datos-padres.html');
+        });
+    </script>
+    <script src="auth.js"></script>
+
+    <!-- ============================================
     SCRIPT PRINCIPAL
     ============================================ -->
     <script>
@@ -1148,6 +1173,7 @@
             const totalDisplay = document.getElementById('totalDisplay');
             const contadorEstudiantes = document.getElementById('contadorEstudiantes');
             const gradoDisplay = document.getElementById('gradoDisplay');
+            const docenteDisplay = document.getElementById('docenteDisplay');
 
             const filtroGrado = document.getElementById('filtroGrado');
             const filtroSeccion = document.getElementById('filtroSeccion');
@@ -1239,6 +1265,8 @@
             let modoEdicion = false;
             let uidEdicion = null;
             let estudianteSeleccionado = null;
+            let cedulaDocenteActual = '';
+            let nombreDocenteActual = '';
 
             // ============================================
             // 3. UTILIDADES
@@ -1287,11 +1315,51 @@
             }
 
             // ============================================
-            // OBTENER GRUPO ACTUAL (SINCRONIZADO CON FORMULARIO)
+            // ✅ NUEVO: OBTENER DATOS DEL DOCENTE
+            // ============================================
+            function obtenerDatosDocente() {
+                let sesion = null;
+                try {
+                    const raw = sessionStorage.getItem('minerd_session_activa');
+                    if (raw) sesion = JSON.parse(raw);
+                } catch (e) {}
+
+                if (!sesion && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
+                    sesion = AuthSystem.obtenerSesion();
+                }
+
+                if (!sesion || !sesion.cedula) {
+                    console.warn('⚠️ No hay sesión activa');
+                    return false;
+                }
+
+                cedulaDocenteActual = String(sesion.cedula || '').trim();
+                nombreDocenteActual = sesion.nombre || 'Sin nombre';
+
+                // Buscar nombre en Firebase
+                if (window.__datosFirebase && Array.isArray(window.__datosFirebase.codigos)) {
+                    const cod = window.__datosFirebase.codigos.find(c =>
+                        String(c.cedula || '').trim() === cedulaDocenteActual
+                    );
+                    if (cod && cod.nombre) {
+                        nombreDocenteActual = String(cod.nombre).trim().toUpperCase();
+                    }
+                }
+
+                // Actualizar UI
+                if (docenteDisplay) {
+                    docenteDisplay.textContent = `👨‍🏫 ${nombreDocenteActual} | 📋 ${cedulaDocenteActual}`;
+                }
+
+                console.log('✅ [DATOS-PADRES] Docente:', { cedula: cedulaDocenteActual, nombre: nombreDocenteActual });
+                return true;
+            }
+
+            // ============================================
+            // OBTENER GRUPO ACTUAL
             // ============================================
             function obtenerGrupoActual() {
                 try {
-                    // 1. Prioridad: URL params
                     const urlParams = new URLSearchParams(window.location.search);
                     const gradoUrl = urlParams.get('grado');
                     const seccionUrl = urlParams.get('seccion');
@@ -1305,7 +1373,6 @@
                         };
                     }
 
-                    // 2. localStorage (mismas fuentes que FORMULARIO.js)
                     const fuentes = [
                         localStorage.getItem('datosSincronizados'),
                         localStorage.getItem('registroGradoData'),
@@ -1327,7 +1394,6 @@
                         }
                     }
 
-                    // 3. AuthSystem
                     if (typeof AuthSystem !== 'undefined') {
                         const sesion = AuthSystem.obtenerSesion();
                         if (sesion && sesion.cedula) {
@@ -1344,8 +1410,21 @@
                 }
             }
 
+            // ============================================
+            // ✅ NUEVO: OBTENER REGISTROS DESDE FIREBASE
+            // ============================================
             function obtenerRegistros() {
                 try {
+                    // ✅ PRIORIDAD: Firebase (colección "estudiantes")
+                    if (window.__datosFirebase && window.__datosFirebase.estudiantes && cedulaDocenteActual) {
+                        const docEstudiante = window.__datosFirebase.estudiantes[cedulaDocenteActual];
+                        if (docEstudiante && Array.isArray(docEstudiante.lista)) {
+                            console.log(`✅ [DATOS-PADRES] ${docEstudiante.lista.length} estudiante(s) desde Firebase`);
+                            return docEstudiante.lista;
+                        }
+                    }
+
+                    // Fallback: localStorage
                     const stored = localStorage.getItem('registrosSigerd');
                     if (stored) {
                         const registros = JSON.parse(stored);
@@ -1357,8 +1436,21 @@
                 return [];
             }
 
+            // ============================================
+            // ✅ NUEVO: OBTENER DATOS DE PADRES DESDE FIREBASE
+            // ============================================
             function obtenerDatosPadres() {
                 try {
+                    // ✅ PRIORIDAD: Firebase (colección "datos_padres")
+                    if (window.__datosFirebase && window.__datosFirebase.datosPadres && cedulaDocenteActual) {
+                        const docPadres = window.__datosFirebase.datosPadres[cedulaDocenteActual];
+                        if (docPadres && typeof docPadres === 'object') {
+                            console.log(`✅ [DATOS-PADRES] Datos de padres cargados desde Firebase para ${cedulaDocenteActual}`);
+                            return docPadres;
+                        }
+                    }
+
+                    // Fallback: localStorage
                     const stored = localStorage.getItem('datosPadresTutores');
                     if (stored) {
                         const data = JSON.parse(stored);
@@ -1370,8 +1462,37 @@
                 return {};
             }
 
-            function guardarDatosPadres(data) {
+            // ============================================
+            // ✅ NUEVO: GUARDAR DATOS DE PADRES EN FIREBASE
+            // ============================================
+            async function guardarDatosPadres(data) {
                 try {
+                    // ✅ Guardar en Firebase
+                    if (window.db && window.doc && window.setDoc && cedulaDocenteActual) {
+                        const ref = window.doc(window.db, 'datos_padres', cedulaDocenteActual);
+                        await window.setDoc(ref, {
+                            cedulaDocente: cedulaDocenteActual,
+                            nombreDocente: nombreDocenteActual,
+                            datos: data,
+                            fechaActualizacion: new Date().toISOString()
+                        }, { merge: true });
+                        
+                        // Actualizar memoria local
+                        if (window.__datosFirebase) {
+                            window.__datosFirebase.datosPadres = window.__datosFirebase.datosPadres || {};
+                            window.__datosFirebase.datosPadres[cedulaDocenteActual] = {
+                                cedulaDocente: cedulaDocenteActual,
+                                nombreDocente: nombreDocenteActual,
+                                datos: data,
+                                fechaActualizacion: new Date().toISOString()
+                            };
+                        }
+                        
+                        console.log('✅ [DATOS-PADRES] Guardado en Firebase');
+                        return true;
+                    }
+
+                    // Fallback: localStorage
                     localStorage.setItem('datosPadresTutores', JSON.stringify(data));
                     return true;
                 } catch (e) {
@@ -1413,7 +1534,7 @@
             }
 
             // ============================================
-            // 4. ACTUALIZAR DISPLAY DE GRADO
+            // 4. ACTUALIZAR DISPLAY DE GRADO Y DOCENTE
             // ============================================
             function actualizarGradoDisplay() {
                 const grupoActual = obtenerGrupoActual();
@@ -1433,20 +1554,32 @@
 
                 actualizarGradoDisplay();
 
+                const grupoActual = obtenerGrupoActual();
                 const gradoFiltro = filtroGrado.value.trim().toUpperCase();
                 const seccionFiltro = filtroSeccion.value.trim().toUpperCase();
                 const busqueda = filtroBusqueda.value.trim().toLowerCase();
 
                 let registrosFiltrados = todosLosRegistros;
 
-                if (gradoFiltro) {
+                // Filtrar por grado/sección/tanda del docente si no hay filtro manual
+                if (!gradoFiltro && grupoActual.grado) {
+                    registrosFiltrados = registrosFiltrados.filter(r => {
+                        const gradoReg = (r.grado || '').trim().toUpperCase();
+                        return gradoReg === grupoActual.grado;
+                    });
+                } else if (gradoFiltro) {
                     registrosFiltrados = registrosFiltrados.filter(r => {
                         const gradoReg = (r.grado || '').trim().toUpperCase();
                         return gradoReg === gradoFiltro;
                     });
                 }
 
-                if (seccionFiltro) {
+                if (!seccionFiltro && grupoActual.seccion) {
+                    registrosFiltrados = registrosFiltrados.filter(r => {
+                        const seccionReg = (r.seccion || '').trim().toUpperCase();
+                        return seccionReg === grupoActual.seccion;
+                    });
+                } else if (seccionFiltro) {
                     registrosFiltrados = registrosFiltrados.filter(r => {
                         const seccionReg = (r.seccion || '').trim().toUpperCase();
                         return seccionReg === seccionFiltro;
@@ -1481,7 +1614,6 @@
                     const datos = datosPadres[uid] || null;
                     const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
 
-                    // Determinar contacto principal
                     let contactoPrincipal = 'No registrado';
                     let telefono = '';
                     if (datos) {
@@ -1497,7 +1629,6 @@
                         }
                     }
 
-                    // Determinar estado
                     let estadoTexto = 'Pendiente';
                     let estadoClase = 'pendiente';
                     if (datos) {
@@ -1547,7 +1678,6 @@
                 const datosPadres = obtenerDatosPadres();
                 const datos = datosPadres[uid] || null;
 
-                // Cargar datos del estudiante
                 estudianteId.value = estudiante.id || '';
                 estudianteNombre.value = estudiante.nombre || '';
                 estudianteApellido.value = estudiante.apellido || '';
@@ -1561,13 +1691,11 @@
                 infoEstudiante.textContent = `Estudiante: ${estudiante.nombre || ''} ${estudiante.apellido || ''}`;
 
                 if (datos) {
-                    // Modo edición
                     modoEdicion = true;
                     uidEdicion = uid;
                     badgeEstado.textContent = '✏️ Editando';
                     badgeEstado.className = 'badge-estado editando';
 
-                    // Cargar datos de la madre
                     madreNombre.value = datos.madre?.nombre || '';
                     madreCedula.value = datos.madre?.cedula || '';
                     madreParentesco.value = datos.madre?.parentesco || 'MADRE';
@@ -1584,7 +1712,6 @@
                     madrePatriaPotestad.value = datos.madre?.patriaPotestad || 'SI';
                     madreAutorizadoRetirar.value = datos.madre?.autorizadoRetirar || 'SI';
 
-                    // Cargar datos del padre
                     padreNombre.value = datos.padre?.nombre || '';
                     padreCedula.value = datos.padre?.cedula || '';
                     padreParentesco.value = datos.padre?.parentesco || 'PADRE';
@@ -1601,7 +1728,6 @@
                     padrePatriaPotestad.value = datos.padre?.patriaPotestad || 'SI';
                     padreAutorizadoRetirar.value = datos.padre?.autorizadoRetirar || 'SI';
 
-                    // Cargar datos del tutor secundario
                     tutorNombre.value = datos.tutor?.nombre || '';
                     tutorCedula.value = datos.tutor?.cedula || '';
                     tutorParentesco.value = datos.tutor?.parentesco || '';
@@ -1609,7 +1735,6 @@
                     tutorDireccion.value = datos.tutor?.direccion || '';
                     tutorAutorizadoRetirar.value = datos.tutor?.autorizadoRetirar || 'SI';
 
-                    // Cargar restricciones
                     restriccionesAlertas.value = datos.restricciones?.alertas || '';
                     personasNoAutorizadas.value = datos.restricciones?.personasNoAutorizadas || '';
                     observaciones.value = datos.observaciones || '';
@@ -1624,7 +1749,6 @@
                     btnVolver.style.display = 'inline-block';
 
                 } else {
-                    // Modo nuevo
                     modoEdicion = false;
                     uidEdicion = null;
                     badgeEstado.textContent = '📌 Nuevo';
@@ -1649,7 +1773,6 @@
             // 7. LIMPIAR FORMULARIO
             // ============================================
             function limpiarFormulario() {
-                // Limpiar madre
                 madreNombre.value = '';
                 madreCedula.value = '';
                 madreParentesco.value = 'MADRE';
@@ -1666,7 +1789,6 @@
                 madrePatriaPotestad.value = 'SI';
                 madreAutorizadoRetirar.value = 'SI';
 
-                // Limpiar padre
                 padreNombre.value = '';
                 padreCedula.value = '';
                 padreParentesco.value = 'PADRE';
@@ -1683,7 +1805,6 @@
                 padrePatriaPotestad.value = 'SI';
                 padreAutorizadoRetirar.value = 'SI';
 
-                // Limpiar tutor
                 tutorNombre.value = '';
                 tutorCedula.value = '';
                 tutorParentesco.value = '';
@@ -1691,14 +1812,12 @@
                 tutorDireccion.value = '';
                 tutorAutorizadoRetirar.value = 'SI';
 
-                // Limpiar restricciones
                 restriccionesAlertas.value = '';
                 personasNoAutorizadas.value = '';
                 observaciones.value = '';
 
                 actualizarAlertaCustodia();
 
-                // Limpiar datos del estudiante
                 estudianteId.value = '';
                 estudianteNombre.value = '';
                 estudianteApellido.value = '';
@@ -1729,7 +1848,6 @@
             // 8. VALIDAR FORMULARIO
             // ============================================
             function validarFormulario() {
-                // Validar madre
                 if (!madreNombre.value || madreNombre.value.trim() === '') {
                     mostrarToast('❌ El nombre de la madre es obligatorio.', 'error');
                     madreNombre.focus();
@@ -1742,7 +1860,6 @@
                     return false;
                 }
 
-                // Validar padre
                 if (!padreNombre.value || padreNombre.value.trim() === '') {
                     mostrarToast('❌ El nombre del padre es obligatorio.', 'error');
                     padreNombre.focus();
@@ -1766,7 +1883,7 @@
             // ============================================
             // 9. GUARDAR DATOS DE PADRES
             // ============================================
-            function guardarDatos() {
+            async function guardarDatos() {
                 if (!validarFormulario()) return;
 
                 const uid = estudianteSeleccionado.uid || generarUID();
@@ -1837,7 +1954,7 @@
                 };
 
                 datosPadres[uid] = data;
-                if (guardarDatosPadres(datosPadres)) {
+                if (await guardarDatosPadres(datosPadres)) {
                     mostrarToast('✅ Datos de padres/tutores guardados exitosamente.', 'success');
                     renderizarTabla();
                     limpiarFormulario();
@@ -1848,7 +1965,7 @@
             // ============================================
             // 10. ACTUALIZAR DATOS DE PADRES
             // ============================================
-            function actualizarDatos() {
+            async function actualizarDatos() {
                 if (!validarFormulario()) return;
                 if (!uidEdicion) {
                     mostrarToast('❌ No hay registro para actualizar.', 'error');
@@ -1864,7 +1981,6 @@
                 const data = datosPadres[uidEdicion];
                 data.fechaActualizacion = new Date().toISOString();
 
-                // ✅ Actualizar datos del estudiante (por si cambió de grado/sección/tanda)
                 if (estudianteSeleccionado) {
                     data.estudianteId = estudianteSeleccionado.id || data.estudianteId || '';
                     data.estudianteNombre = estudianteSeleccionado.nombre || data.estudianteNombre || '';
@@ -1874,7 +1990,6 @@
                     data.estudianteTanda = estudianteSeleccionado.tanda || data.estudianteTanda || '';
                 }
 
-                // Actualizar madre
                 data.madre = {
                     nombre: madreNombre.value,
                     cedula: madreCedula.value,
@@ -1893,7 +2008,6 @@
                     autorizadoRetirar: madreAutorizadoRetirar.value
                 };
 
-                // Actualizar padre
                 data.padre = {
                     nombre: padreNombre.value,
                     cedula: padreCedula.value,
@@ -1912,7 +2026,6 @@
                     autorizadoRetirar: padreAutorizadoRetirar.value
                 };
 
-                // Actualizar tutor
                 data.tutor = {
                     nombre: tutorNombre.value,
                     cedula: tutorCedula.value,
@@ -1922,7 +2035,6 @@
                     autorizadoRetirar: tutorAutorizadoRetirar.value
                 };
 
-                // Actualizar restricciones
                 data.restricciones = {
                     alertas: restriccionesAlertas.value,
                     personasNoAutorizadas: personasNoAutorizadas.value
@@ -1931,7 +2043,7 @@
                 data.observaciones = observaciones.value;
 
                 datosPadres[uidEdicion] = data;
-                if (guardarDatosPadres(datosPadres)) {
+                if (await guardarDatosPadres(datosPadres)) {
                     mostrarToast('✅ Datos de padres/tutores actualizados exitosamente.', 'success');
                     renderizarTabla();
                     limpiarFormulario();
@@ -1942,7 +2054,7 @@
             // ============================================
             // 11. ELIMINAR DATOS DE PADRES
             // ============================================
-            function eliminarDatos() {
+            async function eliminarDatos() {
                 if (!uidEdicion) {
                     mostrarToast('❌ No hay registro para eliminar.', 'error');
                     return;
@@ -1954,7 +2066,7 @@
                 const datosPadres = obtenerDatosPadres();
                 if (datosPadres[uidEdicion]) {
                     delete datosPadres[uidEdicion];
-                    if (guardarDatosPadres(datosPadres)) {
+                    if (await guardarDatosPadres(datosPadres)) {
                         mostrarToast('🗑️ Datos de padres/tutores eliminados.', 'success');
                         renderizarTabla();
                         limpiarFormulario();
@@ -1967,10 +2079,8 @@
             // 12. EVENTOS
             // ============================================
 
-            // Actualizar tabla
             btnActualizar.addEventListener('click', renderizarTabla);
 
-            // Nuevo
             btnNuevo.addEventListener('click', function() {
                 limpiarFormulario();
                 formularioContainer.classList.remove('visible');
@@ -1983,7 +2093,6 @@
                 }
             });
 
-            // Formatear cédulas y teléfonos
             [madreCedula, padreCedula, tutorCedula].forEach(input => {
                 input.addEventListener('input', function() { formatearCedula(this); });
             });
@@ -1997,11 +2106,9 @@
                 }
             });
 
-            // Detectar cambios en restricciones para alerta
             restriccionesAlertas.addEventListener('input', actualizarAlertaCustodia);
             personasNoAutorizadas.addEventListener('input', actualizarAlertaCustodia);
 
-            // Botones del formulario
             btnGuardar.addEventListener('click', guardarDatos);
             btnActualizarForm.addEventListener('click', actualizarDatos);
             btnCancelar.addEventListener('click', function() {
@@ -2022,45 +2129,23 @@
                 mostrarToast('↩️ Volviendo a la lista', 'info');
             });
 
-            // Enter en búsqueda
             filtroBusqueda.addEventListener('keydown', function(e) {
                 if (e.key === 'Enter') renderizarTabla();
             });
 
-            // Cambio en filtros
             filtroGrado.addEventListener('change', renderizarTabla);
             filtroSeccion.addEventListener('change', renderizarTabla);
 
             // ============================================
-            // ✅ SINCRONIZACIÓN CON FORMULARIO.js
+            // ✅ SINCRONIZACIÓN CON FIREBASE
             // ============================================
             
-            // Escuchar evento personalizado de FORMULARIO.js
             document.addEventListener('formulariosActualizado', function(e) {
-                console.log('🔄 Evento formulariosActualizado recibido en DATOS-PADRES');
-                
-                // Actualizar grado mostrado en el header
+                console.log('🔄 Evento formulariosActualizado recibido');
                 actualizarGradoDisplay();
-                
-                // Sincronizar filtro de grado si cambió el grupo
-                const grupoActual = obtenerGrupoActual();
-                if (grupoActual.grado) {
-                    for (let i = 0; i < filtroGrado.options.length; i++) {
-                        if (filtroGrado.options[i].value.toUpperCase() === grupoActual.grado) {
-                            // Solo auto-seleccionar si el filtro está en "Todos"
-                            if (!filtroGrado.value) {
-                                filtroGrado.selectedIndex = i;
-                            }
-                            break;
-                        }
-                    }
-                }
-                
-                // Re-renderizar la tabla con los datos actualizados
                 renderizarTabla();
             });
 
-            // ✅ NUEVO: Escuchar cambios en localStorage desde otras pestañas
             window.addEventListener('storage', function(e) {
                 if (e.key === 'registrosSigerd' || 
                     e.key === 'datosSincronizados' || 
@@ -2074,7 +2159,16 @@
                 }
             });
 
-            // ✅ NUEVO: Refrescar automáticamente cada 30 segundos
+            // ✅ NUEVO: Escuchar cambios en Firebase
+            window.addEventListener('firebaseDatosActualizados', function(e) {
+                if (e.detail && (e.detail.coleccion === 'estudiantes' || e.detail.coleccion === 'datos_padres')) {
+                    console.log('🔄 [DATOS-PADRES] Datos actualizados en Firebase');
+                    setTimeout(function() {
+                        renderizarTabla();
+                    }, 100);
+                }
+            });
+
             setInterval(function() {
                 const registrosActuales = obtenerRegistros();
                 if (registrosActuales.length !== todosLosRegistros.length) {
@@ -2087,36 +2181,58 @@
             // 13. INICIALIZAR
             // ============================================
             function inicializar() {
-                // ✅ NUEVO: Auto-seleccionar el grado actual en el filtro
-                const grupoActual = obtenerGrupoActual();
-                if (grupoActual.grado) {
-                    // Buscar la opción que coincida con el grado actual
-                    for (let i = 0; i < filtroGrado.options.length; i++) {
-                        if (filtroGrado.options[i].value.toUpperCase() === grupoActual.grado) {
-                            filtroGrado.selectedIndex = i;
-                            break;
-                        }
-                    }
-                    // Auto-seleccionar sección si existe
-                    if (grupoActual.seccion) {
-                        for (let i = 0; i < filtroSeccion.options.length; i++) {
-                            if (filtroSeccion.options[i].value.toUpperCase() === grupoActual.seccion) {
-                                filtroSeccion.selectedIndex = i;
+                console.log('📋 DATOS-PADRES.html - Inicializando...');
+                
+                // ✅ Esperar a que Firebase cargue
+                if (window.__datosFirebase && window.__datosFirebase.listo) {
+                    obtenerDatosDocente();
+                    const grupoActual = obtenerGrupoActual();
+                    if (grupoActual.grado) {
+                        for (let i = 0; i < filtroGrado.options.length; i++) {
+                            if (filtroGrado.options[i].value.toUpperCase() === grupoActual.grado) {
+                                if (!filtroGrado.value) {
+                                    filtroGrado.selectedIndex = i;
+                                }
                                 break;
                             }
                         }
+                        if (grupoActual.seccion) {
+                            for (let i = 0; i < filtroSeccion.options.length; i++) {
+                                if (filtroSeccion.options[i].value.toUpperCase() === grupoActual.seccion) {
+                                    filtroSeccion.selectedIndex = i;
+                                    break;
+                                }
+                            }
+                        }
                     }
+                    
+                    actualizarGradoDisplay();
+                    renderizarTabla();
+                    limpiarFormulario();
+                    formularioContainer.classList.remove('visible');
+                    
+                    console.log('✅ DATOS-PADRES.html cargado correctamente');
+                    console.log('👨‍👩‍👧 Gestión de datos de padres y tutores (Firebase)');
+                } else {
+                    // Esperar a Firebase
+                    window.addEventListener('firebaseDatosListos', function() {
+                        console.log('🔔 [DATOS-PADRES] Firebase listo');
+                        obtenerDatosDocente();
+                        actualizarGradoDisplay();
+                        renderizarTabla();
+                        limpiarFormulario();
+                        formularioContainer.classList.remove('visible');
+                    });
+                    
+                    // Fallback
+                    setTimeout(function() {
+                        obtenerDatosDocente();
+                        actualizarGradoDisplay();
+                        renderizarTabla();
+                        limpiarFormulario();
+                        formularioContainer.classList.remove('visible');
+                    }, 2000);
                 }
-                
-                actualizarGradoDisplay();
-                renderizarTabla();
-                limpiarFormulario();
-                formularioContainer.classList.remove('visible');
-                
-                console.log('✅ DATOS-PADRES.html cargado correctamente');
-                console.log('👨‍👩‍👧 Gestión de datos de padres y tutores');
-                console.log('🔄 Sincronización con FORMULARIO.js activada');
-                console.log('📋 Grupo actual:', grupoActual);
             }
 
             if (document.readyState === 'loading') {
@@ -2125,7 +2241,6 @@
                 inicializar();
             }
 
-            // Exponer funciones globalmente
             window.actualizarDatosPadres = renderizarTabla;
             window.obtenerGrupoActualPadres = obtenerGrupoActual;
 
