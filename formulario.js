@@ -289,6 +289,26 @@ const FormularioSigerd = (function() {
     }
   }
 
+  // ✅ NUEVO: Función pública para inicializar la sincronización (con reintentos)
+  function inicializarFirebaseSync() {
+    obtenerDatosDocente();
+    var intentosCedula = 0;
+    function esperarCedula() {
+      intentosCedula++;
+      obtenerDatosDocente();
+      if (cedulaDocenteActual) {
+        firebaseSyncActivo = true;
+        cargarEstudiantesDesdeFirebase();
+        console.log('🔗 [FORMULARIO] Sincronización Firebase ACTIVA para:', cedulaDocenteActual);
+      } else if (intentosCedula < 15) {
+        setTimeout(esperarCedula, 300);
+      } else {
+        console.warn('⚠️ [FORMULARIO] No se detectó cédula del docente. Guardado solo en memoria.');
+      }
+    }
+    esperarCedula();
+  }
+
   // ========== UTILIDADES ==========
   function esc(valor) {
     if (!valor && valor !== 0) return '';
@@ -1513,27 +1533,19 @@ const FormularioSigerd = (function() {
     normalizarEscolaridad: normalizarEscolaridad,
     normalizarOcupacion: normalizarOcupacion,
     obtenerValoresChecklist: obtenerValoresChecklist,
-    aplicarValoresChecklist: aplicarValoresChecklist
+    aplicarValoresChecklist: aplicarValoresChecklist,
+    // ✅ NUEVO: Función para inicializar la sincronización con Firebase
+    inicializarFirebaseSync: inicializarFirebaseSync
   };
 })();
 
 document.addEventListener('DOMContentLoaded', function() {
   console.log('📄 DOM cargado, inicializando formulario...');
-  
-  // ✅ NUEVO: Obtener datos del docente y cargar estudiantes desde Firebase
   setTimeout(function() {
     if (typeof FormularioSigerd !== 'undefined') {
       FormularioSigerd.inicializar();
-      
-      // Obtener datos del docente
-      if (typeof obtenerDatosDocente === 'function') {
-        obtenerDatosDocente();
-      }
-      
-      // Cargar estudiantes desde Firebase si hay cédula
-      if (window.__cedulaDocente && window.cargarEstudiantesFirebase) {
-        cargarEstudiantesDesdeFirebase();
-      }
+      // ✅ NUEVO: Inicializar sincronización con Firebase
+      FormularioSigerd.inicializarFirebaseSync();
     }
   }, 100);
 });
