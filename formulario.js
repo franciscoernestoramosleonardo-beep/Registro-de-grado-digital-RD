@@ -1,11 +1,8 @@
 // ============================================================
 // FORMULARIO.js — JS unificado
-// ✅ Guarda estudiantes en Firebase por cédula del docente
-// ✅ Muestra nombre del docente (desde colección "codigos")
-// ✅ Fotos 2x2 en IndexedDB (local del ordenador)
-// ✅ Cada docente ve SOLO sus estudiantes
-// ✅ Botón 📷 para subir foto desde la tabla
-// ✅ FIX: Miniaturas se muestran correctamente
+// ✅ Lee sesión del docente desde auth.js (sessionStorage)
+// ✅ Carga automáticamente: cédula, nombre, grado, sección, tanda
+// ✅ Si no hay sesión: muestra mensaje (NO redirige al login)
 // ============================================================
 
 // ==================== BLOQUEO Y CUMPLEAÑOS ====================
@@ -132,6 +129,13 @@ document.addEventListener('DOMContentLoaded', function() {
 const FormularioSigerd = (function() {
   'use strict';
 
+  // ✅ NUEVO: Variables de sesión del docente
+  let cedulaDocenteActual = '';
+  let nombreDocenteActual = '';
+  let gradoDocenteActual = '';
+  let seccionDocenteActual = '';
+  let tandaDocenteActual = '';
+
   let datosParajeBarrio = null;
   let contadorOrden = 1;
   let registros = [];
@@ -144,14 +148,6 @@ const FormularioSigerd = (function() {
   let fotoModificadaGlobal = false;
   let fotoNombreArchivoGlobal = null;
   let sistemaFotoInicializado = false;
-
-  let cedulaDocenteActual = '';
-  let nombreDocenteActual = '';
-  let gradoDocenteActual = '';
-  let seccionDocenteActual = '';
-  let tandaDocenteActual = '';
-  let firebaseSyncActivo = false;
-  let nombreRefrescoRegistrado = false;
 
   const NACIONALIDAD_POR_DEFECTO = 'DOMINICANO/A';
   const NACIONALIDADES_PRINCIPALES = ['DOMINICANO/A', 'HAITIANO/A'];
@@ -202,162 +198,99 @@ const FormularioSigerd = (function() {
   let edadActualDetectada = null;
   let elementos = {};
 
-  // ========== SINCRONIZACIÓN FIREBASE + NOMBRE DEL DOCENTE ==========
-  function obtenerDatosDocente() {
-    cedulaDocenteActual = window.__cedulaDocente || '';
-    gradoDocenteActual = window.__gradoActual || '';
-    seccionDocenteActual = window.__seccionActual || '';
-    tandaDocenteActual = window.__tandaActual || '';
+  // ========== ✅ NUEVO: CARGAR SESIÓN DEL DOCENTE ==========
+  function cargarSesionDocente() {
+    console.log('🔍 [FORMULARIO] Buscando sesión activa del docente...');
 
-    if (cedulaDocenteActual && window.__datosFirebase && Array.isArray(window.__datosFirebase.codigos)) {
-      const cod = window.__datosFirebase.codigos.find(c =>
-        String(c.cedula || '').trim() === cedulaDocenteActual
-      );
-      if (cod && cod.nombre) {
-        nombreDocenteActual = String(cod.nombre).trim().toUpperCase();
-        console.log('📛 [FORMULARIO] Nombre obtenido de Firebase (codigos):', nombreDocenteActual);
+    // 1. Leer sesión desde sessionStorage (la guarda auth.js al hacer login)
+    let sesion = null;
+    try {
+      const raw = sessionStorage.getItem('minerd_session_activa');
+      if (raw) sesion = JSON.parse(raw);
+    } catch (e) {
+      console.error('❌ [FORMULARIO] Error leyendo sesión:', e);
+    }
+
+    // 2. Fallback: AuthSystem
+    if (!sesion && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
+      sesion = AuthSystem.obtenerSesion();
+    }
+
+    // 3. Si NO hay sesión → mostrar mensaje (NO redirigir)
+    if (!sesion || !sesion.cedula) {
+      console.error('❌ [FORMULARIO] Cédula no encontrada / Docente no registrado');
+      const panel = document.getElementById('panelErrorSesion');
+      const msg = document.getElementById('mensajeErrorSesion');
+      if (panel) panel.style.display = 'block';
+      if (msg) msg.textContent = 'Cédula no encontrada / Docente no registrado';
+      return false;
+    }
+
+    // 4. Hay sesión → guardar cédula y nombre
+    cedulaDocenteActual = String(sesion.cedula || '').trim();
+    nombreDocenteActual = sesion.nombre || 'Sin nombre';
+
+    // 5. Buscar grado/sección/tanda
+    let grado = '', seccion = '', tanda = '';
+
+    // Opción A: obtenerGradoCompleto()
+    if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerGradoCompleto) {
+      const gc = AuthSystem.obtenerGradoCompleto();
+      if (gc && gc.grado) {
+        grado = gc.grado;
+        seccion = gc.seccion || '';
+        tanda = gc.tanda || '';
       }
     }
 
-    if (!nombreDocenteActual) {
-      try {
-        if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
-          const sesion = AuthSystem.obtenerSesion();
-          if (sesion) {
-            nombreDocenteActual = sesion.nombre || '';
-            if (!cedulaDocenteActual) cedulaDocenteActual = sesion.cedula || '';
-          }
-        }
-      } catch (e) {}
-    }
-
-    if (!nombreDocenteActual && cedulaDocenteActual && window.__datosFirebase && Array.isArray(window.__datosFirebase.contrasenas)) {
-      const con = window.__datosFirebase.contrasenas.find(c =>
-        String(c.cedula || '').trim() === cedulaDocenteActual
-      );
-      if (con && con.nombre) {
-        nombreDocenteActual = String(con.nombre).trim().toUpperCase();
-        console.log('📛 [FORMULARIO] Nombre obtenido de Firebase (contrasenas):', nombreDocenteActual);
+    // Opción B: asignaciones del docente
+    if (!grado && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerAsignacionesDocente) {
+      const asigs = AuthSystem.obtenerAsignacionesDocente(cedulaDocenteActual) || [];
+      if (asigs.length > 0) {
+        grado = asigs[0].grado || '';
+        seccion = asigs[0].seccion || '';
+        tanda = asigs[0].tanda || '';
       }
     }
 
-    mostrarNombreDocenteEnEncabezado();
+    // Opción C: URL params (fallback)
+    if (!grado) {
+      const urlParams = new URLSearchParams(window.location.search);
+      grado = urlParams.get('grado') || '';
+      seccion = seccion || urlParams.get('seccion') || '';
+      tanda = tanda || urlParams.get('tanda') || '';
+    }
 
-    console.log('📋 [FORMULARIO] Datos del docente:', {
+    // Opción D: valores por defecto
+    if (!grado) { grado = 'Primer Grado'; seccion = 'A'; tanda = 'Matutina'; }
+
+    gradoDocenteActual = grado;
+    seccionDocenteActual = seccion;
+    tandaDocenteActual = tanda;
+
+    // 6. Actualizar badges del encabezado
+    const bg = document.getElementById('gradoMostrado');
+    const bs = document.getElementById('seccionMostrado');
+    const bt = document.getElementById('tandaMostrado');
+    const bn = document.getElementById('nombreDocenteMostrado');
+    if (bg) bg.textContent = grado;
+    if (bs) bs.textContent = seccion;
+    if (bt) bt.textContent = tanda;
+    if (bn) bn.textContent = nombreDocenteActual;
+
+    // 7. Ocultar panel de error si estaba visible
+    const panel = document.getElementById('panelErrorSesion');
+    if (panel) panel.style.display = 'none';
+
+    console.log('✅ [FORMULARIO] Docente reconocido:', {
       cedula: cedulaDocenteActual,
-      nombre: nombreDocenteActual || '(sin nombre)',
+      nombre: nombreDocenteActual,
       grado: gradoDocenteActual,
       seccion: seccionDocenteActual,
       tanda: tandaDocenteActual
     });
-  }
 
-  function mostrarNombreDocenteEnEncabezado() {
-    const elNombre = document.getElementById('nombreDocenteMostrado');
-    if (elNombre) {
-      elNombre.textContent = nombreDocenteActual || 'Sin docente';
-      if (nombreDocenteActual) console.log('📛 [FORMULARIO] Nombre mostrado en encabezado:', nombreDocenteActual);
-      return;
-    }
-    const badgeGrupo = document.getElementById('badgeGrupo');
-    if (badgeGrupo && !document.getElementById('badgeDocentePortada')) {
-      const span = document.createElement('span');
-      span.className = 'badge-grado-item';
-      span.id = 'badgeDocentePortada';
-      span.style.cssText = 'background:#002D62; color:white;';
-      span.innerHTML = '👨‍🏫 <span id="nombreDocenteMostrado">' + (nombreDocenteActual || 'Sin docente') + '</span>';
-      badgeGrupo.insertBefore(span, badgeGrupo.firstChild);
-    }
-  }
-
-  async function cargarEstudiantesDesdeFirebase() {
-    if (!cedulaDocenteActual) {
-      console.log('⚠️ [FORMULARIO] No hay cédula de docente. No se cargan estudiantes de Firebase.');
-      return;
-    }
-    if (!window.cargarEstudiantesFirebase) {
-      console.warn('⚠️ [FORMULARIO] Función cargarEstudiantesFirebase no disponible.');
-      return;
-    }
-    try {
-      console.log('🔄 [FORMULARIO] Cargando estudiantes desde Firebase para:', cedulaDocenteActual);
-      const resultado = await window.cargarEstudiantesFirebase(cedulaDocenteActual);
-
-      if (resultado && Array.isArray(resultado.lista) && resultado.lista.length > 0) {
-        registros = resultado.lista;
-        console.log(`✅ [FORMULARIO] ${registros.length} estudiante(s) cargados desde Firebase`);
-
-        const conFoto = registros.filter(r => r.fotoLocal).length;
-        console.log(`📸 [FORMULARIO] ${conFoto} estudiante(s) con foto local`);
-
-        if (resultado.grado) gradoDocenteActual = resultado.grado;
-        if (resultado.seccion) seccionDocenteActual = resultado.seccion;
-        if (resultado.tanda) tandaDocenteActual = resultado.tanda;
-        if (resultado.nombreDocente && !nombreDocenteActual) nombreDocenteActual = resultado.nombreDocente;
-        firebaseSyncActivo = true;
-      } else {
-        console.log('📭 [FORMULARIO] No hay estudiantes guardados para este docente.');
-        firebaseSyncActivo = true;
-      }
-      renderizarTabla();
-      actualizarContadorOrden();
-      mostrarNombreDocenteEnEncabezado();
-    } catch (error) {
-      console.error('❌ [FORMULARIO] Error cargando estudiantes:', error);
-    }
-  }
-
-  async function sincronizarConFirebase() {
-    if (!firebaseSyncActivo || !cedulaDocenteActual) return;
-    if (!window.guardarEstudiantesFirebase) {
-      console.warn('⚠️ [FORMULARIO] Función guardarEstudiantesFirebase no disponible.');
-      return;
-    }
-    try {
-      await window.guardarEstudiantesFirebase(cedulaDocenteActual, registros, {
-        nombreDocente: nombreDocenteActual,
-        grado: gradoDocenteActual,
-        seccion: seccionDocenteActual,
-        tanda: tandaDocenteActual
-      });
-      console.log('✅ [FORMULARIO] Sincronizado con Firebase:', registros.length, 'estudiante(s)');
-    } catch (error) {
-      console.error('❌ [FORMULARIO] Error sincronizando con Firebase:', error);
-    }
-  }
-
-  function inicializarFirebaseSync() {
-    obtenerDatosDocente();
-
-    if (!nombreRefrescoRegistrado) {
-      nombreRefrescoRegistrado = true;
-      window.addEventListener('firebaseDatosListos', function() {
-        console.log('🔔 [FORMULARIO] Firebase listo → refrescando datos del docente');
-        obtenerDatosDocente();
-      });
-      window.addEventListener('firebaseDatosActualizados', function(e) {
-        if (e.detail && (e.detail.coleccion === 'codigos' || e.detail.coleccion === 'contrasenas')) {
-          console.log('🔄 [FORMULARIO] Colección de docentes actualizada → refrescando nombre');
-          obtenerDatosDocente();
-        }
-      });
-    }
-
-    var intentosCedula = 0;
-    function esperarCedula() {
-      intentosCedula++;
-      obtenerDatosDocente();
-      if (cedulaDocenteActual) {
-        firebaseSyncActivo = true;
-        cargarEstudiantesDesdeFirebase();
-        console.log('🔗 [FORMULARIO] Sincronización Firebase ACTIVA para:', cedulaDocenteActual);
-      } else if (intentosCedula < 20) {
-        setTimeout(esperarCedula, 300);
-      } else {
-        console.warn('⚠️ [FORMULARIO] No se detectó cédula del docente. Guardado solo en memoria.');
-      }
-    }
-    esperarCedula();
+    return true;
   }
 
   // ========== UTILIDADES ==========
@@ -499,7 +432,7 @@ const FormularioSigerd = (function() {
     if (elementos.medicamentosOtra) formatearMayusculas(elementos.medicamentosOtra);
   }
 
-  // ========== GRUPO ==========
+  // ========== GRUPO (URL PARAMS + sesión del docente) ==========
   function obtenerGradoDesdePortada() {
     if (gradoDocenteActual) return gradoDocenteActual;
     try {
@@ -763,22 +696,11 @@ const FormularioSigerd = (function() {
     renderizarTabla();
   }
 
-  // ✅ NUEVO: Eliminar registro con foto de IndexedDB
-  async function eliminarRegistro(index) {
+  function eliminarRegistro(index) {
     if (index < 0 || index >= registros.length) return;
     const reg = registros[index];
     const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
-
     if (confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) {
-      if (reg.fotoLocal && reg.uid && cedulaDocenteActual && window.FotosLocal) {
-        try {
-          await window.FotosLocal.eliminarFoto(cedulaDocenteActual, reg.uid);
-          console.log('✅ [FORMULARIO] Foto local eliminada:', reg.uid);
-        } catch (e) {
-          console.warn('⚠️ No se pudo eliminar la foto local:', e);
-        }
-      }
-
       registros.splice(index, 1);
       reasignarOrdenes();
       renderizarTabla();
@@ -787,11 +709,9 @@ const FormularioSigerd = (function() {
       actualizarContadorOrden();
       actualizarBotonOrdenarAZ();
       emitirEventoActualizacion();
-      sincronizarConFirebase();
       mostrarMensaje(`✅ Registro #${reg.orden} eliminado exitosamente.`, 'success');
     }
   }
-
   function limpiarHistorial() {
     if (registros.length === 0) { mostrarMensaje('No hay registros para eliminar.', 'info'); return; }
     if (confirm('¿Estás seguro de que deseas eliminar TODOS los registros del historial?')) {
@@ -808,12 +728,11 @@ const FormularioSigerd = (function() {
       }
       renderizarTabla();
       emitirEventoActualizacion();
-      sincronizarConFirebase();
       mostrarMensaje('✅ Historial eliminado completamente.', 'success');
     }
   }
 
-  // ✅ CORREGIDA: Renderizar tabla con miniaturas que cargan asíncronamente
+  // ========== TABLA ==========
   function renderizarTabla() {
     const f = obtenerRegistrosFiltrados();
     if (f.length === 0) {
@@ -836,7 +755,7 @@ const FormularioSigerd = (function() {
       tr.innerHTML = `
         <td><strong>${pos + 1}</strong></td>
         <td>${esc(reg.id)}</td>
-        <td><div class="celda-foto-placeholder" style="display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin:0 auto;"></div></td>
+        <td>${mini.outerHTML}</td>
         <td>${esc(reg.nombre)}</td>
         <td>${esc(reg.apellido)}</td>
         <td>${esc(reg.grado)}</td>
@@ -870,93 +789,24 @@ const FormularioSigerd = (function() {
         <td>${esc(reg.tutorEscolaridad || '-')}</td>
         <td>${esc(reg.tutorOcupacion || '-')}</td>
         <td style="font-size:0.65rem;color:#6b8a9e;">${esc(reg.fecha)}</td>
-        <td>
-          <button type="button" class="btn-subir-fila" data-idx="${idxReal}" title="Subir foto" style="background:#002D62;color:white;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:14px;margin-right:4px;">📷</button>
-          <button type="button" class="btn-eliminar-fila" data-idx="${idxReal}" title="Eliminar" style="background:#dc3545;color:white;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:14px;">🗑️</button>
-        </td>`;
-      // ✅ FIX: insertar el elemento real (no HTML string) para que la carga asíncrona funcione
-      const contenedorFoto = tr.querySelector('.celda-foto-placeholder');
-      if (contenedorFoto) contenedorFoto.appendChild(mini);
-
+        <td><button type="button" class="btn-eliminar-fila" data-idx="${idxReal}" title="Eliminar">🗑️</button></td>`;
       tr.addEventListener('click', function(e) {
-        if (e.target.closest('.btn-eliminar-fila') || e.target.closest('.btn-subir-fila')) return;
+        if (e.target.closest('.btn-eliminar-fila')) return;
         const idx = parseInt(this.dataset.idx);
         if (!isNaN(idx) && idx >= 0 && idx < registros.length) cargarRegistroParaEditar(idx);
       });
-      const btnEliminar = tr.querySelector('.btn-eliminar-fila');
-      btnEliminar.addEventListener('click', function(e) {
+      const btn = tr.querySelector('.btn-eliminar-fila');
+      btn.addEventListener('click', function(e) {
         e.stopPropagation();
         const idx = parseInt(this.dataset.idx);
         if (!isNaN(idx) && idx >= 0 && idx < registros.length) eliminarRegistro(idx);
       });
-      // ✅ NUEVO: Listener para botón de subir foto
-      const btnSubir = tr.querySelector('.btn-subir-fila');
-      if (btnSubir) {
-        btnSubir.addEventListener('click', function(e) {
-          e.stopPropagation();
-          const idx = parseInt(this.dataset.idx);
-          if (!isNaN(idx) && idx >= 0 && idx < registros.length) subirFotoDesdeTabla(idx);
-        });
-      }
       elementos.tablaBody.appendChild(tr);
     });
     actualizarContadorOrden();
     actualizarBotonOrdenarAZ();
   }
 
-  // ✅ NUEVO: Subir foto a un estudiante existente desde la tabla
-  async function subirFotoDesdeTabla(index) {
-    if (index < 0 || index >= registros.length) return;
-    const reg = registros[index];
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = async function(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (!window.FotosLocal || !cedulaDocenteActual) {
-        mostrarMensaje('❌ Sistema de fotos no disponible.', 'error');
-        return;
-      }
-      try {
-        mostrarMensaje('📤 Procesando foto...', 'info');
-        const base64 = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = ev => {
-            const img = new Image();
-            img.onload = () => {
-              const canvas = document.createElement('canvas');
-              const ctx = canvas.getContext('2d');
-              const t = 130; canvas.width = t; canvas.height = t;
-              const lado = Math.min(img.width, img.height);
-              const ox = (img.width - lado) / 2, oy = (img.height - lado) / 2;
-              ctx.drawImage(img, ox, oy, lado, lado, 0, 0, t, t);
-              resolve(canvas.toDataURL('image/jpeg', 0.85));
-            };
-            img.onerror = reject;
-            img.src = ev.target.result;
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        const ok = await window.FotosLocal.guardarFoto(cedulaDocenteActual, reg.uid, base64, reg.nombre, reg.apellido);
-        if (ok) {
-          registros[index].fotoLocal = true;
-          sincronizarConFirebase();
-          renderizarTabla();
-          mostrarMensaje('✅ Foto guardada localmente.', 'success');
-        } else {
-          mostrarMensaje('❌ No se pudo guardar la foto.', 'error');
-        }
-      } catch (err) {
-        console.error('Error subiendo foto:', err);
-        mostrarMensaje('❌ Error al procesar la imagen.', 'error');
-      }
-    };
-    input.click();
-  }
-
-  // ✅ NUEVO: Cargar registro para editar con foto desde IndexedDB
   function cargarRegistroParaEditar(index) {
     if (index < 0 || index >= registros.length) return;
     const reg = registros[index];
@@ -1017,29 +867,7 @@ const FormularioSigerd = (function() {
         }
       }, 50);
     }
-
-    // ✅ NUEVO: Cargar foto desde IndexedDB (local)
-    if (reg.fotoLocal && reg.uid && cedulaDocenteActual && window.FotosLocal) {
-      window.FotosLocal.obtenerFoto(cedulaDocenteActual, reg.uid).then(fotoData => {
-        if (fotoData && fotoData.base64) {
-          const fotoImagen = document.getElementById('fotoImagen');
-          const fotoPlaceholder = document.querySelector('.foto-placeholder');
-          if (fotoImagen) {
-            fotoImagen.src = fotoData.base64;
-            fotoImagen.style.display = 'block';
-            fotoImagen.classList.add('mostrar');
-          }
-          if (fotoPlaceholder) fotoPlaceholder.style.display = 'none';
-          fotoBase64Global = fotoData.base64;
-          fotoProcesadaGlobal = true;
-          fotoModificadaGlobal = false;
-          console.log('📸 [FORMULARIO] Foto cargada desde IndexedDB:', reg.uid);
-        }
-      }).catch(e => {
-        console.warn('⚠️ No se pudo cargar la foto local:', e);
-      });
-    }
-
+    if (reg.uid) cargarFotoAlEditar(reg.uid);
     const container = document.querySelector('.form-container');
     if (container) container.classList.add('modo-edicion');
     elementos.btnGuardar.style.display = 'none';
@@ -1107,72 +935,39 @@ const FormularioSigerd = (function() {
       enfermedades: obtenerValoresChecklist('enfermedad'),
       medicamentos: obtenerValoresChecklist('medicamento'),
       emergenciaNombre: elementos.emergenciaNombreInput.value.trim().toUpperCase(),
-      emergenciaTelefono: elementos.emergenciaTelefonoInput.value,
-      cedulaDocente: cedulaDocenteActual,
-      nombreDocente: nombreDocenteActual
+      emergenciaTelefono: elementos.emergenciaTelefonoInput.value
     };
   }
 
-  // ✅ NUEVO: Guardar registro con foto en IndexedDB (local)
-  async function guardarRegistro() {
+  function guardarRegistro() {
     if (!validarFormularioCompleto()) return;
     if (!edadConfirmada && edadActualDetectada && edadActualDetectada.tipo !== 'ok') {
       mostrarMensaje('❌ Debe aceptar la edad del estudiante antes de guardar.', 'error');
       mostrarModalEdad(edadActualDetectada.edad, edadActualDetectada.config, edadActualDetectada.tipo, edadActualDetectada.diferencia);
       return;
     }
-
     const datos = construirObjetoRegistro();
     const uid = generarUID();
     const registro = { ...datos, uid: uid, orden: '0', fecha: obtenerFecha() };
-
-    if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada()) {
-      const base64 = window.fotoSistema.getBase64();
-      if (base64 && cedulaDocenteActual && window.FotosLocal) {
-        mostrarMensaje('💾 Guardando foto localmente...', 'info');
-        const ok = await window.FotosLocal.guardarFoto(
-          cedulaDocenteActual,
-          uid,
-          base64,
-          registro.nombre,
-          registro.apellido
-        );
-        if (ok) {
-          console.log('✅ [FORMULARIO] Foto guardada localmente (IndexedDB)');
-          registro.fotoLocal = true;
-        } else {
-          console.warn('⚠️ No se pudo guardar la foto localmente');
-          registro.fotoLocal = false;
-        }
-      } else {
-        registro.fotoLocal = false;
-      }
-    } else {
-      registro.fotoLocal = false;
+    let fotoParaGuardar = null;
+    if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada && window.fotoSistema.getProcesada()) fotoParaGuardar = window.fotoSistema.getBase64();
+    if (fotoParaGuardar && window.fotoSistema && window.fotoSistema.guardarEnMemoria) {
+      window.fotoSistema.guardarEnMemoria(uid, '0', registro.nombre, registro.apellido, fotoParaGuardar);
+      registro.foto = true;
     }
-
-    registro.fotoUrl = null;
-    registro.foto = false;
-
     registros.push(registro);
     reasignarOrdenes();
     renderizarTabla();
     emitirEventoActualizacion();
-    sincronizarConFirebase();
-
     const rg = registros.find(r => r.uid === uid);
     const ordenFinal = rg ? rg.orden : '?';
-    mostrarMensaje(
-      `✅ Registro guardado exitosamente.\n\nNúmero de orden: ${ordenFinal}\nID: ${registro.id || '(sin ID)'}\nNombre: ${registro.nombre} ${registro.apellido}\nDocente: ${registro.nombreDocente || '(sin nombre)'} (${registro.cedulaDocente || '(sin cédula)'})`,
-      'success'
-    );
+    mostrarMensaje(`✅ Registro guardado exitosamente.\n\nNúmero de orden: ${ordenFinal}\nID: ${registro.id || '(sin ID)'}\nNombre: ${registro.nombre} ${registro.apellido}\nGrado: ${registro.grado}\nSección: ${registro.seccion}\nTanda: ${registro.tanda}\nEdad: ${registro.edad || '(no especificada)'}`, 'success');
     limpiarFormulario();
     limpiarValidacionID();
     actualizarBotonOrdenarAZ();
   }
 
-  // ✅ NUEVO: Actualizar registro con foto en IndexedDB
-  async function actualizarRegistro() {
+  function actualizarRegistro() {
     if (indiceEdicion < 0 || indiceEdicion >= registros.length) { mostrarMensaje('❌ Error: No se encontró el registro a actualizar.', 'error'); return; }
     if (!validarFormularioCompleto()) return;
     if (!edadConfirmada && edadActualDetectada && edadActualDetectada.tipo !== 'ok') {
@@ -1180,31 +975,22 @@ const FormularioSigerd = (function() {
       mostrarModalEdad(edadActualDetectada.edad, edadActualDetectada.config, edadActualDetectada.tipo, edadActualDetectada.diferencia);
       return;
     }
-
     const original = registros[indiceEdicion];
     const datos = construirObjetoRegistro();
     const uid = original.uid || generarUID();
-
-    if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada() && window.fotoSistema.getModificada()) {
-      const base64 = window.fotoSistema.getBase64();
-      if (base64 && cedulaDocenteActual && window.FotosLocal) {
-        await window.FotosLocal.guardarFoto(
-          cedulaDocenteActual,
-          uid,
-          base64,
-          datos.nombre,
-          datos.apellido
-        );
-        console.log('✅ [FORMULARIO] Foto actualizada en IndexedDB:', uid);
-      }
+    let fotoParaGuardar = null;
+    if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada && window.fotoSistema.getModificada && window.fotoSistema.getModificada()) fotoParaGuardar = window.fotoSistema.getBase64();
+    const actualizado = { ...datos, uid: uid, orden: original.orden, fecha: original.fecha || obtenerFecha() };
+    if (fotoParaGuardar && window.fotoSistema && window.fotoSistema.guardarEnMemoria) {
+      window.fotoSistema.guardarEnMemoria(uid, actualizado.orden, actualizado.nombre, actualizado.apellido, fotoParaGuardar);
+      actualizado.foto = true;
+    } else {
+      try { const fe = window.fotoSistema && window.fotoSistema.leerBase64 ? window.fotoSistema.leerBase64(uid) : null; if (fe) actualizado.foto = true; } catch (e) {}
     }
-
-    const actualizado = { ...datos, uid: uid, orden: original.orden, fecha: original.fecha || obtenerFecha(), fotoLocal: original.fotoLocal || false };
     registros[indiceEdicion] = actualizado;
     reasignarOrdenes();
     renderizarTabla();
     emitirEventoActualizacion();
-    sincronizarConFirebase();
     mostrarMensaje(`✅ Registro #${actualizado.orden} actualizado y reordenado exitosamente.`, 'success');
     cancelarEdicion();
     actualizarBotonOrdenarAZ();
@@ -1492,55 +1278,9 @@ const FormularioSigerd = (function() {
   }
   function cargarFotoAlEditar(uid) { try { if (uid && window.fotoSistema && window.fotoSistema.cargarDesdeMemoria) return window.fotoSistema.cargarDesdeMemoria(uid); } catch (e) {} return false; }
   function eliminarFotoAlEliminar(uid) { try { if (uid && window.fotoSistema && window.fotoSistema.eliminarDeMemoria) return window.fotoSistema.eliminarDeMemoria(uid); } catch (e) {} return false; }
-
-  // ✅ CORREGIDA: Obtener miniatura desde IndexedDB (limpia el "⏳" al cargar)
   function obtenerMiniaturaFoto(uid, nombre, apellido) {
-    const c = document.createElement('div');
-    c.style.cssText = 'display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin:0 auto;';
-
-    const reg = registros.find(r => r.uid === uid);
-    const tieneFotoLocal = reg && reg.fotoLocal;
-
-    if (tieneFotoLocal && uid && cedulaDocenteActual && window.FotosLocal) {
-      // Mostrar placeholder mientras carga
-      const d = document.createElement('div');
-      d.textContent = '⏳';
-      d.style.cssText = 'width:40px;height:40px;border-radius:4px;border:1px dashed #d3e0ea;display:flex;align-items:center;justify-content:center;font-size:18px;color:#b0c8d8;background:#fafbfc;';
-      c.appendChild(d);
-
-      // Cargar foto de IndexedDB
-      window.FotosLocal.obtenerFoto(cedulaDocenteActual, uid).then(fotoData => {
-        if (fotoData && fotoData.base64) {
-          c.innerHTML = ''; // ✅ Limpiar el "⏳"
-          const i = document.createElement('img');
-          i.src = fotoData.base64;
-          i.style.cssText = 'width:40px;height:40px;border-radius:4px;object-fit:cover;border:1px solid #d3e0ea;';
-          i.alt = `Foto ${nombre} ${apellido}`;
-          i.onerror = function() {
-            this.style.display = 'none';
-            const placeholder = document.createElement('div');
-            placeholder.textContent = '📷';
-            placeholder.style.cssText = 'width:40px;height:40px;border-radius:4px;border:1px dashed #d3e0ea;display:flex;align-items:center;justify-content:center;font-size:18px;color:#b0c8d8;background:#fafbfc;';
-            c.appendChild(placeholder);
-          };
-          c.appendChild(i);
-        }
-      }).catch(() => {
-        c.innerHTML = '';
-        const placeholder = document.createElement('div');
-        placeholder.textContent = '📷';
-        placeholder.style.cssText = 'width:40px;height:40px;border-radius:4px;border:1px dashed #d3e0ea;display:flex;align-items:center;justify-content:center;font-size:18px;color:#b0c8d8;background:#fafbfc;';
-        c.appendChild(placeholder);
-      });
-
-      return c;
-    }
-
-    const d = document.createElement('div');
-    d.textContent = '📷';
-    d.style.cssText = 'width:40px;height:40px;border-radius:4px;border:1px dashed #d3e0ea;display:flex;align-items:center;justify-content:center;font-size:18px;color:#b0c8d8;background:#fafbfc;';
-    c.appendChild(d);
-    return c;
+    try { if (uid && window.fotoSistema && window.fotoSistema.crearMiniatura) return window.fotoSistema.crearMiniatura(uid, nombre, apellido); } catch (e) {}
+    const d = document.createElement('div'); d.textContent = '📷'; d.style.cssText = 'width:40px;height:40px;display:flex;align-items:center;justify-content:center;margin:0 auto;'; return d;
   }
 
   function mostrarTabla() { elementos.seccionFormulario.style.display = 'none'; elementos.seccionTabla.style.display = 'block'; renderizarTabla(); }
@@ -1733,10 +1473,15 @@ const FormularioSigerd = (function() {
     document.getElementById('btnLimpiarTabla')?.addEventListener('click', limpiarHistorial);
     configurarRadiosExclusivos('condicion'); configurarRadiosExclusivos('preprimario');
     elementos.btnActualizar.style.display = 'none'; elementos.btnCancelarEdicion.style.display = 'none';
-    actualizarBadges(); verificarOrigen();
+
+    // ✅ NUEVO: Cargar sesión del docente
+    cargarSesionDocente();
+
+    actualizarBadges();
+    verificarOrigen();
     setTimeout(inicializarSistemaFoto, 300);
     setTimeout(actualizarBotonOrdenarAZ, 100);
-    console.log('✅ FORMULARIO.js inicializado correctamente (con Firebase sync + nombre docente + fotos locales IndexedDB + botón 📷)');
+    console.log('✅ FORMULARIO.js inicializado correctamente (con sesión del docente)');
   }
 
   return {
@@ -1766,21 +1511,13 @@ const FormularioSigerd = (function() {
     normalizarEscolaridad: normalizarEscolaridad,
     normalizarOcupacion: normalizarOcupacion,
     obtenerValoresChecklist: obtenerValoresChecklist,
-    aplicarValoresChecklist: aplicarValoresChecklist,
-    inicializarFirebaseSync: inicializarFirebaseSync,
-    obtenerDatosDocente: obtenerDatosDocente,
-    obtenerDatosDocenteActual: function() { return { cedula: cedulaDocenteActual, nombre: nombreDocenteActual, grado: gradoDocenteActual, seccion: seccionDocenteActual, tanda: tandaDocenteActual }; }
+    aplicarValoresChecklist: aplicarValoresChecklist
   };
 })();
 
 document.addEventListener('DOMContentLoaded', function() {
   console.log('📄 DOM cargado, inicializando formulario...');
-  setTimeout(function() {
-    if (typeof FormularioSigerd !== 'undefined') {
-      FormularioSigerd.inicializar();
-      FormularioSigerd.inicializarFirebaseSync();
-    }
-  }, 100);
+  setTimeout(function() { if (typeof FormularioSigerd !== 'undefined') FormularioSigerd.inicializar(); }, 100);
 });
 
 function emitirEventoActualizacion() {
