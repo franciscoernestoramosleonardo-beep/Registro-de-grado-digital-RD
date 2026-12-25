@@ -22,10 +22,6 @@
     <div class="form-header-right">
       <span class="badge" id="badgeEstado">📋 NUEVO REGISTRO</span>
       <div class="badge-grupo" id="badgeGrupo">
-        <!-- ✅ NUEVO: Badge del docente (nombre) -->
-        <span class="badge-grado-item" id="badgeDocentePortada" style="background:#002D62;color:white;">
-          👨‍🏫 <span id="nombreDocenteMostrado">Cargando...</span>
-        </span>
         <span class="badge-grado-item" id="badgeGradoPortada">
           🎓 <span id="gradoMostrado">Cargando...</span>
         </span>
@@ -37,11 +33,6 @@
         </span>
       </div>
     </div>
-  </div>
-
-  <!-- ✅ NUEVO: Panel de error si no hay sesión -->
-  <div id="panelErrorSesion" style="display:none;background:#fff3cd;border:2px solid #ffc107;border-radius:8px;padding:12px 20px;margin:10px 0;color:#856404;font-size:14px;font-weight:600;">
-    ⚠️ <span id="mensajeErrorSesion">Cédula no encontrada / Docente no registrado</span>
   </div>
 
   <!-- SECCIÓN: FORMULARIO -->
@@ -563,10 +554,8 @@
   </div>
 </div>
 
-<!-- ✅ Scripts en orden: paraje → firebase → auth → formulario -->
 <script src="paraje-barrio.js"></script>
 
-<!-- ✅ NUEVO: Firebase (módulo ES) -->
 <script type="module">
   import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
   window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
@@ -574,12 +563,8 @@
   window.cargarDatosInicialesFirebase().then(() => window.escucharCambiosFirebase());
 </script>
 
-<!-- ✅ NUEVO: AuthSystem (para leer sesión del login) -->
-<script src="auth.js"></script>
-
-<script src="fotos-local.js"></script>
-
 <script src="formulario.js"></script>
+<script src="auto-asignacion.js"></script>
 
 </body>
 </html>

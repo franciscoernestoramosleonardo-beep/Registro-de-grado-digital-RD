@@ -1,8 +1,8 @@
 // ============================================================
 // FORMULARIO.js — JS unificado
-// ✅ Lee sesión del docente desde auth.js (sessionStorage)
-// ✅ Carga automáticamente: cédula, nombre, grado, sección, tanda
-// ✅ Si no hay sesión: muestra mensaje (NO redirige al login)
+// ✅ INTEGRADO: Guarda estudiantes en Firebase por cédula del docente
+// ✅ Cada docente ve SOLO sus estudiantes
+// ✅ Al eliminar docente, se borran todos sus estudiantes
 // ============================================================
 
 // ==================== BLOQUEO Y CUMPLEAÑOS ====================
@@ -129,13 +129,6 @@ document.addEventListener('DOMContentLoaded', function() {
 const FormularioSigerd = (function() {
   'use strict';
 
-  // ✅ NUEVO: Variables de sesión del docente
-  let cedulaDocenteActual = '';
-  let nombreDocenteActual = '';
-  let gradoDocenteActual = '';
-  let seccionDocenteActual = '';
-  let tandaDocenteActual = '';
-
   let datosParajeBarrio = null;
   let contadorOrden = 1;
   let registros = [];
@@ -148,6 +141,14 @@ const FormularioSigerd = (function() {
   let fotoModificadaGlobal = false;
   let fotoNombreArchivoGlobal = null;
   let sistemaFotoInicializado = false;
+
+  // ✅ NUEVO: Variables para sincronización con Firebase
+  let cedulaDocenteActual = '';
+  let nombreDocenteActual = '';
+  let gradoDocenteActual = '';
+  let seccionDocenteActual = '';
+  let tandaDocenteActual = '';
+  let firebaseSyncActivo = false;
 
   const NACIONALIDAD_POR_DEFECTO = 'DOMINICANO/A';
   const NACIONALIDADES_PRINCIPALES = ['DOMINICANO/A', 'HAITIANO/A'];
@@ -198,99 +199,114 @@ const FormularioSigerd = (function() {
   let edadActualDetectada = null;
   let elementos = {};
 
-  // ========== ✅ NUEVO: CARGAR SESIÓN DEL DOCENTE ==========
-  function cargarSesionDocente() {
-    console.log('🔍 [FORMULARIO] Buscando sesión activa del docente...');
+  // ========== ✅ NUEVO: FUNCIONES DE SINCRONIZACIÓN FIREBASE ==========
+  function obtenerDatosDocente() {
+    // Leer de variables globales expuestas por auto-asignacion.js
+    cedulaDocenteActual = window.__cedulaDocente || '';
+    gradoDocenteActual = window.__gradoActual || '';
+    seccionDocenteActual = window.__seccionActual || '';
+    tandaDocenteActual = window.__tandaActual || '';
 
-    // 1. Leer sesión desde sessionStorage (la guarda auth.js al hacer login)
-    let sesion = null;
+    // Obtener nombre del docente desde AuthSystem
     try {
-      const raw = sessionStorage.getItem('minerd_session_activa');
-      if (raw) sesion = JSON.parse(raw);
+      if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
+        const sesion = AuthSystem.obtenerSesion();
+        if (sesion) {
+          nombreDocenteActual = sesion.nombre || '';
+          if (!cedulaDocenteActual) cedulaDocenteActual = sesion.cedula || '';
+        }
+      }
     } catch (e) {
-      console.error('❌ [FORMULARIO] Error leyendo sesión:', e);
+      console.warn('⚠️ No se pudo obtener nombre del docente:', e);
     }
 
-    // 2. Fallback: AuthSystem
-    if (!sesion && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
-      sesion = AuthSystem.obtenerSesion();
-    }
-
-    // 3. Si NO hay sesión → mostrar mensaje (NO redirigir)
-    if (!sesion || !sesion.cedula) {
-      console.error('❌ [FORMULARIO] Cédula no encontrada / Docente no registrado');
-      const panel = document.getElementById('panelErrorSesion');
-      const msg = document.getElementById('mensajeErrorSesion');
-      if (panel) panel.style.display = 'block';
-      if (msg) msg.textContent = 'Cédula no encontrada / Docente no registrado';
-      return false;
-    }
-
-    // 4. Hay sesión → guardar cédula y nombre
-    cedulaDocenteActual = String(sesion.cedula || '').trim();
-    nombreDocenteActual = sesion.nombre || 'Sin nombre';
-
-    // 5. Buscar grado/sección/tanda
-    let grado = '', seccion = '', tanda = '';
-
-    // Opción A: obtenerGradoCompleto()
-    if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerGradoCompleto) {
-      const gc = AuthSystem.obtenerGradoCompleto();
-      if (gc && gc.grado) {
-        grado = gc.grado;
-        seccion = gc.seccion || '';
-        tanda = gc.tanda || '';
-      }
-    }
-
-    // Opción B: asignaciones del docente
-    if (!grado && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerAsignacionesDocente) {
-      const asigs = AuthSystem.obtenerAsignacionesDocente(cedulaDocenteActual) || [];
-      if (asigs.length > 0) {
-        grado = asigs[0].grado || '';
-        seccion = asigs[0].seccion || '';
-        tanda = asigs[0].tanda || '';
-      }
-    }
-
-    // Opción C: URL params (fallback)
-    if (!grado) {
-      const urlParams = new URLSearchParams(window.location.search);
-      grado = urlParams.get('grado') || '';
-      seccion = seccion || urlParams.get('seccion') || '';
-      tanda = tanda || urlParams.get('tanda') || '';
-    }
-
-    // Opción D: valores por defecto
-    if (!grado) { grado = 'Primer Grado'; seccion = 'A'; tanda = 'Matutina'; }
-
-    gradoDocenteActual = grado;
-    seccionDocenteActual = seccion;
-    tandaDocenteActual = tanda;
-
-    // 6. Actualizar badges del encabezado
-    const bg = document.getElementById('gradoMostrado');
-    const bs = document.getElementById('seccionMostrado');
-    const bt = document.getElementById('tandaMostrado');
-    const bn = document.getElementById('nombreDocenteMostrado');
-    if (bg) bg.textContent = grado;
-    if (bs) bs.textContent = seccion;
-    if (bt) bt.textContent = tanda;
-    if (bn) bn.textContent = nombreDocenteActual;
-
-    // 7. Ocultar panel de error si estaba visible
-    const panel = document.getElementById('panelErrorSesion');
-    if (panel) panel.style.display = 'none';
-
-    console.log('✅ [FORMULARIO] Docente reconocido:', {
+    console.log('📋 [FORMULARIO] Datos del docente:', {
       cedula: cedulaDocenteActual,
       nombre: nombreDocenteActual,
       grado: gradoDocenteActual,
       seccion: seccionDocenteActual,
       tanda: tandaDocenteActual
     });
+  }
 
-    return true;
+  async function cargarEstudiantesDesdeFirebase() {
+    if (!cedulaDocenteActual) {
+      console.log('⚠️ [FORMULARIO] No hay cédula de docente. No se cargan estudiantes de Firebase.');
+      return;
+    }
+
+    if (!window.cargarEstudiantesFirebase) {
+      console.warn('⚠️ [FORMULARIO] Función cargarEstudiantesFirebase no disponible.');
+      return;
+    }
+
+    try {
+      console.log('🔄 [FORMULARIO] Cargando estudiantes desde Firebase para:', cedulaDocenteActual);
+      const resultado = await window.cargarEstudiantesFirebase(cedulaDocenteActual);
+
+      if (resultado && Array.isArray(resultado.lista) && resultado.lista.length > 0) {
+        registros = resultado.lista;
+        console.log(`✅ [FORMULARIO] ${registros.length} estudiante(s) cargados desde Firebase`);
+
+        // Actualizar datos del docente si vienen en el resultado
+        if (resultado.grado) gradoDocenteActual = resultado.grado;
+        if (resultado.seccion) seccionDocenteActual = resultado.seccion;
+        if (resultado.tanda) tandaDocenteActual = resultado.tanda;
+        if (resultado.nombreDocente) nombreDocenteActual = resultado.nombreDocente;
+
+        firebaseSyncActivo = true;
+      } else {
+        console.log('📭 [FORMULARIO] No hay estudiantes guardados para este docente.');
+        firebaseSyncActivo = true;
+      }
+
+      // Renderizar tabla con los datos cargados
+      renderizarTabla();
+      actualizarContadorOrden();
+    } catch (error) {
+      console.error('❌ [FORMULARIO] Error cargando estudiantes:', error);
+    }
+  }
+
+  async function sincronizarConFirebase() {
+    if (!firebaseSyncActivo || !cedulaDocenteActual) return;
+
+    if (!window.guardarEstudiantesFirebase) {
+      console.warn('⚠️ [FORMULARIO] Función guardarEstudiantesFirebase no disponible.');
+      return;
+    }
+
+    try {
+      await window.guardarEstudiantesFirebase(cedulaDocenteActual, registros, {
+        nombreDocente: nombreDocenteActual,
+        grado: gradoDocenteActual,
+        seccion: seccionDocenteActual,
+        tanda: tandaDocenteActual
+      });
+      console.log('✅ [FORMULARIO] Sincronizado con Firebase:', registros.length, 'estudiante(s)');
+    } catch (error) {
+      console.error('❌ [FORMULARIO] Error sincronizando con Firebase:', error);
+    }
+  }
+
+  // ✅ NUEVO: Función pública para inicializar la sincronización (con reintentos)
+  function inicializarFirebaseSync() {
+    obtenerDatosDocente();
+    var intentosCedula = 0;
+    function esperarCedula() {
+      intentosCedula++;
+      obtenerDatosDocente();
+      if (cedulaDocenteActual) {
+        firebaseSyncActivo = true;
+        cargarEstudiantesDesdeFirebase();
+        console.log('🔗 [FORMULARIO] Sincronización Firebase ACTIVA para:', cedulaDocenteActual);
+      } else if (intentosCedula < 15) {
+        setTimeout(esperarCedula, 300);
+      } else {
+        console.warn('⚠️ [FORMULARIO] No se detectó cédula del docente. Guardado solo en memoria.');
+      }
+    }
+    esperarCedula();
   }
 
   // ========== UTILIDADES ==========
@@ -432,7 +448,7 @@ const FormularioSigerd = (function() {
     if (elementos.medicamentosOtra) formatearMayusculas(elementos.medicamentosOtra);
   }
 
-  // ========== GRUPO (URL PARAMS + sesión del docente) ==========
+  // ========== GRUPO (SOLO URL PARAMS) ==========
   function obtenerGradoDesdePortada() {
     if (gradoDocenteActual) return gradoDocenteActual;
     try {
@@ -709,6 +725,8 @@ const FormularioSigerd = (function() {
       actualizarContadorOrden();
       actualizarBotonOrdenarAZ();
       emitirEventoActualizacion();
+      // ✅ NUEVO: Sincronizar con Firebase
+      sincronizarConFirebase();
       mostrarMensaje(`✅ Registro #${reg.orden} eliminado exitosamente.`, 'success');
     }
   }
@@ -728,6 +746,8 @@ const FormularioSigerd = (function() {
       }
       renderizarTabla();
       emitirEventoActualizacion();
+      // ✅ NUEVO: Sincronizar con Firebase (borrar todo)
+      sincronizarConFirebase();
       mostrarMensaje('✅ Historial eliminado completamente.', 'success');
     }
   }
@@ -935,7 +955,10 @@ const FormularioSigerd = (function() {
       enfermedades: obtenerValoresChecklist('enfermedad'),
       medicamentos: obtenerValoresChecklist('medicamento'),
       emergenciaNombre: elementos.emergenciaNombreInput.value.trim().toUpperCase(),
-      emergenciaTelefono: elementos.emergenciaTelefonoInput.value
+      emergenciaTelefono: elementos.emergenciaTelefonoInput.value,
+      // ✅ NUEVO: Datos del docente
+      cedulaDocente: cedulaDocenteActual,
+      nombreDocente: nombreDocenteActual
     };
   }
 
@@ -959,6 +982,8 @@ const FormularioSigerd = (function() {
     reasignarOrdenes();
     renderizarTabla();
     emitirEventoActualizacion();
+    // ✅ NUEVO: Sincronizar con Firebase
+    sincronizarConFirebase();
     const rg = registros.find(r => r.uid === uid);
     const ordenFinal = rg ? rg.orden : '?';
     mostrarMensaje(`✅ Registro guardado exitosamente.\n\nNúmero de orden: ${ordenFinal}\nID: ${registro.id || '(sin ID)'}\nNombre: ${registro.nombre} ${registro.apellido}\nGrado: ${registro.grado}\nSección: ${registro.seccion}\nTanda: ${registro.tanda}\nEdad: ${registro.edad || '(no especificada)'}`, 'success');
@@ -991,6 +1016,8 @@ const FormularioSigerd = (function() {
     reasignarOrdenes();
     renderizarTabla();
     emitirEventoActualizacion();
+    // ✅ NUEVO: Sincronizar con Firebase
+    sincronizarConFirebase();
     mostrarMensaje(`✅ Registro #${actualizado.orden} actualizado y reordenado exitosamente.`, 'success');
     cancelarEdicion();
     actualizarBotonOrdenarAZ();
@@ -1473,15 +1500,10 @@ const FormularioSigerd = (function() {
     document.getElementById('btnLimpiarTabla')?.addEventListener('click', limpiarHistorial);
     configurarRadiosExclusivos('condicion'); configurarRadiosExclusivos('preprimario');
     elementos.btnActualizar.style.display = 'none'; elementos.btnCancelarEdicion.style.display = 'none';
-
-    // ✅ NUEVO: Cargar sesión del docente
-    cargarSesionDocente();
-
-    actualizarBadges();
-    verificarOrigen();
+    actualizarBadges(); verificarOrigen();
     setTimeout(inicializarSistemaFoto, 300);
     setTimeout(actualizarBotonOrdenarAZ, 100);
-    console.log('✅ FORMULARIO.js inicializado correctamente (con sesión del docente)');
+    console.log('✅ FORMULARIO.js inicializado correctamente (con Firebase sync)');
   }
 
   return {
@@ -1511,13 +1533,21 @@ const FormularioSigerd = (function() {
     normalizarEscolaridad: normalizarEscolaridad,
     normalizarOcupacion: normalizarOcupacion,
     obtenerValoresChecklist: obtenerValoresChecklist,
-    aplicarValoresChecklist: aplicarValoresChecklist
+    aplicarValoresChecklist: aplicarValoresChecklist,
+    // ✅ NUEVO: Función para inicializar la sincronización con Firebase
+    inicializarFirebaseSync: inicializarFirebaseSync
   };
 })();
 
 document.addEventListener('DOMContentLoaded', function() {
   console.log('📄 DOM cargado, inicializando formulario...');
-  setTimeout(function() { if (typeof FormularioSigerd !== 'undefined') FormularioSigerd.inicializar(); }, 100);
+  setTimeout(function() {
+    if (typeof FormularioSigerd !== 'undefined') {
+      FormularioSigerd.inicializar();
+      // ✅ NUEVO: Inicializar sincronización con Firebase
+      FormularioSigerd.inicializarFirebaseSync();
+    }
+  }, 100);
 });
 
 function emitirEventoActualizacion() {
