@@ -68,7 +68,7 @@ document.addEventListener('DOMContentLoaded', function() {
       badgeEstado.style.background = '#dc3545';
       badgeEstado.style.color = 'white';
     } else if (badgeEstado && origen !== 'cumpleaños') {
-      badgeEstado.textContent = '📋 NUEVO REGISTRO';
+      badgeEstado.textContent = '📋 Docente Activo';
       badgeEstado.style.background = '#e8f0f8';
       badgeEstado.style.color = '#1a3a6b';
     }
