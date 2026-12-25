@@ -2,6 +2,7 @@
 // FORMULARIO.js — JS unificado
 // ✅ Guarda estudiantes en Firebase por cédula del docente
 // ✅ Muestra nombre del docente (desde colección "codigos")
+// ✅ NUEVO: Fotos 2x2 en Firebase Storage (no en Firestore)
 // ✅ Cada docente ve SOLO sus estudiantes
 // ============================================================
 
@@ -68,7 +69,7 @@ document.addEventListener('DOMContentLoaded', function() {
       badgeEstado.style.background = '#dc3545';
       badgeEstado.style.color = 'white';
     } else if (badgeEstado && origen !== 'cumpleaños') {
-      badgeEstado.textContent = '📋 Docente Activo';
+      badgeEstado.textContent = '📋 NUEVO REGISTRO';
       badgeEstado.style.background = '#e8f0f8';
       badgeEstado.style.color = '#1a3a6b';
     }
@@ -202,13 +203,12 @@ const FormularioSigerd = (function() {
 
   // ========== ✅ SINCRONIZACIÓN FIREBASE + NOMBRE DEL DOCENTE ==========
   function obtenerDatosDocente() {
-    // 1) Cédula y asignación desde auto-asignacion.js (variables globales)
     cedulaDocenteActual = window.__cedulaDocente || '';
     gradoDocenteActual = window.__gradoActual || '';
     seccionDocenteActual = window.__seccionActual || '';
     tandaDocenteActual = window.__tandaActual || '';
 
-    // 2) Nombre del docente: PRIORIDAD 1 → colección "codigos" de Firebase
+    // Nombre del docente: PRIORIDAD 1 → colección "codigos" de Firebase
     if (cedulaDocenteActual && window.__datosFirebase && Array.isArray(window.__datosFirebase.codigos)) {
       const cod = window.__datosFirebase.codigos.find(c =>
         String(c.cedula || '').trim() === cedulaDocenteActual
@@ -219,7 +219,7 @@ const FormularioSigerd = (function() {
       }
     }
 
-    // 3) Fallback: AuthSystem (sesión)
+    // Fallback: AuthSystem (sesión)
     if (!nombreDocenteActual) {
       try {
         if (typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
@@ -232,7 +232,7 @@ const FormularioSigerd = (function() {
       } catch (e) {}
     }
 
-    // 4) Fallback: colección "contrasenas" de Firebase
+    // Fallback: colección "contrasenas" de Firebase
     if (!nombreDocenteActual && cedulaDocenteActual && window.__datosFirebase && Array.isArray(window.__datosFirebase.contrasenas)) {
       const con = window.__datosFirebase.contrasenas.find(c =>
         String(c.cedula || '').trim() === cedulaDocenteActual
@@ -243,7 +243,6 @@ const FormularioSigerd = (function() {
       }
     }
 
-    // 5) Pintar el nombre en el encabezado
     mostrarNombreDocenteEnEncabezado();
 
     console.log('📋 [FORMULARIO] Datos del docente:', {
@@ -255,7 +254,6 @@ const FormularioSigerd = (function() {
     });
   }
 
-  // ✅ Escribe el nombre del docente en el badge del encabezado
   function mostrarNombreDocenteEnEncabezado() {
     const elNombre = document.getElementById('nombreDocenteMostrado');
     if (elNombre) {
@@ -263,7 +261,6 @@ const FormularioSigerd = (function() {
       if (nombreDocenteActual) console.log('📛 [FORMULARIO] Nombre mostrado en encabezado:', nombreDocenteActual);
       return;
     }
-    // Fallback dinámico si el HTML no tiene el span
     const badgeGrupo = document.getElementById('badgeGrupo');
     if (badgeGrupo && !document.getElementById('badgeDocentePortada')) {
       const span = document.createElement('span');
@@ -287,9 +284,15 @@ const FormularioSigerd = (function() {
     try {
       console.log('🔄 [FORMULARIO] Cargando estudiantes desde Firebase para:', cedulaDocenteActual);
       const resultado = await window.cargarEstudiantesFirebase(cedulaDocenteActual);
+
       if (resultado && Array.isArray(resultado.lista) && resultado.lista.length > 0) {
         registros = resultado.lista;
         console.log(`✅ [FORMULARIO] ${registros.length} estudiante(s) cargados desde Firebase`);
+
+        // ✅ NUEVO: Contar cuántos tienen foto en Storage
+        const conFoto = registros.filter(r => r.fotoUrl).length;
+        console.log(`📸 [FORMULARIO] ${conFoto} estudiante(s) con foto en Storage`);
+
         if (resultado.grado) gradoDocenteActual = resultado.grado;
         if (resultado.seccion) seccionDocenteActual = resultado.seccion;
         if (resultado.tanda) tandaDocenteActual = resultado.tanda;
@@ -326,11 +329,9 @@ const FormularioSigerd = (function() {
     }
   }
 
-  // ✅ Inicializa la sincronización (con reintentos + refresco por eventos de Firebase)
   function inicializarFirebaseSync() {
     obtenerDatosDocente();
 
-    // Registrar listener de refresco UNA sola vez
     if (!nombreRefrescoRegistrado) {
       nombreRefrescoRegistrado = true;
       window.addEventListener('firebaseDatosListos', function() {
@@ -765,11 +766,23 @@ const FormularioSigerd = (function() {
     renderizarTabla();
   }
 
-  function eliminarRegistro(index) {
+  // ✅ NUEVO: Eliminar registro con foto de Storage
+  async function eliminarRegistro(index) {
     if (index < 0 || index >= registros.length) return;
     const reg = registros[index];
     const nombreCompleto = `${reg.nombre || ''} ${reg.apellido || ''}`.trim() || 'Sin nombre';
+
     if (confirm(`¿Estás seguro de que deseas eliminar el registro #${reg.orden} - ${nombreCompleto}?`)) {
+      // ✅ NUEVO: Eliminar foto de Firebase Storage si existe
+      if (reg.fotoUrl && reg.uid && cedulaDocenteActual) {
+        try {
+          await window.eliminarFotoDeFirebaseStorage(reg.uid, cedulaDocenteActual);
+          console.log('✅ [FORMULARIO] Foto eliminada de Storage:', reg.uid);
+        } catch (e) {
+          console.warn('⚠️ No se pudo eliminar la foto de Storage:', e);
+        }
+      }
+
       registros.splice(index, 1);
       reasignarOrdenes();
       renderizarTabla();
@@ -782,6 +795,7 @@ const FormularioSigerd = (function() {
       mostrarMensaje(`✅ Registro #${reg.orden} eliminado exitosamente.`, 'success');
     }
   }
+
   function limpiarHistorial() {
     if (registros.length === 0) { mostrarMensaje('No hay registros para eliminar.', 'info'); return; }
     if (confirm('¿Estás seguro de que deseas eliminar TODOS los registros del historial?')) {
@@ -878,6 +892,7 @@ const FormularioSigerd = (function() {
     actualizarBotonOrdenarAZ();
   }
 
+  // ✅ NUEVO: Cargar registro para editar con foto desde Storage
   function cargarRegistroParaEditar(index) {
     if (index < 0 || index >= registros.length) return;
     const reg = registros[index];
@@ -938,6 +953,23 @@ const FormularioSigerd = (function() {
         }
       }, 50);
     }
+
+    // ✅ NUEVO: Cargar foto desde Firebase Storage
+    if (reg.fotoUrl) {
+      const fotoImagen = document.getElementById('fotoImagen');
+      const fotoPlaceholder = document.querySelector('.foto-placeholder');
+      if (fotoImagen) {
+        fotoImagen.src = reg.fotoUrl;
+        fotoImagen.style.display = 'block';
+        fotoImagen.classList.add('mostrar');
+      }
+      if (fotoPlaceholder) fotoPlaceholder.style.display = 'none';
+      fotoBase64Global = reg.fotoUrl;
+      fotoProcesadaGlobal = true;
+      fotoModificadaGlobal = false;
+      console.log('📸 [FORMULARIO] Foto cargada desde Storage:', reg.fotoUrl);
+    }
+
     if (reg.uid) cargarFotoAlEditar(reg.uid);
     const container = document.querySelector('.form-container');
     if (container) container.classList.add('modo-edicion');
@@ -1007,42 +1039,62 @@ const FormularioSigerd = (function() {
       medicamentos: obtenerValoresChecklist('medicamento'),
       emergenciaNombre: elementos.emergenciaNombreInput.value.trim().toUpperCase(),
       emergenciaTelefono: elementos.emergenciaTelefonoInput.value,
-      // ✅ Datos del docente
       cedulaDocente: cedulaDocenteActual,
       nombreDocente: nombreDocenteActual
     };
   }
 
-  function guardarRegistro() {
+  // ✅ NUEVO: Guardar registro con foto en Firebase Storage
+  async function guardarRegistro() {
     if (!validarFormularioCompleto()) return;
     if (!edadConfirmada && edadActualDetectada && edadActualDetectada.tipo !== 'ok') {
       mostrarMensaje('❌ Debe aceptar la edad del estudiante antes de guardar.', 'error');
       mostrarModalEdad(edadActualDetectada.edad, edadActualDetectada.config, edadActualDetectada.tipo, edadActualDetectada.diferencia);
       return;
     }
+
     const datos = construirObjetoRegistro();
     const uid = generarUID();
     const registro = { ...datos, uid: uid, orden: '0', fecha: obtenerFecha() };
-    let fotoParaGuardar = null;
-    if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada && window.fotoSistema.getProcesada()) fotoParaGuardar = window.fotoSistema.getBase64();
-    if (fotoParaGuardar && window.fotoSistema && window.fotoSistema.guardarEnMemoria) {
-      window.fotoSistema.guardarEnMemoria(uid, '0', registro.nombre, registro.apellido, fotoParaGuardar);
-      registro.foto = true;
+
+    // ✅ NUEVO: Subir foto a Firebase Storage (si existe)
+    let fotoUrl = null;
+    if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada()) {
+      const base64 = window.fotoSistema.getBase64();
+      if (base64 && cedulaDocenteActual) {
+        mostrarMensaje('📤 Subiendo foto a Firebase Storage...', 'info');
+        fotoUrl = await window.subirFotoAFirebaseStorage(uid, cedulaDocenteActual, base64);
+        if (fotoUrl) {
+          console.log('✅ [FORMULARIO] Foto subida a Storage:', fotoUrl);
+        } else {
+          console.warn('⚠️ [FORMULARIO] No se pudo subir la foto, se guardará sin foto');
+        }
+      }
     }
+
+    // ✅ Guardar URL de la foto en el registro (NO el base64 completo)
+    registro.fotoUrl = fotoUrl;
+    registro.foto = false; // Ya no guardamos base64, solo la URL
+
     registros.push(registro);
     reasignarOrdenes();
     renderizarTabla();
     emitirEventoActualizacion();
     sincronizarConFirebase();
+
     const rg = registros.find(r => r.uid === uid);
     const ordenFinal = rg ? rg.orden : '?';
-    mostrarMensaje(`✅ Registro guardado exitosamente.\n\nNúmero de orden: ${ordenFinal}\nID: ${registro.id || '(sin ID)'}\nNombre: ${registro.nombre} ${registro.apellido}\nGrado: ${registro.grado}\nSección: ${registro.seccion}\nTanda: ${registro.tanda}\nEdad: ${registro.edad || '(no especificada)'}\nDocente: ${registro.nombreDocente || '(sin nombre)'} (${registro.cedulaDocente || '(sin cédula)'})`, 'success');
+    mostrarMensaje(
+      `✅ Registro guardado exitosamente.\n\nNúmero de orden: ${ordenFinal}\nID: ${registro.id || '(sin ID)'}\nNombre: ${registro.nombre} ${registro.apellido}\nDocente: ${registro.nombreDocente || '(sin nombre)'} (${registro.cedulaDocente || '(sin cédula)'})`,
+      'success'
+    );
     limpiarFormulario();
     limpiarValidacionID();
     actualizarBotonOrdenarAZ();
   }
 
-  function actualizarRegistro() {
+  // ✅ NUEVO: Actualizar registro con foto en Firebase Storage
+  async function actualizarRegistro() {
     if (indiceEdicion < 0 || indiceEdicion >= registros.length) { mostrarMensaje('❌ Error: No se encontró el registro a actualizar.', 'error'); return; }
     if (!validarFormularioCompleto()) return;
     if (!edadConfirmada && edadActualDetectada && edadActualDetectada.tipo !== 'ok') {
@@ -1050,18 +1102,26 @@ const FormularioSigerd = (function() {
       mostrarModalEdad(edadActualDetectada.edad, edadActualDetectada.config, edadActualDetectada.tipo, edadActualDetectada.diferencia);
       return;
     }
+
     const original = registros[indiceEdicion];
     const datos = construirObjetoRegistro();
     const uid = original.uid || generarUID();
-    let fotoParaGuardar = null;
-    if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada && window.fotoSistema.getModificada && window.fotoSistema.getModificada()) fotoParaGuardar = window.fotoSistema.getBase64();
-    const actualizado = { ...datos, uid: uid, orden: original.orden, fecha: original.fecha || obtenerFecha() };
-    if (fotoParaGuardar && window.fotoSistema && window.fotoSistema.guardarEnMemoria) {
-      window.fotoSistema.guardarEnMemoria(uid, actualizado.orden, actualizado.nombre, actualizado.apellido, fotoParaGuardar);
-      actualizado.foto = true;
-    } else {
-      try { const fe = window.fotoSistema && window.fotoSistema.leerBase64 ? window.fotoSistema.leerBase64(uid) : null; if (fe) actualizado.foto = true; } catch (e) {}
+
+    // ✅ NUEVO: Si la foto fue modificada, subirla a Storage
+    let fotoUrl = original.fotoUrl || null;
+    if (window.fotoSistema && window.fotoSistema.getBase64 && window.fotoSistema.getProcesada() && window.fotoSistema.getModificada()) {
+      const base64 = window.fotoSistema.getBase64();
+      if (base64 && cedulaDocenteActual) {
+        mostrarMensaje('📤 Actualizando foto en Firebase Storage...', 'info');
+        const nuevaUrl = await window.subirFotoAFirebaseStorage(uid, cedulaDocenteActual, base64);
+        if (nuevaUrl) {
+          fotoUrl = nuevaUrl;
+          console.log('✅ [FORMULARIO] Foto actualizada en Storage:', nuevaUrl);
+        }
+      }
     }
+
+    const actualizado = { ...datos, uid: uid, orden: original.orden, fecha: original.fecha || obtenerFecha(), fotoUrl: fotoUrl, foto: false };
     registros[indiceEdicion] = actualizado;
     reasignarOrdenes();
     renderizarTabla();
@@ -1354,9 +1414,37 @@ const FormularioSigerd = (function() {
   }
   function cargarFotoAlEditar(uid) { try { if (uid && window.fotoSistema && window.fotoSistema.cargarDesdeMemoria) return window.fotoSistema.cargarDesdeMemoria(uid); } catch (e) {} return false; }
   function eliminarFotoAlEliminar(uid) { try { if (uid && window.fotoSistema && window.fotoSistema.eliminarDeMemoria) return window.fotoSistema.eliminarDeMemoria(uid); } catch (e) {} return false; }
+
+  // ✅ NUEVO: Obtener miniatura desde URL de Storage
   function obtenerMiniaturaFoto(uid, nombre, apellido) {
-    try { if (uid && window.fotoSistema && window.fotoSistema.crearMiniatura) return window.fotoSistema.crearMiniatura(uid, nombre, apellido); } catch (e) {}
-    const d = document.createElement('div'); d.textContent = '📷'; d.style.cssText = 'width:40px;height:40px;display:flex;align-items:center;justify-content:center;margin:0 auto;'; return d;
+    const c = document.createElement('div');
+    c.style.cssText = 'display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin:0 auto;';
+
+    // ✅ NUEVO: Buscar la foto por UID en los registros
+    const reg = registros.find(r => r.uid === uid);
+    const fotoUrl = reg ? reg.fotoUrl : null;
+
+    if (fotoUrl) {
+      const i = document.createElement('img');
+      i.src = fotoUrl;
+      i.style.cssText = 'width:40px;height:40px;border-radius:4px;object-fit:cover;border:1px solid #d3e0ea;';
+      i.alt = `Foto ${nombre} ${apellido}`;
+      i.onerror = function() {
+        this.style.display = 'none';
+        const d = document.createElement('div');
+        d.textContent = '📷';
+        d.style.cssText = 'width:40px;height:40px;border-radius:4px;border:1px dashed #d3e0ea;display:flex;align-items:center;justify-content:center;font-size:18px;color:#b0c8d8;background:#fafbfc;';
+        c.appendChild(d);
+      };
+      c.appendChild(i);
+      return c;
+    }
+
+    const d = document.createElement('div');
+    d.textContent = '📷';
+    d.style.cssText = 'width:40px;height:40px;border-radius:4px;border:1px dashed #d3e0ea;display:flex;align-items:center;justify-content:center;font-size:18px;color:#b0c8d8;background:#fafbfc;';
+    c.appendChild(d);
+    return d;
   }
 
   function mostrarTabla() { elementos.seccionFormulario.style.display = 'none'; elementos.seccionTabla.style.display = 'block'; renderizarTabla(); }
@@ -1552,7 +1640,7 @@ const FormularioSigerd = (function() {
     actualizarBadges(); verificarOrigen();
     setTimeout(inicializarSistemaFoto, 300);
     setTimeout(actualizarBotonOrdenarAZ, 100);
-    console.log('✅ FORMULARIO.js inicializado correctamente (con Firebase sync + nombre docente)');
+    console.log('✅ FORMULARIO.js inicializado correctamente (con Firebase sync + nombre docente + Storage fotos)');
   }
 
   return {
@@ -1583,7 +1671,6 @@ const FormularioSigerd = (function() {
     normalizarOcupacion: normalizarOcupacion,
     obtenerValoresChecklist: obtenerValoresChecklist,
     aplicarValoresChecklist: aplicarValoresChecklist,
-    // ✅ Expuestas para uso externo
     inicializarFirebaseSync: inicializarFirebaseSync,
     obtenerDatosDocente: obtenerDatosDocente,
     obtenerDatosDocenteActual: function() { return { cedula: cedulaDocenteActual, nombre: nombreDocenteActual, grado: gradoDocenteActual, seccion: seccionDocenteActual, tanda: tandaDocenteActual }; }

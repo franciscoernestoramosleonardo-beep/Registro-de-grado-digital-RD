@@ -5,7 +5,8 @@
 // ✅ Portada dentro de "contrasenas" como campo "portada"
 // ✅ Colección "portadas" ahora guarda datos COMPLETOS
 // ✅ Validaciones estrictas contra documentos fantasma
-// ✅ NUEVO: Colección "estudiantes" guardada por CÉDULA del docente
+// ✅ Colección "estudiantes" guardada por CÉDULA del docente
+// ✅ NUEVO: Firebase Storage para fotos 2x2
 // ======================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -18,7 +19,8 @@ import {
   signOut, createUserWithEmailAndPassword
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
-  getStorage, ref, uploadBytes, getDownloadURL, deleteObject
+  getStorage, ref, uploadBytes, getDownloadURL, deleteObject,
+  listAll
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js";
 
 const firebaseConfig = {
@@ -44,7 +46,7 @@ window.__datosFirebase = {
   portadas: {},
   portadasDatos: {},
   config: {},
-  estudiantes: {},   // ✅ NUEVO: { "023-0116694-2": { lista: [...], ... } }
+  estudiantes: {},
   listo: false
 };
 
@@ -71,6 +73,7 @@ window.ref = ref;
 window.uploadBytes = uploadBytes;
 window.getDownloadURL = getDownloadURL;
 window.deleteObject = deleteObject;
+window.listAll = listAll;
 
 function _docToObj(d) {
   const data = d.data() || {};
@@ -92,7 +95,7 @@ async function cargarDatosInicialesFirebase() {
       getDocs(collection(db, 'portadas')),
       getDocs(collection(db, 'portadas_datos')),
       getDocs(collection(db, 'configuracion_sistema')),
-      getDocs(collection(db, 'estudiantes'))   // ✅ NUEVO
+      getDocs(collection(db, 'estudiantes'))
     ]);
 
     window.__datosFirebase.contrasenas = snapContrasenas.docs.map(_docToObj);
@@ -118,7 +121,6 @@ async function cargarDatosInicialesFirebase() {
     snapConfig.docs.forEach(d => { configObj[d.id] = d.data(); });
     window.__datosFirebase.config = configObj;
 
-    // ✅ NUEVO: Cargar estudiantes por cédula
     const estudiantesObj = {};
     snapEstudiantes.docs.forEach(d => {
       const data = d.data();
@@ -199,7 +201,6 @@ function escucharCambiosFirebase() {
       window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'configuracion_sistema' } }));
     });
 
-    // ✅ NUEVO: Listener en tiempo real de estudiantes
     onSnapshot(collection(db, 'estudiantes'), (snap) => {
       const estudiantesObj = {};
       snap.docs.forEach(d => {
@@ -320,8 +321,9 @@ async function eliminarDocenteCompleto(cedula) {
       huellas: false,
       portadas: 0,
       portadasDatos: 0,
-      estudiantes: false,   // ✅ NUEVO
-      cantidadEstudiantes: 0, // ✅ NUEVO
+      estudiantes: false,
+      cantidadEstudiantes: 0,
+      fotosStorage: 0,
       errores: []
     };
 
@@ -361,7 +363,20 @@ async function eliminarDocenteCompleto(cedula) {
       }
     }
 
-    // ✅ NUEVO: Eliminar TODOS los estudiantes del docente (documento completo)
+    // ✅ NUEVO: Eliminar TODAS las fotos del docente de Firebase Storage
+    try {
+      if (typeof eliminarFotosDocenteDeStorage === 'function') {
+        const resultadoStorage = await eliminarFotosDocenteDeStorage(cedulaLimpia);
+        if (resultadoStorage && resultadoStorage.exito) {
+          resultados.fotosStorage = resultadoStorage.cantidad || 0;
+          console.log(`✅ 📸 Eliminadas ${resultados.fotosStorage} fotos de Storage para ${cedulaLimpia}`);
+        }
+      }
+    } catch (e) {
+      console.warn('⚠️ No se pudieron eliminar fotos de Storage:', e);
+    }
+
+    // Eliminar estudiantes
     try {
       const estRef = doc(db, 'estudiantes', cedulaLimpia);
       const estSnap = await getDoc(estRef);
@@ -408,7 +423,7 @@ async function eliminarDocenteCompleto(cedula) {
       window.__datosFirebase.codigos = window.__datosFirebase.codigos.filter(c => c.cedula !== cedulaLimpia);
       window.__datosFirebase.asignaciones = window.__datosFirebase.asignaciones.filter(a => a.cedula !== cedulaLimpia);
       delete window.__datosFirebase.huellas[cedulaLimpia];
-      delete window.__datosFirebase.estudiantes[cedulaLimpia]; // ✅ NUEVO
+      delete window.__datosFirebase.estudiantes[cedulaLimpia];
       for (const asig of asignacionesDelDocente) {
         const grado = (asig.grado || '').trim();
         const seccion = (asig.seccion || '').trim();
@@ -425,7 +440,7 @@ async function eliminarDocenteCompleto(cedula) {
     return {
       exito: true,
       resultados,
-      mensaje: `Docente eliminado: ${resultados.contrasenas ? 'contrasenas ✓' : '✗'}, ${resultados.codigos ? 'codigos ✓' : '✗'}, ${resultados.asignaciones ? 'asignaciones ✓' : '✗'}, ${resultados.huellas ? 'huellas ✓' : '✗'}, ${resultados.estudiantes ? 'estudiantes ✓ (' + resultados.cantidadEstudiantes + ')' : '✗'}, ${resultados.portadas} portadas, ${resultados.portadasDatos} datos de portada`
+      mensaje: `Docente eliminado: ${resultados.contrasenas ? 'contrasenas ✓' : '✗'}, ${resultados.codigos ? 'codigos ✓' : '✗'}, ${resultados.asignaciones ? 'asignaciones ✓' : '✗'}, ${resultados.huellas ? 'huellas ✓' : '✗'}, ${resultados.estudiantes ? 'estudiantes ✓ (' + resultados.cantidadEstudiantes + ')' : '✗'}, ${resultados.fotosStorage} fotos de Storage, ${resultados.portadas} portadas, ${resultados.portadasDatos} datos de portada`
     };
   } catch (error) {
     console.error('❌ [Firebase] Error eliminando docente completo:', error);
@@ -458,7 +473,7 @@ async function guardarHuellaFirebase(cedula, huella) {
 }
 
 // ======================================================
-// ✅ PORTADAS (igual que antes)
+// ✅ PORTADAS
 // ======================================================
 async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
   try {
@@ -574,7 +589,7 @@ async function cargarContrasenasDesdeFirebase() {
 }
 
 // ======================================================
-// ✅ PORTADA DENTRO DE "contrasenas" (igual que antes)
+// ✅ PORTADA DENTRO DE "contrasenas"
 // ======================================================
 async function guardarPortadaDocenteFirebase(cedula, datos) {
   try {
@@ -683,14 +698,8 @@ async function togglePortadaGlobalFirebase(activa) {
 }
 
 // ======================================================
-// 🎓 NUEVO: ESTUDIANTES GUARDADOS POR CÉDULA DEL DOCENTE
+// 🎓 ESTUDIANTES GUARDADOS POR CÉDULA DEL DOCENTE
 // ======================================================
-
-/**
- * Lee los estudiantes de un docente desde Firestore.
- * @param {string} cedula - Cédula del docente (ID del documento)
- * @returns {Promise<object>} { lista: [], grado, seccion, tanda, ... }
- */
 async function cargarEstudiantesFirebase(cedula) {
   try {
     const cedulaLimpia = String(cedula || '').trim();
@@ -723,12 +732,6 @@ async function cargarEstudiantesFirebase(cedula) {
   }
 }
 
-/**
- * Guarda (sobrescribe) TODA la lista de estudiantes de un docente.
- * @param {string} cedula - Cédula del docente
- * @param {array} lista - Array completo de estudiantes
- * @param {object} meta - { nombreDocente, grado, seccion, tanda }
- */
 async function guardarEstudiantesFirebase(cedula, lista, meta = {}) {
   try {
     const cedulaLimpia = String(cedula || '').trim();
@@ -760,10 +763,6 @@ async function guardarEstudiantesFirebase(cedula, lista, meta = {}) {
   }
 }
 
-/**
- * Elimina TODOS los estudiantes de un docente.
- * @param {string} cedula - Cédula del docente
- */
 async function eliminarEstudiantesFirebase(cedula) {
   try {
     const cedulaLimpia = String(cedula || '').trim();
@@ -779,6 +778,114 @@ async function eliminarEstudiantesFirebase(cedula) {
   } catch (error) {
     console.error('❌ [Firebase] Error eliminando estudiantes:', error);
     throw error;
+  }
+}
+
+// ======================================================
+// 📸 FUNCIONES PARA FIREBASE STORAGE (FOTOS 2x2)
+// ======================================================
+
+/**
+ * Sube una foto a Firebase Storage y devuelve la URL
+ * @param {string} uid - UID único del estudiante
+ * @param {string} cedulaDocente - Cédula del docente (para organizar carpetas)
+ * @param {string} base64Data - Foto en base64
+ * @returns {Promise<string|null>} URL pública de la foto o null si falla
+ */
+async function subirFotoAFirebaseStorage(uid, cedulaDocente, base64Data) {
+  try {
+    if (!uid || !cedulaDocente || !base64Data) {
+      console.error('🚫 [Storage] Datos incompletos para subir foto');
+      return null;
+    }
+
+    // Convertir base64 a Blob
+    const response = await fetch(base64Data);
+    const blob = await response.blob();
+
+    // Ruta: estudiantes/{cedulaDocente}/fotos/{uid}.jpg
+    const ruta = `estudiantes/${cedulaDocente}/fotos/${uid}.jpg`;
+    const storageRef = ref(storage, ruta);
+
+    // Metadatos
+    const metadata = {
+      contentType: 'image/jpeg',
+      customMetadata: {
+        cedulaDocente: cedulaDocente,
+        uidEstudiante: uid,
+        fechaSubida: new Date().toISOString()
+      }
+    };
+
+    // Subir archivo
+    const snapshot = await uploadBytes(storageRef, blob, metadata);
+    const url = await getDownloadURL(snapshot.ref);
+
+    console.log('✅ [Storage] Foto subida:', url);
+    return url;
+  } catch (error) {
+    console.error('❌ [Storage] Error subiendo foto:', error);
+    return null;
+  }
+}
+
+/**
+ * Elimina una foto de Firebase Storage
+ * @param {string} uid - UID del estudiante
+ * @param {string} cedulaDocente - Cédula del docente
+ * @returns {Promise<boolean>} true si se eliminó correctamente
+ */
+async function eliminarFotoDeFirebaseStorage(uid, cedulaDocente) {
+  try {
+    if (!uid || !cedulaDocente) return false;
+    const ruta = `estudiantes/${cedulaDocente}/fotos/${uid}.jpg`;
+    const storageRef = ref(storage, ruta);
+    await deleteObject(storageRef);
+    console.log('✅ [Storage] Foto eliminada:', ruta);
+    return true;
+  } catch (error) {
+    console.warn('⚠️ [Storage] No se pudo eliminar la foto (quizás no existe):', error.message);
+    return false;
+  }
+}
+
+/**
+ * Elimina TODAS las fotos de un docente de Firebase Storage
+ * @param {string} cedulaDocente - Cédula del docente
+ * @returns {Promise<{exito: boolean, cantidad: number}>}
+ */
+async function eliminarFotosDocenteDeStorage(cedulaDocente) {
+  try {
+    if (!cedulaDocente) return { exito: false, cantidad: 0 };
+
+    const carpeta = `estudiantes/${cedulaDocente}/fotos/`;
+    const carpetaRef = ref(storage, carpeta);
+
+    let eliminados = 0;
+    try {
+      const res = await listAll(carpetaRef);
+      if (res && res.items) {
+        for (const itemRef of res.items) {
+          try {
+            await deleteObject(itemRef);
+            eliminados++;
+          } catch (e) {
+            console.warn('⚠️ No se pudo eliminar:', itemRef.fullPath);
+          }
+        }
+      }
+    } catch (e) {
+      // Si la carpeta no existe, listAll lanza error "not found" — es normal
+      if (e.code !== 'storage/object-not-found') {
+        console.warn('⚠️ Error listando fotos:', e.message);
+      }
+    }
+
+    console.log(`✅ [Storage] Eliminadas ${eliminados} fotos del docente ${cedulaDocente}`);
+    return { exito: true, cantidad: eliminados };
+  } catch (error) {
+    console.error('❌ [Storage] Error eliminando fotos del docente:', error);
+    return { exito: false, cantidad: 0 };
   }
 }
 
@@ -805,13 +912,16 @@ window.obtenerPortadaDocenteFirebase = obtenerPortadaDocenteFirebase;
 window.eliminarPortadaDocenteFirebase = eliminarPortadaDocenteFirebase;
 window.togglePortadaDocenteFirebase = togglePortadaDocenteFirebase;
 window.togglePortadaGlobalFirebase = togglePortadaGlobalFirebase;
-// ✅ NUEVO: Estudiantes
 window.cargarEstudiantesFirebase = cargarEstudiantesFirebase;
 window.guardarEstudiantesFirebase = guardarEstudiantesFirebase;
 window.eliminarEstudiantesFirebase = eliminarEstudiantesFirebase;
+// ✅ NUEVO: Storage
+window.subirFotoAFirebaseStorage = subirFotoAFirebaseStorage;
+window.eliminarFotoDeFirebaseStorage = eliminarFotoDeFirebaseStorage;
+window.eliminarFotosDocenteDeStorage = eliminarFotosDocenteDeStorage;
 
 document.dispatchEvent(new CustomEvent('firebaseListo'));
-console.log('✅ Firebase Centralizado: CARGADO (portadas completas + estudiantes por cédula)');
+console.log('✅ Firebase Centralizado: CARGADO (portadas completas + estudiantes por cédula + Storage para fotos)');
 
 // ======================================================
 // ✅ EXPORTACIONES
@@ -820,6 +930,7 @@ export {
   db, auth, storage, firebaseDisponible,
   collection, doc, setDoc, getDoc, getDocs, deleteDoc,
   onSnapshot, addDoc, updateDoc, query, where,
+  ref, uploadBytes, getDownloadURL, deleteObject, listAll,
   cargarDatosInicialesFirebase,
   escucharCambiosFirebase,
   guardarCodigoFirebase,
@@ -840,8 +951,11 @@ export {
   eliminarPortadaDocenteFirebase,
   togglePortadaDocenteFirebase,
   togglePortadaGlobalFirebase,
-  // ✅ NUEVO: Estudiantes
   cargarEstudiantesFirebase,
   guardarEstudiantesFirebase,
-  eliminarEstudiantesFirebase
+  eliminarEstudiantesFirebase,
+  // ✅ NUEVO: Storage
+  subirFotoAFirebaseStorage,
+  eliminarFotoDeFirebaseStorage,
+  eliminarFotosDocenteDeStorage
 };
