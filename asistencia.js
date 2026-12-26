@@ -1,19 +1,18 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN CON FIREBASE
+ASISTENCIA.JS - VERSIÓN CORREGIDA CON FIREBASE
 ✅ FORMATO ROBUSTO CON PIPE: att|gX|sY|uid|dD|mM|tTANDA
-✅ PARSER UNIVERSAL: soporta 3 formatos (pipe, intermedio, viejo)
+✅ PARSER UNIVERSAL: soporta 3 formatos
 ✅ 45 FILAS FIJAS
 ✅ FILAS SIN ESTUDIANTES BLOQUEADAS
-✅ LEE ESTUDIANTES DE FIREBASE (colección "estudiantes")
-✅ GUARDA ASISTENCIA EN FIREBASE (colección "asistencia")
-✅ FILTRA POR GRADO, SECCIÓN Y TANDA DEL DOCENTE
+✅ LEE DE FIREBASE (colección "estudiantes")
+✅ FILTRA POR GRADO, SECCIÓN Y TANDA
 ✅ NUNCA BORRA AUTOMÁTICAMENTE
 ✅ BORRADO SOLO EXPLÍCITO CON BACKSPACE
 ✅ FERIADOS Y DÍAS NO LABORABLES
 ✅ GUARDADO AUTOMÁTICO AL CERRAR/CAMBIAR PESTAÑA
 ✅ MODAL HORIZONTAL
-✅ SINCRONIZACIÓN EN TIEMPO REAL CON FIREBASE
+✅ SINCRONIZACIÓN CON FIREBASE
 ============================================
 */
 
@@ -35,7 +34,6 @@ let nombreDocenteActual = '';
 
 // ✅ NUEVO: Cache de asistencia desde Firebase
 let _asistenciaCache = null;
-let _registrosCache = [];
 
 const MESES = [
     'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
@@ -77,14 +75,12 @@ function getGradeFullText(grade) {
 // ============================================
 
 function obtenerDatosDocenteAsistencia() {
-    // 1. Leer sesión desde sessionStorage
     let sesion = null;
     try {
         const raw = sessionStorage.getItem('minerd_session_activa');
         if (raw) sesion = JSON.parse(raw);
     } catch (e) {}
 
-    // 2. Fallback: AuthSystem
     if (!sesion && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
         sesion = AuthSystem.obtenerSesion();
     }
@@ -97,7 +93,6 @@ function obtenerDatosDocenteAsistencia() {
     cedulaDocenteActual = String(sesion.cedula || '').trim();
     nombreDocenteActual = sesion.nombre || 'Sin nombre';
 
-    // 3. Buscar nombre en Firebase (colección "codigos")
     if (window.__datosFirebase && Array.isArray(window.__datosFirebase.codigos)) {
         const cod = window.__datosFirebase.codigos.find(c =>
             String(c.cedula || '').trim() === cedulaDocenteActual
@@ -656,9 +651,6 @@ function contarAsistenciasTodosLosMeses(uid) {
 // ✅ NUEVO: FUNCIONES DE ASISTENCIA EN FIREBASE
 // ============================================
 
-/**
- * Obtiene la asistencia cacheada desde Firebase
- */
 function obtenerAsistenciaCache() {
     if (_asistenciaCache && _asistenciaCache.cedulaDocente === cedulaDocenteActual) {
         return _asistenciaCache;
@@ -673,22 +665,6 @@ function obtenerAsistenciaCache() {
     return null;
 }
 
-/**
- * Busca un estudiante en el cache de asistencia por UID
- */
-function buscarEstudianteEnCache(uid) {
-    const cache = obtenerAsistenciaCache();
-    if (!cache || !Array.isArray(cache.registros)) return null;
-    return cache.registros.find(r => r.uid === uid) || null;
-}
-
-/**
- * Guarda una marca de asistencia en Firebase
- * @param {string} uid - UID del estudiante
- * @param {number} dia - Día del mes
- * @param {number} mes - Índice del mes
- * @param {string} marca - P, A, T, E, D, F o vacío
- */
 async function guardarMarcaAsistencia(uid, dia, mes, marca) {
     if (!cedulaDocenteActual) {
         console.warn('⚠️ [ASISTENCIA] No hay cédula de docente');
@@ -707,10 +683,8 @@ async function guardarMarcaAsistencia(uid, dia, mes, marca) {
         let registros = Array.isArray(data.registros) ? data.registros : [];
         let diasNoLaborables = data.diasNoLaborables || {};
         
-        // Buscar o crear el estudiante en el array
         let estIndex = registros.findIndex(r => r.uid === uid);
         if (estIndex === -1) {
-            // Estudiante no existe en el array de asistencia → crearlo
             const estudiantes = obtenerEstudiantesDesdeRegistros();
             const est = estudiantes.find(e => e.uid === uid);
             if (est) {
@@ -728,23 +702,18 @@ async function guardarMarcaAsistencia(uid, dia, mes, marca) {
             }
         }
         
-        // Inicializar objeto asistencia si no existe
         if (!registros[estIndex].asistencia) {
             registros[estIndex].asistencia = {};
         }
         
-        // Clave: mes_día (ej: "0_25" = Agosto día 25)
         const clave = `${mes}_${dia}`;
         
         if (marca && marca !== '-' && marca !== '') {
-            // ✅ Guardar/REEMPLAZAR marca (si existía "T" y pongo "A", se reemplaza)
             registros[estIndex].asistencia[clave] = marca;
         } else {
-            // ✅ Eliminar marca (si estaba vacía o "-")
             delete registros[estIndex].asistencia[clave];
         }
         
-        // Guardar en Firebase
         const payload = {
             cedulaDocente: cedulaDocenteActual,
             nombreDocente: nombreDocenteActual,
@@ -759,7 +728,6 @@ async function guardarMarcaAsistencia(uid, dia, mes, marca) {
         
         await window.setDoc(ref, payload, { merge: true });
         
-        // Actualizar cache local
         _asistenciaCache = payload;
         if (window.__datosFirebase) {
             window.__datosFirebase.asistencia[cedulaDocenteActual] = payload;
@@ -771,9 +739,6 @@ async function guardarMarcaAsistencia(uid, dia, mes, marca) {
     }
 }
 
-/**
- * Guarda los días no laborables en Firebase
- */
 async function guardarDiasNoLaborablesFirebase(dias) {
     if (!cedulaDocenteActual) return;
     
@@ -804,9 +769,6 @@ async function guardarDiasNoLaborablesFirebase(dias) {
     }
 }
 
-/**
- * Carga la asistencia desde Firebase y la aplica a la tabla
- */
 async function cargarAsistenciaDesdeFirebase() {
     if (!cedulaDocenteActual) return;
     
@@ -817,10 +779,8 @@ async function cargarAsistenciaDesdeFirebase() {
             return;
         }
         
-        const estudiantes = obtenerEstudiantesDesdeRegistros();
         let cargadas = 0;
         
-        // 1. Cargar marcas de asistencia
         cache.registros.forEach(est => {
             if (!est.asistencia) return;
             
@@ -832,10 +792,8 @@ async function cargarAsistenciaDesdeFirebase() {
                 const dia = parseInt(partes[1]);
                 const marca = est.asistencia[clave];
                 
-                // Solo cargar si es el mes actual
                 if (mes !== currentMonth) return;
                 
-                // Buscar el input correspondiente
                 const input = document.getElementById(`att-r${est.orden}-d${dia}-m${mes}`);
                 if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
                     input.value = marca;
@@ -845,7 +803,6 @@ async function cargarAsistenciaDesdeFirebase() {
             });
         });
         
-        // 2. Cargar días no laborables del mes actual
         if (cache.diasNoLaborables && cache.diasNoLaborables[currentMonth]) {
             const dias = cache.diasNoLaborables[currentMonth];
             if (Array.isArray(dias) && dias.length > 0) {
@@ -859,9 +816,6 @@ async function cargarAsistenciaDesdeFirebase() {
     }
 }
 
-/**
- * Guarda TODA la asistencia del mes actual en Firebase (sincronización completa)
- */
 async function sincronizarAsistenciaConFirebase() {
     if (!cedulaDocenteActual) return;
     
@@ -877,7 +831,6 @@ async function sincronizarAsistenciaConFirebase() {
         
         let registros = Array.isArray(data.registros) ? data.registros : [];
         
-        // Actualizar cada estudiante con sus marcas actuales
         estudiantes.forEach(est => {
             if (!est.uid) return;
             
@@ -897,7 +850,6 @@ async function sincronizarAsistenciaConFirebase() {
                 registros[estIndex].asistencia = {};
             }
             
-            // Leer marcas del DOM para el mes actual
             const inputs = document.querySelectorAll(`#tabla-container input[id^="att-r${est.orden}-d"][id$="-m${currentMonth}"]`);
             inputs.forEach(input => {
                 const dia = input.dataset.dia;
@@ -1219,7 +1171,7 @@ window.contarAsistenciasTodosLosMeses = contarAsistenciasTodosLosMeses;
 // GENERAR TABLA PRINCIPAL
 // ============================================
 
-function generateAttendanceTable() {
+async function generateAttendanceTable() {
     const container = document.getElementById('tabla-container');
     if (!container) return;
     
@@ -1364,19 +1316,18 @@ function generateAttendanceTable() {
     
     eliminarAsistenciasHuerfanas();
     
-    // ✅ NUEVO: Cargar datos desde Firebase PRIMERO, luego aplicar feriados
-    cargarDatosAsistencia().then(() => {
-        aplicarFeriadosConTooltips();
-        cargarDiasNoLaborablesGuardados();
-        actualizarInfoSincronizada();
-        
-        for (let row = 1; row <= totalRows; row++) {
-            calculateRowTotals(row, currentMonth);
-        }
-        calculateColumnTotals(currentMonth);
-        calculateWorkedDays();
-        bloquearFilasSinEstudiantes();
-    });
+    // ✅ CORREGIDO: Esperar a que carguen los datos antes de calcular totales
+    await cargarDatosAsistencia();
+    aplicarFeriadosConTooltips();
+    cargarDiasNoLaborablesGuardados();
+    actualizarInfoSincronizada();
+    
+    for (let row = 1; row <= totalRows; row++) {
+        calculateRowTotals(row, currentMonth);
+    }
+    calculateColumnTotals(currentMonth);
+    calculateWorkedDays();
+    bloquearFilasSinEstudiantes();
 }
 
 // ============================================
@@ -1443,7 +1394,7 @@ function bloquearFilasSinEstudiantes() {
 }
 
 // ============================================
-// ✅ VALIDACIÓN DE ASISTENCIA (CON FIREBASE)
+// ✅ VALIDACIÓN DE ASISTENCIA (CORREGIDA)
 // ============================================
 
 async function validateAtt(input, row, month) {
@@ -1460,12 +1411,12 @@ async function validateAtt(input, row, month) {
     const dia = input.dataset.dia;
     const mes = input.dataset.mes;
     
-    // ✅ NUEVO: Guardar en Firebase (reemplaza, no duplica)
+    // ✅ Guardar en Firebase
     if (uid && dia && mes !== undefined && cedulaDocenteActual) {
         await guardarMarcaAsistencia(uid, dia, mes, val);
     }
     
-    // ✅ NUEVO: También guardar en localStorage (respaldo)
+    // ✅ Guardar en localStorage (respaldo)
     if (uid && dia && mes !== undefined) {
         const key = getClaveAsistencia(uid, dia, mes);
         if (key) {
@@ -1595,7 +1546,7 @@ async function guardarDatosAsistencia(month) {
         }
     });
     
-    // ✅ NUEVO: Sincronizar con Firebase
+    // ✅ Sincronizar con Firebase
     if (cedulaDocenteActual && window.guardarAsistenciaFirebase) {
         await sincronizarAsistenciaConFirebase();
     }
@@ -1617,7 +1568,6 @@ async function cargarDatosAsistencia() {
     // ✅ PRIORIDAD 1: Cargar desde Firebase
     if (cedulaDocenteActual) {
         await cargarAsistenciaDesdeFirebase();
-        // Contar cuántos inputs se llenaron desde Firebase
         const inputs = container.querySelectorAll('.att-day-input[data-uid]');
         inputs.forEach(input => {
             if (input.value && input.value !== '' && input.dataset.valorAnterior) {
@@ -1666,7 +1616,7 @@ function guardarDiasNoLaborables(dias) {
     const key = getNoLaborablesStorageKey(currentMonth);
     localStorage.setItem(key, JSON.stringify(dias));
     
-    // ✅ NUEVO: Guardar también en Firebase
+    // ✅ Guardar también en Firebase
     if (cedulaDocenteActual) {
         guardarDiasNoLaborablesFirebase(dias);
     }
@@ -1725,7 +1675,7 @@ async function cambiarMes() {
     feriadosNombresGlobal = {};
     feriadosDiasGlobal = [];
     
-    generateAttendanceTable();
+    await generateAttendanceTable();
     
     setTimeout(() => calcularDiasTrabajadosConValidacion(), 100);
     setTimeout(() => mostrarInfoCronometro(), 200);
@@ -2707,7 +2657,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (seleccionarBtn) seleccionarBtn.addEventListener('click', seleccionarDiasNoLaborables);
     if (limpiarBtn) limpiarBtn.addEventListener('click', limpiarDiasNoLaborables);
     
-    generateAttendanceTable();
+    await generateAttendanceTable();
     
     window.addEventListener('beforeunload', function() {
         try {
@@ -2785,4 +2735,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - CON FIREBASE INTEGRADO');
+console.log('📚 asistencia.js cargado - con firebase integrado');
