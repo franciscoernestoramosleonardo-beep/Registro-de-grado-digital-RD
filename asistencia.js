@@ -41,6 +41,37 @@ let feriadosNombresGlobal = {};
 let feriadosDiasGlobal = [];
 
 // ============================================
+// ☁️ INTEGRACIÓN FIREBASE Y SESIÓN DOCENTE
+// ============================================
+// Asegúrate de que tu configuración de Firebase ya esté inicializada en otro script.
+// Esto toma la instancia global de Firestore de forma segura.
+const db = (typeof firebase !== 'undefined' && firebase.firestore) ? firebase.firestore() : (window.db || null);
+
+function obtenerSesionDocente() {
+    try {
+        // Busca en las claves comunes usadas por el sistema MINERD/AuthSystem
+        const clavesSesion = ['minerd_usuario_activo', 'datosSincronizados', 'sesionDocente', 'registroGradoData'];
+        for (const clave of clavesSesion) {
+            const data = localStorage.getItem(clave);
+            if (data) {
+                const sesion = JSON.parse(data);
+                if (sesion && (sesion.cedula || sesion.usuario)) {
+                    return {
+                        cedula: sesion.cedula || sesion.usuario || 'DOCENTE-000',
+                        nombre: sesion.nombre || 'Docente'
+                    };
+                }
+            }
+        }
+        return { cedula: 'DOCENTE-000', nombre: 'Docente' };
+    } catch (e) {
+        console.warn('⚠️ No se pudo leer la sesión del docente:', e);
+        return { cedula: 'DOCENTE-000', nombre: 'Docente' };
+    }
+}
+
+
+// ============================================
 // 📊 FUNCIONES DE NORMALIZACIÓN
 // ============================================
 
@@ -2303,6 +2334,140 @@ function forzarSincronizacion() {
 }
 
 // ============================================
+// ☁️ FUNCIONES DE FIREBASE: GUARDAR Y CARGAR
+// ============================================
+
+function inyectarBotonGuardarFirebase() {
+    const rowControls = document.querySelector('.row-controls');
+    if (rowControls && !document.getElementById('btnGuardarFirebase')) {
+        const btn = document.createElement('button');
+        btn.id = 'btnGuardarFirebase';
+        // Reutilizamos la clase existente para mantener el estilo elegante, con un color distintivo
+        btn.className = 'btn-row-add'; 
+        btn.style.background = 'linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%)';
+        btn.style.boxShadow = '0 2px 8px rgba(26, 58, 107, 0.3)';
+        btn.innerHTML = '💾 GUARDAR ASISTENCIA EN LA NUBE';
+        btn.onclick = guardarAsistenciaEnFirebase;
+        rowControls.appendChild(btn);
+    }
+}
+
+async function guardarAsistenciaEnFirebase() {
+    if (!db) {
+        mostrarToast('⚠️ Firebase no está inicializado. Guardando solo en local.');
+        guardarDatosAsistencia(currentMonth); // Fallback a localStorage
+        return;
+    }
+
+    const docente = obtenerSesionDocente();
+    const estudiantes = obtenerEstudiantesDesdeRegistros();
+    const batch = db.batch();
+    let count = 0;
+
+    // 1. Primero, ejecutamos el guardado local existente (por seguridad)
+    guardarDatosAsistencia(currentMonth);
+
+    // 2. Preparamos el batch para Firestore
+    for (let row = 1; row <= estudiantes.length; row++) {
+        const est = estudiantes[row - 1];
+        // Usamos cédula si existe, si no, usamos uid como identificador único
+        const idEstudiante = est.cedula || est.uid; 
+        if (!idEstudiante) continue;
+
+        const inputs = document.querySelectorAll(`#tabla-container input[id^="att-r${row}-d"][id$="-m${currentMonth}"]`);
+        inputs.forEach(input => {
+            const dia = input.dataset.dia;
+            const valor = input.value.toUpperCase().trim();
+            
+            // Solo guardamos estados válidos de asistencia
+            if (['P', 'A', 'T', 'E', '-'].includes(valor)) {
+                // ID de documento predecible para permitir actualizaciones (upsert) sin duplicados
+                const docId = `att_${currentGrade}_${currentSection}_${currentTanda}_${currentMonth}_${dia}_${idEstudiante}`;
+                const ref = db.collection('asistencias').doc(docId);
+                
+                batch.set(ref, {
+                    cedula_docente: docente.cedula,
+                    nombre_docente: docente.nombre,
+                    grado: currentGrade,
+                    seccion: currentSection,
+                    tanda: currentTanda,
+                    cedula_estudiante: idEstudiante,
+                    nombre_estudiante: `${est.nombre || ''} ${est.apellido || ''}`.trim(),
+                    dia: parseInt(dia),
+                    mes: currentMonth,
+                    anio_escolar: currentSchoolYear,
+                    valor: valor,
+                    fecha_actualizacion: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+                count++;
+            }
+        });
+    }
+
+    try {
+        mostrarToast('⏳ Guardando en la nube...');
+        await batch.commit();
+        mostrarToast(`✅ ${count} registros guardados exitosamente en Firebase.`);
+    } catch (error) {
+        console.error("❌ Error guardando en Firebase:", error);
+        if (error.code === 'failed-precondition') {
+            mostrarToast('⚠️ Falta índice compuesto en Firestore. Revisa la consola.');
+        } else {
+            mostrarToast('❌ Error de red al guardar en la nube.');
+        }
+    }
+}
+
+async function cargarAsistenciaDesdeFirebase() {
+    if (!db) return; // Si no hay Firebase, el sistema usa localStorage como ya lo hace
+
+    try {
+        // Nota: La primera vez que ejecutes esto, Firestore puede pedirte crear un índice compuesto.
+        // La consola del navegador te dará un enlace directo para crearlo.
+        const querySnapshot = await db.collection('asistencias')
+            .where('grado', '==', currentGrade)
+            .where('seccion', '==', currentSection)
+            .where('tanda', '==', currentTanda)
+            .where('mes', '==', currentMonth)
+            .get();
+
+        let cargados = 0;
+        const estudiantes = obtenerEstudiantesDesdeRegistros();
+
+        querySnapshot.forEach((doc) => {
+            const data = doc.data();
+            const est = estudiantes.find(e => (e.cedula || e.uid) === data.cedula_estudiante);
+            
+            if (est) {
+                const rowIndex = estudiantes.indexOf(est) + 1;
+                const input = document.getElementById(`att-r${rowIndex}-d${data.dia}-m${currentMonth}`);
+                
+                // Solo sobreescribe si la celda no está bloqueada ni es feriado
+                if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
+                    input.value = data.valor;
+                    input.dataset.valorAnterior = data.valor;
+                    cargados++;
+                }
+            }
+        });
+
+        if (cargados > 0) {
+            console.log(`✅ ${cargados} registros cargados desde Firebase.`);
+            // Recalcular totales visuales después de cargar
+            for (let row = 1; row <= estudiantes.length; row++) {
+                calculateRowTotals(row, currentMonth);
+            }
+            calculateColumnTotals(currentMonth);
+            calculateWorkedDays();
+        }
+    } catch (error) {
+        console.error("⚠️ Error cargando desde Firebase (¿Falta índice?):", error);
+        // El sistema continúa funcionando con localStorage gracias al código original
+    }
+}
+
+
+// ============================================
 // EXPORTAR FUNCIONES
 // ============================================
 
@@ -2355,6 +2520,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (limpiarBtn) limpiarBtn.addEventListener('click', limpiarDiasNoLaborables);
     
     generateAttendanceTable();
+
+    inyectarBotonGuardarFirebase();
+    setTimeout(cargarAsistenciaDesdeFirebase, 500); // Carga desde la nube medio segundo después de generar la tabla
+    // ================================
     
     window.addEventListener('beforeunload', function() {
         try {
@@ -2436,4 +2605,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - FORMATO PIPE ROBUSTO');
+console.log('📚 asistencia.js cargado - formato pipe robusto');
