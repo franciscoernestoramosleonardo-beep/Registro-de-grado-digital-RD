@@ -1,18 +1,11 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN CORREGIDA CON FIREBASE
-✅ FORMATO ROBUSTO CON PIPE: att|gX|sY|uid|dD|mM|tTANDA
-✅ PARSER UNIVERSAL: soporta 3 formatos
-✅ 45 FILAS FIJAS
-✅ FILAS SIN ESTUDIANTES BLOQUEADAS
-✅ LEE DE FIREBASE (colección "estudiantes")
-✅ FILTRA POR GRADO, SECCIÓN Y TANDA
-✅ NUNCA BORRA AUTOMÁTICAMENTE
-✅ BORRADO SOLO EXPLÍCITO CON BACKSPACE
-✅ FERIADOS Y DÍAS NO LABORABLES
-✅ GUARDADO AUTOMÁTICO AL CERRAR/CAMBIAR PESTAÑA
-✅ MODAL HORIZONTAL
-✅ SINCRONIZACIÓN CON FIREBASE
+ASISTENCIA.JS - VERSIÓN CORREGIDA (FIREBASE)
+✅ ESPERA a que Firebase cargue antes de generar tabla
+✅ LEE grado/sección/tanda de la ASIGNACIÓN del docente en Firebase
+✅ PROTEGE todos los getElementById (no rompe si falta un ID)
+✅ GUARDA marcas en Firebase (la colección se crea al primer guardado)
+✅ DIAGNÓSTICO en consola para ver qué falla
 ============================================
 */
 
@@ -26,13 +19,12 @@ let currentGrade = 3;
 let currentSection = 'A';
 let currentTanda = 'Matutina';
 let _grupoAnterior = '';
-let _ultimoHashRegistros = '';
 
-// ✅ NUEVO: Variables del docente (sesión)
+// Variables del docente (sesión)
 let cedulaDocenteActual = '';
 let nombreDocenteActual = '';
 
-// ✅ NUEVO: Cache de asistencia desde Firebase
+// Cache de asistencia desde Firebase
 let _asistenciaCache = null;
 
 const MESES = [
@@ -45,7 +37,7 @@ let feriadosNombresGlobal = {};
 let feriadosDiasGlobal = [];
 
 // ============================================
-// 📊 FUNCIONES DE NORMALIZACIÓN
+// NORMALIZACIÓN
 // ============================================
 
 function normalizarTexto(texto) {
@@ -60,18 +52,52 @@ function normalizarTexto(texto) {
         .trim();
 }
 
-function getGradeTextAS(grade) {
-    const texts = { 1: '1ER', 2: '2DO', 3: '3ER', 4: '4TO', 5: '5TO', 6: '6TO' };
-    return texts[grade] || '3ER';
-}
-
 function getGradeFullText(grade) {
     const texts = { 1: 'Primer Grado', 2: 'Segundo Grado', 3: 'Tercer Grado', 4: 'Cuarto Grado', 5: 'Quinto Grado', 6: 'Sexto Grado' };
     return texts[grade] || 'Tercer Grado';
 }
 
 // ============================================
-// ✅ NUEVO: OBTENER DATOS DEL DOCENTE (SESIÓN)
+// ✅ NUEVO: ESPERAR A QUE FIREBASE ESTÉ LISTO
+// ============================================
+
+function esperarFirebaseListo() {
+    return new Promise((resolve) => {
+        if (window.__datosFirebase && window.__datosFirebase.listo === true) {
+            console.log('✅ [ASISTENCIA] Firebase ya está listo');
+            return resolve();
+        }
+
+        console.log('⏳ [ASISTENCIA] Esperando a que Firebase cargue...');
+        let intentos = 0;
+        const maxIntentos = 40; // 20 segundos
+
+        const handler = () => {
+            window.removeEventListener('firebaseDatosListos', handler);
+            console.log('✅ [ASISTENCIA] Evento firebaseDatosListos recibido');
+            resolve();
+        };
+        window.addEventListener('firebaseDatosListos', handler);
+
+        const intervalo = setInterval(() => {
+            intentos++;
+            if (window.__datosFirebase && window.__datosFirebase.listo === true) {
+                clearInterval(intervalo);
+                window.removeEventListener('firebaseDatosListos', handler);
+                console.log('✅ [ASISTENCIA] Firebase listo (por polling)');
+                resolve();
+            } else if (intentos >= maxIntentos) {
+                clearInterval(intervalo);
+                window.removeEventListener('firebaseDatosListos', handler);
+                console.warn('⚠️ [ASISTENCIA] Timeout esperando Firebase. Continuando con datos locales.');
+                resolve();
+            }
+        }, 500);
+    });
+}
+
+// ============================================
+// ✅ OBTENER DATOS DEL DOCENTE (SESIÓN)
 // ============================================
 
 function obtenerDatosDocenteAsistencia() {
@@ -86,19 +112,26 @@ function obtenerDatosDocenteAsistencia() {
     }
 
     if (!sesion || !sesion.cedula) {
-        console.warn('⚠️ [ASISTENCIA] No hay sesión activa');
+        console.warn('⚠️ [ASISTENCIA] No hay sesión activa. Las filas NO se desbloquearán.');
         return false;
     }
 
     cedulaDocenteActual = String(sesion.cedula || '').trim();
     nombreDocenteActual = sesion.nombre || 'Sin nombre';
 
-    if (window.__datosFirebase && Array.isArray(window.__datosFirebase.codigos)) {
-        const cod = window.__datosFirebase.codigos.find(c =>
-            String(c.cedula || '').trim() === cedulaDocenteActual
-        );
-        if (cod && cod.nombre) {
-            nombreDocenteActual = String(cod.nombre).trim().toUpperCase();
+    // Buscar nombre en Firebase (codigos o contrasenas)
+    if (window.__datosFirebase) {
+        if (Array.isArray(window.__datosFirebase.codigos)) {
+            const cod = window.__datosFirebase.codigos.find(c =>
+                String(c.cedula || '').trim() === cedulaDocenteActual
+            );
+            if (cod && cod.nombre) nombreDocenteActual = String(cod.nombre).trim().toUpperCase();
+        }
+        if (nombreDocenteActual === 'Sin nombre' && Array.isArray(window.__datosFirebase.contrasenas)) {
+            const con = window.__datosFirebase.contrasenas.find(c =>
+                String(c.cedula || '').trim() === cedulaDocenteActual
+            );
+            if (con && con.nombre) nombreDocenteActual = String(con.nombre).trim().toUpperCase();
         }
     }
 
@@ -107,7 +140,25 @@ function obtenerDatosDocenteAsistencia() {
 }
 
 // ============================================
-// 📊 DETECTAR GRADO, SECCIÓN Y TANDA
+// ✅ NUEVO: LEER ASIGNACIÓN DEL DOCENTE DE FIREBASE
+// ============================================
+
+function obtenerAsignacionDelDocente() {
+    if (!cedulaDocenteActual) return null;
+    if (!window.__datosFirebase || !Array.isArray(window.__datosFirebase.asignaciones)) return null;
+
+    const doc = window.__datosFirebase.asignaciones.find(a =>
+        String(a.cedula || '').trim() === cedulaDocenteActual
+    );
+    if (doc && Array.isArray(doc.asignaciones) && doc.asignaciones.length > 0) {
+        return doc.asignaciones[0]; // { grado, seccion, tanda }
+    }
+    return null;
+}
+
+// ============================================
+// DETECTAR GRADO, SECCIÓN Y TANDA
+// (con fuente adicional: asignación del docente en Firebase)
 // ============================================
 
 function obtenerGradoDesdePortada() {
@@ -131,9 +182,13 @@ function obtenerGradoDesdePortada() {
             }
         }
 
-        return 'Tercer Grado';
+        // ✅ NUEVO: asignación del docente en Firebase
+        const asig = obtenerAsignacionDelDocente();
+        if (asig && asig.grado) return asig.grado;
+
+        return null;
     } catch (e) {
-        return 'Tercer Grado';
+        return null;
     }
 }
 
@@ -158,9 +213,12 @@ function obtenerSeccionDesdePortada() {
             }
         }
 
-        return 'A';
+        const asig = obtenerAsignacionDelDocente();
+        if (asig && asig.seccion) return asig.seccion;
+
+        return null;
     } catch (e) {
-        return 'A';
+        return null;
     }
 }
 
@@ -185,9 +243,12 @@ function obtenerTandaDesdePortada() {
             }
         }
 
-        return 'Matutina';
+        const asig = obtenerAsignacionDelDocente();
+        if (asig && asig.tanda) return asig.tanda;
+
+        return null;
     } catch (e) {
-        return 'Matutina';
+        return null;
     }
 }
 
@@ -195,7 +256,7 @@ function obtenerGrupoActual() {
     const grado = obtenerGradoDesdePortada();
     const seccion = obtenerSeccionDesdePortada();
     const tanda = obtenerTandaDesdePortada();
-    
+
     return {
         grado: grado ? grado.trim() : 'Tercer Grado',
         seccion: seccion ? seccion.trim() : 'A',
@@ -204,7 +265,7 @@ function obtenerGrupoActual() {
 }
 
 // ============================================
-// ✅ NUEVO: LEER ESTUDIANTES DE FIREBASE
+// ✅ LEER ESTUDIANTES DE FIREBASE (CORREGIDO)
 // ============================================
 
 function obtenerEstudiantesDesdeRegistros() {
@@ -222,52 +283,49 @@ function obtenerEstudiantesDesdeRegistros() {
                     const gradoRegistro = normalizarTexto(registro.grado);
                     const seccionRegistro = normalizarTexto(registro.seccion);
                     const tandaRegistro = normalizarTexto(registro.tanda);
-                    
+
                     if (!gradoRegistro) return false;
-                    
+
                     return gradoRegistro === gradoActual &&
                            seccionRegistro === seccionActual &&
                            (!tandaRegistro || tandaRegistro === tandaActual);
                 });
-                
+
                 filtrados.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
-                console.log(`✅ [ASISTENCIA] ${filtrados.length} estudiante(s) desde Firebase para ${cedulaDocenteActual}`);
+                console.log(`✅ [ASISTENCIA] ${filtrados.length} estudiante(s) desde Firebase para ${cedulaDocenteActual} (${grupo.grado}/${grupo.seccion}/${grupo.tanda})`);
                 return filtrados;
+            } else {
+                console.log(`📭 [ASISTENCIA] Firebase tiene 0 estudiantes para ${cedulaDocenteActual}`);
             }
         }
 
-        // FALLBACK: localStorage (por compatibilidad)
+        // FALLBACK: localStorage
         const stored = localStorage.getItem('registrosSigerd');
         if (!stored) return [];
-        
+
         const registros = JSON.parse(stored);
         if (!Array.isArray(registros) || registros.length === 0) return [];
-        
+
         const filtrados = registros.filter(registro => {
             const gradoRegistro = normalizarTexto(registro.grado);
             const seccionRegistro = normalizarTexto(registro.seccion);
             const tandaRegistro = normalizarTexto(registro.tanda);
-            
+
             if (!gradoRegistro) return false;
-            
-            const coincideGrado = gradoRegistro === gradoActual;
-            const coincideSeccion = seccionRegistro === seccionActual;
-            const coincideTanda = !tandaRegistro || tandaRegistro === tandaActual;
-            
-            return coincideGrado && coincideSeccion && coincideTanda;
+
+            return gradoRegistro === gradoActual &&
+                   seccionRegistro === seccionActual &&
+                   (!tandaRegistro || tandaRegistro === tandaActual);
         });
-        
+
         filtrados.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
+        console.log(`📦 [ASISTENCIA] ${filtrados.length} estudiante(s) desde localStorage`);
         return filtrados;
-        
+
     } catch (error) {
         console.error('❌ Error al leer estudiantes:', error);
         return [];
     }
-}
-
-function obtenerCantidadEstudiantes() {
-    return obtenerEstudiantesDesdeRegistros().length;
 }
 
 function actualizarContadorEstudiantes() {
@@ -290,29 +348,28 @@ function actualizarContadorEstudiantes() {
 }
 
 // ============================================
-// ✅ APLICAR DATOS SINCRONIZADOS
+// APLICAR DATOS SINCRONIZADOS
 // ============================================
 
 function aplicarDatosSincronizados() {
     try {
         const grupo = obtenerGrupoActual();
-        
+
         const gradoMap = {
-            'Primer Grado': 1, 'Segundo Grado': 2, 'Tercer Grado': 3,
-            'Cuarto Grado': 4, 'Quinto Grado': 5, 'Sexto Grado': 6,
-            '1ER': 1, '2DO': 2, '3ER': 3, '4TO': 4, '5TO': 5, '6TO': 6,
-            '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6,
             'PRIMER GRADO': 1, 'SEGUNDO GRADO': 2, 'TERCER GRADO': 3,
-            'CUARTO GRADO': 4, 'QUINTO GRADO': 5, 'SEXTO GRADO': 6
+            'CUARTO GRADO': 4, 'QUINTO GRADO': 5, 'SEXTO GRADO': 6,
+            '1ER GRADO': 1, '2DO GRADO': 2, '3ER GRADO': 3,
+            '4TO GRADO': 4, '5TO GRADO': 5, '6TO GRADO': 6,
+            '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6
         };
-        
+
         const gradoNormalizado = normalizarTexto(grupo.grado);
-        const gradoNum = gradoMap[gradoNormalizado] || gradoMap[grupo.grado] || 3;
-        
+        const gradoNum = gradoMap[gradoNormalizado] || 3;
+
         currentGrade = gradoNum;
-        currentSection = grupo.seccion;
-        currentTanda = grupo.tanda;
-        
+        currentSection = grupo.seccion || 'A';
+        currentTanda = grupo.tanda || 'Matutina';
+
         const datosSync = localStorage.getItem('datosSincronizados');
         if (datosSync) {
             try {
@@ -320,11 +377,11 @@ function aplicarDatosSincronizados() {
                 if (datos.anioEscolar) currentSchoolYear = datos.anioEscolar;
             } catch (e) {}
         }
-        
+
         actualizarInfoSincronizada();
         actualizarContadorEstudiantes();
         return true;
-        
+
     } catch (e) {
         console.error('❌ Error aplicando datos sincronizados:', e);
         return false;
@@ -337,7 +394,7 @@ function actualizarInfoSincronizada() {
     const tandaInfo = document.getElementById('syncTandaInfo');
     const yearInfo = document.getElementById('syncYearInfo');
     const docenteInfo = document.getElementById('syncDocenteInfo');
-    
+
     if (gradeInfo) gradeInfo.textContent = '📚 ' + getGradeFullText(currentGrade);
     if (sectionInfo) sectionInfo.textContent = '📝 Sección ' + currentSection;
     if (tandaInfo) tandaInfo.textContent = '🕐 ' + currentTanda;
@@ -345,21 +402,11 @@ function actualizarInfoSincronizada() {
     if (docenteInfo) {
         docenteInfo.textContent = `👨‍🏫 ${nombreDocenteActual || 'Sin docente'} | 📋 ${cedulaDocenteActual || '-'}`;
     }
-    
+
     const schoolYearText = document.getElementById('schoolYearText');
     if (schoolYearText) schoolYearText.textContent = currentSchoolYear;
-    
-    actualizarContadorFeriados();
-}
 
-function syncData(grade, section, year, tanda) {
-    if (grade !== undefined && grade >= 1 && grade <= 6) currentGrade = grade;
-    if (section !== undefined) currentSection = section;
-    if (year !== undefined) currentSchoolYear = year;
-    if (tanda !== undefined) currentTanda = tanda;
-    
-    actualizarInfoSincronizada();
-    generateAttendanceTable();
+    actualizarContadorFeriados();
 }
 
 // ============================================
@@ -379,12 +426,12 @@ function obtenerMesActualDelAñoEscolar() {
     const ahora = new Date();
     const mes = ahora.getMonth();
     const año = ahora.getFullYear();
-    
+
     const añoEscolar = getCurrentSchoolYear();
     const añoInicio = parseInt(añoEscolar.split('-')[0]);
-    
+
     let mesIndex;
-    
+
     if (año === añoInicio) {
         if (mes >= 7) mesIndex = mes - 8;
         else if (mes <= 5) mesIndex = mes + 5;
@@ -395,7 +442,7 @@ function obtenerMesActualDelAñoEscolar() {
     } else {
         mesIndex = 0;
     }
-    
+
     if (mesIndex < 0 || mesIndex > 10) mesIndex = 0;
     return mesIndex;
 }
@@ -422,7 +469,7 @@ function getYearAndMonthForIndex(mesIndex) {
     const year = parseInt(currentSchoolYear.split('-')[0]);
     let mesNumerico;
     let añoReal;
-    
+
     if (mesIndex >= 5) {
         mesNumerico = mesIndex - 4;
         añoReal = year + 1;
@@ -430,12 +477,12 @@ function getYearAndMonthForIndex(mesIndex) {
         mesNumerico = mesIndex + 8;
         añoReal = year;
     }
-    
+
     return { year: añoReal, month: mesNumerico - 1 };
 }
 
 // ============================================
-// 📅 FUNCIONES DE FERIADOS
+// 📅 FERIADOS
 // ============================================
 
 function obtenerFeriadosDelMesActual() {
@@ -443,7 +490,7 @@ function obtenerFeriadosDelMesActual() {
         if (typeof window.obtenerFeriadosDelMes === 'function') {
             const feriados = window.obtenerFeriadosDelMes(currentMonth, currentSchoolYear);
             const { year: actualYear, month: monthValue } = getYearAndMonthForIndex(currentMonth);
-            
+
             const feriadosFiltrados = feriados.filter(f => {
                 const fecha = new Date(actualYear, monthValue, f.dia);
                 const diaSemana = fecha.getDay();
@@ -452,14 +499,14 @@ function obtenerFeriadosDelMesActual() {
                 const añoCoincide = fecha.getFullYear() === actualYear;
                 return esLaborable && mesCoincide && añoCoincide;
             });
-            
+
             feriadosNombresGlobal = {};
             feriadosDiasGlobal = [];
             feriadosFiltrados.forEach(f => {
                 feriadosNombresGlobal[f.dia] = f.nombre;
                 feriadosDiasGlobal.push(f.dia);
             });
-            
+
             return feriadosFiltrados;
         }
         return [];
@@ -488,7 +535,7 @@ function actualizarContadorFeriados() {
 }
 
 // ============================================
-// 💾 CLAVES PARA LOCALSTORAGE (respaldo)
+// 💾 CLAVES LOCALSTORAGE (respaldo)
 // ============================================
 
 function getUidDeFila(rowNum) {
@@ -505,46 +552,22 @@ function getClaveAsistencia(uid, dia, mes) {
 
 function parsearClaveAsistencia(key) {
     if (!key || !key.startsWith('att')) return null;
-    
+
     let match = key.match(/^att\|g(\d+)\|s([A-F])\|uid(.+?)\|d(\d+)\|m(\d+)\|t(.+)$/);
     if (match) {
-        return {
-            formato: 'nuevo_pipe',
-            grado: parseInt(match[1]),
-            seccion: match[2],
-            uid: match[3],
-            dia: parseInt(match[4]),
-            mes: parseInt(match[5]),
-            tanda: match[6]
-        };
+        return { formato: 'nuevo_pipe', grado: parseInt(match[1]), seccion: match[2], uid: match[3], dia: parseInt(match[4]), mes: parseInt(match[5]), tanda: match[6] };
     }
-    
+
     match = key.match(/^att_g(\d+)_s([A-F])_t(.+?)_(.+)_d(\d+)_m(\d+)$/);
     if (match) {
-        return {
-            formato: 'intermedio',
-            grado: parseInt(match[1]),
-            seccion: match[2],
-            tanda: match[3],
-            uid: match[4],
-            dia: parseInt(match[5]),
-            mes: parseInt(match[6])
-        };
+        return { formato: 'intermedio', grado: parseInt(match[1]), seccion: match[2], tanda: match[3], uid: match[4], dia: parseInt(match[5]), mes: parseInt(match[6]) };
     }
-    
+
     match = key.match(/^att_(.+)_d(\d+)_m(\d+)$/);
     if (match) {
-        return {
-            formato: 'viejo',
-            grado: null,
-            seccion: null,
-            tanda: null,
-            uid: match[1],
-            dia: parseInt(match[2]),
-            mes: parseInt(match[3])
-        };
+        return { formato: 'viejo', grado: null, seccion: null, tanda: null, uid: match[1], dia: parseInt(match[2]), mes: parseInt(match[3]) };
     }
-    
+
     return null;
 }
 
@@ -552,17 +575,12 @@ function getNoLaborablesStorageKey(month) {
     return `no_laborables_${currentGrade}_${currentSection}_${currentTanda}_${currentSchoolYear}_m${month}`;
 }
 
-// ============================================
-// 🧹 ELIMINAR ASISTENCIAS HUÉRFANAS
-// ============================================
-
 function eliminarAsistenciasHuerfanas() {
-    console.log('ℹ️ Limpieza de asistencias huérfanas DESACTIVADA para proteger datos');
     return;
 }
 
 // ============================================
-// 🖼️ FOTO DEL ESTUDIANTE
+// 🖼️ FOTO
 // ============================================
 
 function leerFotoEstudiante(uid) {
@@ -578,31 +596,31 @@ function leerFotoEstudiante(uid) {
 }
 
 // ============================================
-// 📊 CONTEO DE ASISTENCIAS
+// 📊 CONTEO DE ASISTENCIAS (localStorage)
 // ============================================
 
 function contarAsistenciasMes(uid, mes) {
     const totales = { P: 0, T: 0, A: 0, E: 0, total: 0 };
     if (!uid) return totales;
-    
+
     const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-    
+
     try {
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
             if (!key || !key.startsWith('att')) continue;
-            
+
             const info = parsearClaveAsistencia(key);
             if (!info) continue;
             if (info.uid !== uid) continue;
             if (info.mes !== mes) continue;
-            
+
             if (info.formato !== 'viejo') {
                 if (info.grado !== currentGrade) continue;
                 if (info.seccion !== currentSection) continue;
                 if (info.tanda !== tandaActualNorm) continue;
             }
-            
+
             const val = (localStorage.getItem(key) || '').toUpperCase();
             if (totales[val] !== undefined) totales[val]++;
             if (val === 'P' || val === 'T' || val === 'A' || val === 'E') totales.total++;
@@ -615,24 +633,24 @@ function contarAsistenciasTodosLosMeses(uid) {
     const totales = { P: 0, T: 0, A: 0, E: 0, total: 0 };
     const porMes = {};
     if (!uid) return { totales, porMes };
-    
+
     const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-    
+
     try {
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
             if (!key || !key.startsWith('att')) continue;
-            
+
             const info = parsearClaveAsistencia(key);
             if (!info) continue;
             if (info.uid !== uid) continue;
-            
+
             if (info.formato !== 'viejo') {
                 if (info.grado !== currentGrade) continue;
                 if (info.seccion !== currentSection) continue;
                 if (info.tanda !== tandaActualNorm) continue;
             }
-            
+
             const mes = info.mes;
             const val = (localStorage.getItem(key) || '').toUpperCase();
             if (!porMes[mes]) porMes[mes] = { P: 0, T: 0, A: 0, E: 0, total: 0 };
@@ -648,7 +666,7 @@ function contarAsistenciasTodosLosMeses(uid) {
 }
 
 // ============================================
-// ✅ NUEVO: FUNCIONES DE ASISTENCIA EN FIREBASE
+// ✅ FIREBASE: ASISTENCIA
 // ============================================
 
 function obtenerAsistenciaCache() {
@@ -667,22 +685,26 @@ function obtenerAsistenciaCache() {
 
 async function guardarMarcaAsistencia(uid, dia, mes, marca) {
     if (!cedulaDocenteActual) {
-        console.warn('⚠️ [ASISTENCIA] No hay cédula de docente');
-        return;
+        console.warn('⚠️ [ASISTENCIA] No hay cédula de docente, no se puede guardar en Firebase');
+        return false;
+    }
+    if (!window.db || !window.doc || !window.setDoc || !window.getDoc) {
+        console.warn('⚠️ [ASISTENCIA] Firebase no está disponible');
+        return false;
     }
 
     try {
         const ref = window.doc(window.db, 'asistencia', cedulaDocenteActual);
         const snap = await window.getDoc(ref);
-        
+
         let data = {};
         if (snap.exists()) {
             data = snap.data();
         }
-        
+
         let registros = Array.isArray(data.registros) ? data.registros : [];
         let diasNoLaborables = data.diasNoLaborables || {};
-        
+
         let estIndex = registros.findIndex(r => r.uid === uid);
         if (estIndex === -1) {
             const estudiantes = obtenerEstudiantesDesdeRegistros();
@@ -698,22 +720,22 @@ async function guardarMarcaAsistencia(uid, dia, mes, marca) {
                 estIndex = registros.length - 1;
             } else {
                 console.warn('⚠️ Estudiante no encontrado:', uid);
-                return;
+                return false;
             }
         }
-        
+
         if (!registros[estIndex].asistencia) {
             registros[estIndex].asistencia = {};
         }
-        
+
         const clave = `${mes}_${dia}`;
-        
+
         if (marca && marca !== '-' && marca !== '') {
             registros[estIndex].asistencia[clave] = marca;
         } else {
             delete registros[estIndex].asistencia[clave];
         }
-        
+
         const payload = {
             cedulaDocente: cedulaDocenteActual,
             nombreDocente: nombreDocenteActual,
@@ -725,45 +747,45 @@ async function guardarMarcaAsistencia(uid, dia, mes, marca) {
             diasNoLaborables: diasNoLaborables,
             fechaActualizacion: new Date().toISOString()
         };
-        
+
         await window.setDoc(ref, payload, { merge: true });
-        
+
         _asistenciaCache = payload;
         if (window.__datosFirebase) {
             window.__datosFirebase.asistencia[cedulaDocenteActual] = payload;
         }
-        
-        console.log(`✅ [ASISTENCIA] Marca guardada: ${uid} → ${clave} = "${marca}"`);
+
+        console.log(`✅ [ASISTENCIA] Marca guardada en Firebase: ${uid} → ${clave} = "${marca}"`);
+        return true;
     } catch (error) {
         console.error('❌ [ASISTENCIA] Error guardando marca:', error);
+        return false;
     }
 }
 
 async function guardarDiasNoLaborablesFirebase(dias) {
-    if (!cedulaDocenteActual) return;
-    
+    if (!cedulaDocenteActual || !window.db || !window.doc || !window.setDoc || !window.getDoc) return;
+
     try {
         const ref = window.doc(window.db, 'asistencia', cedulaDocenteActual);
         const snap = await window.getDoc(ref);
-        
+
         let data = {};
-        if (snap.exists()) {
-            data = snap.data();
-        }
-        
+        if (snap.exists()) data = snap.data();
+
         let diasNoLaborables = data.diasNoLaborables || {};
         diasNoLaborables[currentMonth] = dias || [];
-        
+
         await window.setDoc(ref, {
             diasNoLaborables: diasNoLaborables,
             fechaActualizacion: new Date().toISOString()
         }, { merge: true });
-        
+
         if (_asistenciaCache) {
             _asistenciaCache.diasNoLaborables = diasNoLaborables;
         }
-        
-        console.log(`✅ [ASISTENCIA] Días no laborables guardados: mes ${currentMonth} = ${dias.length} días`);
+
+        console.log(`✅ [ASISTENCIA] Días no laborables guardados en Firebase: mes ${currentMonth} = ${dias.length} días`);
     } catch (error) {
         console.error('❌ [ASISTENCIA] Error guardando días no laborables:', error);
     }
@@ -771,29 +793,29 @@ async function guardarDiasNoLaborablesFirebase(dias) {
 
 async function cargarAsistenciaDesdeFirebase() {
     if (!cedulaDocenteActual) return;
-    
+
     try {
         const cache = obtenerAsistenciaCache();
         if (!cache || !Array.isArray(cache.registros)) {
             console.log('📭 [ASISTENCIA] No hay asistencia en Firebase para', cedulaDocenteActual);
             return;
         }
-        
+
         let cargadas = 0;
-        
+
         cache.registros.forEach(est => {
             if (!est.asistencia) return;
-            
+
             Object.keys(est.asistencia).forEach(clave => {
                 const partes = clave.split('_');
                 if (partes.length !== 2) return;
-                
+
                 const mes = parseInt(partes[0]);
                 const dia = parseInt(partes[1]);
                 const marca = est.asistencia[clave];
-                
+
                 if (mes !== currentMonth) return;
-                
+
                 const input = document.getElementById(`att-r${est.orden}-d${dia}-m${mes}`);
                 if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
                     input.value = marca;
@@ -802,14 +824,14 @@ async function cargarAsistenciaDesdeFirebase() {
                 }
             });
         });
-        
+
         if (cache.diasNoLaborables && cache.diasNoLaborables[currentMonth]) {
             const dias = cache.diasNoLaborables[currentMonth];
             if (Array.isArray(dias) && dias.length > 0) {
                 aplicarDiasNoLaborables(dias);
             }
         }
-        
+
         console.log(`✅ [ASISTENCIA] ${cargadas} marcas cargadas desde Firebase`);
     } catch (error) {
         console.error('❌ [ASISTENCIA] Error cargando asistencia:', error);
@@ -817,23 +839,21 @@ async function cargarAsistenciaDesdeFirebase() {
 }
 
 async function sincronizarAsistenciaConFirebase() {
-    if (!cedulaDocenteActual) return;
-    
+    if (!cedulaDocenteActual || !window.db || !window.doc || !window.setDoc || !window.getDoc) return;
+
     try {
         const estudiantes = obtenerEstudiantesDesdeRegistros();
         const ref = window.doc(window.db, 'asistencia', cedulaDocenteActual);
         const snap = await window.getDoc(ref);
-        
+
         let data = {};
-        if (snap.exists()) {
-            data = snap.data();
-        }
-        
+        if (snap.exists()) data = snap.data();
+
         let registros = Array.isArray(data.registros) ? data.registros : [];
-        
+
         estudiantes.forEach(est => {
             if (!est.uid) return;
-            
+
             let estIndex = registros.findIndex(r => r.uid === est.uid);
             if (estIndex === -1) {
                 registros.push({
@@ -845,17 +865,17 @@ async function sincronizarAsistenciaConFirebase() {
                 });
                 estIndex = registros.length - 1;
             }
-            
+
             if (!registros[estIndex].asistencia) {
                 registros[estIndex].asistencia = {};
             }
-            
+
             const inputs = document.querySelectorAll(`#tabla-container input[id^="att-r${est.orden}-d"][id$="-m${currentMonth}"]`);
             inputs.forEach(input => {
                 const dia = input.dataset.dia;
                 const val = input.value ? input.value.toUpperCase().trim() : '';
                 const clave = `${currentMonth}_${dia}`;
-                
+
                 if (val && val !== '-' && val !== 'D' && val !== 'F') {
                     registros[estIndex].asistencia[clave] = val;
                 } else {
@@ -863,7 +883,7 @@ async function sincronizarAsistenciaConFirebase() {
                 }
             });
         });
-        
+
         const payload = {
             cedulaDocente: cedulaDocenteActual,
             nombreDocente: nombreDocenteActual,
@@ -874,10 +894,10 @@ async function sincronizarAsistenciaConFirebase() {
             registros: registros,
             fechaActualizacion: new Date().toISOString()
         };
-        
+
         await window.setDoc(ref, payload, { merge: true });
         _asistenciaCache = payload;
-        
+
         console.log(`✅ [ASISTENCIA] Sincronización completa: ${registros.length} estudiante(s)`);
     } catch (error) {
         console.error('❌ [ASISTENCIA] Error sincronizando:', error);
@@ -898,7 +918,7 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
         estudiante = estudiantes.find(r => r.uid === uid);
     } catch (e) {}
 
-    const nombreCompleto = estudiante 
+    const nombreCompleto = estudiante
         ? `${estudiante.nombre || ''} ${estudiante.apellido || ''}`.trim()
         : (nombre || 'Sin nombre');
     const telefono = estudiante ? (estudiante.telefono || '') : '';
@@ -1168,24 +1188,29 @@ window.contarAsistenciasMes = contarAsistenciasMes;
 window.contarAsistenciasTodosLosMeses = contarAsistenciasTodosLosMeses;
 
 // ============================================
-// GENERAR TABLA PRINCIPAL
+// ✅ GENERAR TABLA (CORREGIDA - ESPERA FIREBASE)
 // ============================================
 
 async function generateAttendanceTable() {
     const container = document.getElementById('tabla-container');
-    if (!container) return;
-    
+    if (!container) {
+        console.error('❌ [ASISTENCIA] No existe el elemento #tabla-container');
+        return;
+    }
+
     const { year: actualYear, month: monthValue } = getYearAndMonthForIndex(currentMonth);
     const weeks = getWeeksForMonth(actualYear, monthValue);
     const weekColor = (currentMonth % 6) + 1;
-    
+
     feriadosNombresGlobal = {};
     feriadosDiasGlobal = [];
     const diasFeriados = obtenerFeriadosComoDias(currentMonth);
-    
+
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
-    
+
+    console.log(`📋 [ASISTENCIA] Generando tabla: ${totalEstudiantes} estudiante(s), grupo: ${currentGrade}/${currentSection}/${currentTanda}`);
+
     let html = '<table>';
     html += '<thead>';
     html += '<tr>';
@@ -1224,35 +1249,35 @@ async function generateAttendanceTable() {
     html += '</tr>';
     html += '</thead>';
     html += '<tbody>';
-    
+
     for (let row = 1; row <= totalRows; row++) {
         const tieneEstudiante = row <= totalEstudiantes;
         const rowClass = tieneEstudiante ? '' : ' row-bloqueada';
         const uidFila = tieneEstudiante ? (estudiantes[row - 1] ? estudiantes[row - 1].uid : null) : null;
-        
+
         html += `<tr class="${rowClass}" data-uid="${uidFila || ''}" data-row="${row}">`;
-        
+
         const estudianteFila = tieneEstudiante ? estudiantes[row - 1] : null;
-        const nombreEstudiante = estudianteFila 
-            ? `${estudianteFila.nombre || ''} ${estudianteFila.apellido || ''}`.trim() 
+        const nombreEstudiante = estudianteFila
+            ? `${estudianteFila.nombre || ''} ${estudianteFila.apellido || ''}`.trim()
             : '';
-        const tituloNum = tieneEstudiante 
-            ? `👤 ${nombreEstudiante || 'Sin nombre'} (clic para ver)` 
+        const tituloNum = tieneEstudiante
+            ? `👤 ${nombreEstudiante || 'Sin nombre'} (clic para ver)`
             : 'Sin estudiante registrado';
         const nombreEscapado = nombreEstudiante.replace(/"/g, '&quot;');
-        
-        html += `<td class="num-col ${tieneEstudiante ? 'num-col-clickeable' : 'num-col-bloqueado'}" 
+
+        html += `<td class="num-col ${tieneEstudiante ? 'num-col-clickeable' : 'num-col-bloqueado'}"
             data-nombre="${nombreEscapado}"
             data-row="${row}"
             data-uid="${uidFila || ''}"
             title="${tituloNum}">${row}</td>`;
-        
+
         for (let i = 0; i < weeks.length; i++) {
             for (let j = 0; j < weeks[i].length; j++) {
                 const date = weeks[i][j].date;
                 const isFeriado = diasFeriados.includes(date);
                 const id = `att-r${row}-d${date}-m${currentMonth}`;
-                
+
                 if (!tieneEstudiante) {
                     html += `<td class="bloqueado-cell"><input type="text" maxlength="1" class="att-day-input att-bloqueado" id="${id}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;cursor:not-allowed!important;border:none!important;" title="Sin estudiante registrado"></td>`;
                 } else {
@@ -1266,7 +1291,7 @@ async function generateAttendanceTable() {
                 }
             }
         }
-        
+
         if (!tieneEstudiante) {
             html += `<td><input type="text" class="att-summary-input" id="sum-r${row}-P-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
             html += `<td><input type="text" class="att-summary-input" id="sum-r${row}-T-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
@@ -1278,10 +1303,10 @@ async function generateAttendanceTable() {
             html += `<td><input type="text" class="att-summary-input ausente" id="sum-r${row}-A-m${currentMonth}" readonly></td>`;
             html += `<td><input type="text" class="att-summary-input" id="sum-r${row}-E-m${currentMonth}" readonly></td>`;
         }
-        
+
         html += '</tr>';
     }
-    
+
     html += `<tr class="total-row">`;
     html += `<td>Total</td>`;
     for (let i = 0; i < weeks.length; i++) {
@@ -1293,9 +1318,9 @@ async function generateAttendanceTable() {
     html += `<td></td><td></td><td></td><td></td>`;
     html += '</tr>';
     html += '</tbody></table>';
-    
+
     container.innerHTML = html;
-    
+
     if (container._numColHandler) {
         container.removeEventListener('click', container._numColHandler);
     }
@@ -1310,24 +1335,27 @@ async function generateAttendanceTable() {
         }
     };
     container.addEventListener('click', container._numColHandler);
-    
-    document.getElementById('rowCountDisplay').textContent = `Filas: ${totalRows}`;
+
+    const rowCountDisplay = document.getElementById('rowCountDisplay');
+    if (rowCountDisplay) rowCountDisplay.textContent = `Filas: ${totalRows}`;
     actualizarContadorEstudiantes();
-    
+
     eliminarAsistenciasHuerfanas();
-    
-    // ✅ CORREGIDO: Esperar a que carguen los datos antes de calcular totales
+
+    // ✅ CORREGIDO: Esperar a que carguen los datos ANTES de calcular totales
     await cargarDatosAsistencia();
     aplicarFeriadosConTooltips();
     cargarDiasNoLaborablesGuardados();
     actualizarInfoSincronizada();
-    
+
     for (let row = 1; row <= totalRows; row++) {
         calculateRowTotals(row, currentMonth);
     }
     calculateColumnTotals(currentMonth);
     calculateWorkedDays();
     bloquearFilasSinEstudiantes();
+
+    console.log(`✅ [ASISTENCIA] Tabla generada: ${totalEstudiantes} fila(s) desbloqueada(s), ${totalRows - totalEstudiantes} bloqueada(s)`);
 }
 
 // ============================================
@@ -1337,11 +1365,11 @@ async function generateAttendanceTable() {
 function bloquearFilasSinEstudiantes() {
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
-    
+
     for (let row = 1; row <= totalRows; row++) {
         const tieneEstudiante = row <= totalEstudiantes;
         const inputs = document.querySelectorAll(`#tabla-container input[id^="att-r${row}-d"][id$="-m${currentMonth}"]`);
-        
+
         inputs.forEach(input => {
             if (!tieneEstudiante) {
                 if (!input.classList.contains('att-feriado')) {
@@ -1373,12 +1401,12 @@ function bloquearFilasSinEstudiantes() {
                 }
             }
         });
-        
+
         const pInput = document.getElementById(`sum-r${row}-P-m${currentMonth}`);
         const tInput = document.getElementById(`sum-r${row}-T-m${currentMonth}`);
         const aInput = document.getElementById(`sum-r${row}-A-m${currentMonth}`);
         const eInput = document.getElementById(`sum-r${row}-E-m${currentMonth}`);
-        
+
         if (!tieneEstudiante) {
             [pInput, tInput, aInput, eInput].forEach(el => {
                 if (el) {
@@ -1394,7 +1422,7 @@ function bloquearFilasSinEstudiantes() {
 }
 
 // ============================================
-// ✅ VALIDACIÓN DE ASISTENCIA (CORREGIDA)
+// ✅ VALIDACIÓN DE ASISTENCIA
 // ============================================
 
 async function validateAtt(input, row, month) {
@@ -1402,20 +1430,19 @@ async function validateAtt(input, row, month) {
         input.value = '-';
         return;
     }
-    
-    const valorAnterior = input.dataset.valorAnterior || '';
+
     let val = input.value.toUpperCase().replace(/[^PATE-]/g, '');
     input.value = val;
-    
+
     const uid = input.dataset.uid;
     const dia = input.dataset.dia;
     const mes = input.dataset.mes;
-    
+
     // ✅ Guardar en Firebase
     if (uid && dia && mes !== undefined && cedulaDocenteActual) {
         await guardarMarcaAsistencia(uid, dia, mes, val);
     }
-    
+
     // ✅ Guardar en localStorage (respaldo)
     if (uid && dia && mes !== undefined) {
         const key = getClaveAsistencia(uid, dia, mes);
@@ -1427,9 +1454,9 @@ async function validateAtt(input, row, month) {
             }
         }
     }
-    
+
     input.dataset.valorAnterior = val;
-    
+
     if (val === '-') {
         input.classList.add('att-hyphen');
     } else {
@@ -1441,7 +1468,7 @@ async function validateAtt(input, row, month) {
 }
 
 // ============================================
-// TOTALES POR FILA
+// TOTALES
 // ============================================
 
 function calculateRowTotals(row, month) {
@@ -1465,10 +1492,6 @@ function calculateRowTotals(row, month) {
     if (eInput && !eInput.classList.contains('att-bloqueado')) eInput.value = e || '';
 }
 
-// ============================================
-// TOTALES POR COLUMNA
-// ============================================
-
 function calculateColumnTotals(month) {
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
@@ -1488,10 +1511,6 @@ function calculateColumnTotals(month) {
     }
 }
 
-// ============================================
-// DÍAS TRABAJADOS
-// ============================================
-
 function calculateWorkedDays() {
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
@@ -1510,33 +1529,33 @@ function calculateWorkedDays() {
 }
 
 // ============================================
-// 💾 GUARDAR DATOS DE ASISTENCIA
+// 💾 GUARDAR/CARGAR
 // ============================================
 
 async function guardarDatosAsistencia(month) {
     const container = document.getElementById('tabla-container');
     if (!container) return;
-    
+
     const inputs = container.querySelectorAll('.att-day-input[data-uid]');
     let guardadas = 0;
     let saltadas = 0;
-    
+
     inputs.forEach(input => {
         const uid = input.dataset.uid;
         const dia = input.dataset.dia;
         const mes = input.dataset.mes;
-        
+
         if (!uid || !uid.trim()) { saltadas++; return; }
         if (!dia || mes === undefined) { saltadas++; return; }
         if (input.classList.contains('att-bloqueado')) { saltadas++; return; }
         if (input.classList.contains('att-feriado')) { saltadas++; return; }
         if (input.classList.contains('att-no-laborable')) { saltadas++; return; }
-        
+
         const key = getClaveAsistencia(uid, dia, mes);
         if (!key) { saltadas++; return; }
-        
+
         const val = input.value ? input.value.toUpperCase().trim() : '';
-        
+
         if (val && val !== '-') {
             localStorage.setItem(key, val);
             guardadas++;
@@ -1545,27 +1564,21 @@ async function guardarDatosAsistencia(month) {
             saltadas++;
         }
     });
-    
-    // ✅ Sincronizar con Firebase
-    if (cedulaDocenteActual && window.guardarAsistenciaFirebase) {
+
+    if (cedulaDocenteActual) {
         await sincronizarAsistenciaConFirebase();
     }
-    
+
     console.log(`💾 Asistencias ${MESES[month]}: ${guardadas} guardadas en localStorage, sincronizadas con Firebase`);
 }
-
-// ============================================
-// 📥 CARGAR DATOS DE ASISTENCIA
-// ============================================
 
 async function cargarDatosAsistencia() {
     const container = document.getElementById('tabla-container');
     if (!container) return;
-    
+
     let cargadasFirebase = 0;
     let cargadasLocal = 0;
-    
-    // ✅ PRIORIDAD 1: Cargar desde Firebase
+
     if (cedulaDocenteActual) {
         await cargarAsistenciaDesdeFirebase();
         const inputs = container.querySelectorAll('.att-day-input[data-uid]');
@@ -1575,25 +1588,23 @@ async function cargarDatosAsistencia() {
             }
         });
     }
-    
-    // ✅ FALLBACK: Cargar desde localStorage (para datos antiguos)
+
     const inputs = container.querySelectorAll('.att-day-input[data-uid]');
     inputs.forEach(input => {
         const uid = input.dataset.uid;
         const dia = input.dataset.dia;
         const mes = input.dataset.mes;
-        
+
         if (!uid || !dia || mes === undefined) return;
         if (input.classList.contains('att-bloqueado')) return;
         if (input.classList.contains('att-feriado')) return;
         if (input.classList.contains('att-no-laborable')) return;
-        
-        // Si ya tiene valor de Firebase, no sobrescribir
+
         if (input.value && input.dataset.valorAnterior) return;
-        
+
         const key = getClaveAsistencia(uid, dia, mes);
         if (!key) return;
-        
+
         const val = localStorage.getItem(key);
         if (val) {
             input.value = val;
@@ -1604,26 +1615,20 @@ async function cargarDatosAsistencia() {
             input.dataset.valorAnterior = '';
         }
     });
-    
+
     console.log(`📥 Asistencias cargadas: ${cargadasFirebase} desde Firebase, ${cargadasLocal} desde localStorage`);
 }
-
-// ============================================
-// 💾 GUARDAR DÍAS NO LABORABLES
-// ============================================
 
 function guardarDiasNoLaborables(dias) {
     const key = getNoLaborablesStorageKey(currentMonth);
     localStorage.setItem(key, JSON.stringify(dias));
-    
-    // ✅ Guardar también en Firebase
+
     if (cedulaDocenteActual) {
         guardarDiasNoLaborablesFirebase(dias);
     }
 }
 
 function cargarDiasNoLaborablesGuardados() {
-    // ✅ PRIORIDAD 1: Firebase
     const cache = obtenerAsistenciaCache();
     if (cache && cache.diasNoLaborables && cache.diasNoLaborables[currentMonth]) {
         const dias = cache.diasNoLaborables[currentMonth];
@@ -1633,21 +1638,20 @@ function cargarDiasNoLaborablesGuardados() {
             return;
         }
     }
-    
-    // FALLBACK: localStorage
+
     const key = getNoLaborablesStorageKey(currentMonth);
     const saved = localStorage.getItem(key);
-    
+
     if (!saved) {
         actualizarListaNoLaborables([]);
         return;
     }
-    
+
     try {
         const dias = JSON.parse(saved);
         const feriadosDias = obtenerFeriadosComoDias(currentMonth);
         const noLaborables = dias.filter(d => !feriadosDias.includes(d));
-        
+
         if (noLaborables.length > 0) {
             aplicarDiasNoLaborables(noLaborables);
             actualizarListaNoLaborables(noLaborables);
@@ -1665,18 +1669,19 @@ function cargarDiasNoLaborablesGuardados() {
 
 async function cambiarMes() {
     const selector = document.getElementById('monthSelector');
+    if (!selector) return;
     const newMonth = parseInt(selector.value);
-    
+
     await guardarDatosAsistencia(currentMonth);
-    
+
     currentMonth = newMonth;
     selector.value = currentMonth;
-    
+
     feriadosNombresGlobal = {};
     feriadosDiasGlobal = [];
-    
+
     await generateAttendanceTable();
-    
+
     setTimeout(() => calcularDiasTrabajadosConValidacion(), 100);
     setTimeout(() => mostrarInfoCronometro(), 200);
 }
@@ -1688,9 +1693,9 @@ async function cambiarMes() {
 function handleAttNav(e) {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(e.key)) return;
     const input = e.target;
-    
+
     if (input.classList.contains('att-bloqueado')) return;
-    
+
     const td = input.closest('td');
     const tr = td.closest('tr');
     const tbody = tr.closest('tbody');
@@ -1698,11 +1703,11 @@ function handleAttNav(e) {
     const currentRowIndex = rows.indexOf(tr);
     const rowInputs = Array.from(tr.querySelectorAll('.att-day-input:not(.att-bloqueado)'));
     const currentColIndex = rowInputs.indexOf(input);
-    
+
     let nextRow = currentRowIndex;
     let nextCol = currentColIndex;
     let moved = false;
-    
+
     if (e.key === 'ArrowDown' || e.key === 'Enter') {
         e.preventDefault();
         nextRow++;
@@ -1720,7 +1725,7 @@ function handleAttNav(e) {
         nextCol--;
         moved = true;
     }
-    
+
     if (moved && nextRow >= 0 && nextRow < rows.length - 1) {
         const targetTr = rows[nextRow];
         const targetInputs = targetTr.querySelectorAll('.att-day-input:not(.att-bloqueado)');
@@ -1734,10 +1739,6 @@ function handleAttNav(e) {
     }
 }
 
-// ============================================
-// AGREGAR / ELIMINAR FILA
-// ============================================
-
 function addRow() {
     mostrarToast('ℹ️ El sistema mantiene 45 filas fijas.');
 }
@@ -1746,14 +1747,10 @@ function deleteRow() {
     mostrarToast('ℹ️ El sistema mantiene 45 filas fijas.');
 }
 
-// ============================================
-// TOAST DE MENSAJES
-// ============================================
-
 function mostrarToast(mensaje) {
     const toastAnterior = document.querySelector('.toast-mensaje-asistencia');
     if (toastAnterior) toastAnterior.remove();
-    
+
     const toast = document.createElement('div');
     toast.className = 'toast-mensaje-asistencia';
     toast.style.cssText = `
@@ -1765,7 +1762,7 @@ function mostrarToast(mensaje) {
     `;
     toast.textContent = mensaje;
     document.body.appendChild(toast);
-    
+
     setTimeout(() => {
         toast.style.opacity = '0';
         toast.style.transition = 'opacity 0.3s ease';
@@ -1784,16 +1781,16 @@ let feriadosDelMes = [];
 function seleccionarDiasNoLaborables() {
     const workingDays = getWorkingDaysInMonth();
     const daysInMonth = getDaysInCurrentMonth();
-    
+
     if (workingDays.length === 0) {
         alert('⚠️ No hay días laborables en este mes.');
         return;
     }
-    
+
     const diasGuardados = obtenerDiasNoLaborablesActuales();
     diasSeleccionadosTemp = [...diasGuardados];
     feriadosDelMes = obtenerFeriadosDelMesActual();
-    
+
     crearModalCalendario(daysInMonth, workingDays);
 }
 
@@ -1801,7 +1798,7 @@ function getWorkingDaysInMonth() {
     const { year: actualYear, month: monthValue } = getYearAndMonthForIndex(currentMonth);
     const workingDays = [];
     const daysInMonth = new Date(actualYear, monthValue + 1, 0).getDate();
-    
+
     for (let d = 1; d <= daysInMonth; d++) {
         const date = new Date(actualYear, monthValue, d);
         const day = date.getDay();
@@ -1820,15 +1817,15 @@ function crearModalCalendario(daysInMonth, workingDays) {
         document.body.removeChild(modalCalendario);
         modalCalendario = null;
     }
-    
+
     const { year: actualYear, month: monthValue } = getYearAndMonthForIndex(currentMonth);
     const firstDayOfMonth = new Date(actualYear, monthValue, 1).getDay();
-    
+
     const feriadosDelMesFiltrados = obtenerFeriadosDelMesActual();
     const feriadosDias = feriadosDelMesFiltrados.map(f => f.dia);
     const feriadosNombres = {};
     feriadosDelMesFiltrados.forEach(f => { feriadosNombres[f.dia] = f.nombre; });
-    
+
     const overlay = document.createElement('div');
     overlay.id = 'calendarioOverlay';
     overlay.style.cssText = `
@@ -1836,7 +1833,7 @@ function crearModalCalendario(daysInMonth, workingDays) {
         background: rgba(0,0,0,0.5); display: flex; justify-content: center;
         align-items: center; z-index: 9999;
     `;
-    
+
     const container = document.createElement('div');
     container.style.cssText = `
         background: white; border-radius: 16px; padding: 25px;
@@ -1844,15 +1841,15 @@ function crearModalCalendario(daysInMonth, workingDays) {
         box-shadow: 0 20px 60px rgba(0,0,0,0.3);
         font-family: 'Times New Roman', Times, serif;
     `;
-    
+
     const title = document.createElement('h2');
     title.style.cssText = 'text-align: center; color: #1a2a4a; margin-bottom: 5px; font-size: 20px;';
     title.textContent = `📅 Seleccionar Días No Laborables`;
-    
+
     const subtitle = document.createElement('p');
     subtitle.style.cssText = 'text-align: center; color: #666; margin-bottom: 8px; font-size: 14px;';
     subtitle.textContent = `${MESES[currentMonth]} ${actualYear}`;
-    
+
     const legend = document.createElement('div');
     legend.style.cssText = `
         display: flex; justify-content: center; gap: 15px;
@@ -1864,13 +1861,13 @@ function crearModalCalendario(daysInMonth, workingDays) {
         <span><span style="display:inline-block;width:16px;height:16px;background:#fce4ec;border:2px solid #c62828;border-radius:4px;vertical-align:middle;"></span> 🔴 Feriado</span>
         <span><span style="display:inline-block;width:16px;height:16px;background:#f5f5f5;border:1px solid #e0e0e0;border-radius:4px;vertical-align:middle;"></span> Fin de semana</span>
     `;
-    
+
     const gridContainer = document.createElement('div');
     gridContainer.style.cssText = `
         display: grid; grid-template-columns: repeat(7, 1fr);
         gap: 5px; margin: 8px 0;
     `;
-    
+
     const diasSemana = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
     diasSemana.forEach(dia => {
         const header = document.createElement('div');
@@ -1881,29 +1878,29 @@ function crearModalCalendario(daysInMonth, workingDays) {
         header.textContent = dia;
         gridContainer.appendChild(header);
     });
-    
+
     const startOffset = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
-    
+
     for (let i = 0; i < startOffset; i++) {
         const empty = document.createElement('div');
         empty.style.cssText = 'padding: 6px;';
         gridContainer.appendChild(empty);
     }
-    
+
     for (let day = 1; day <= daysInMonth; day++) {
         const dayDiv = document.createElement('div');
         const isWorkingDay = workingDays.includes(day);
         const isFeriado = feriadosDias.includes(day);
         const isSelected = diasSeleccionadosTemp.includes(day);
-        
+
         dayDiv.className = 'day-cell';
-        
+
         let bgColor = 'white';
         let textColor = '#1a2a4a';
         let borderColor = '#e0e0e0';
         let cursor = 'pointer';
         let fontWeight = 'normal';
-        
+
         if (isFeriado) {
             bgColor = '#fce4ec';
             textColor = '#c62828';
@@ -1920,7 +1917,7 @@ function crearModalCalendario(daysInMonth, workingDays) {
             textColor = '#bbb';
             cursor = 'default';
         }
-        
+
         dayDiv.style.cssText = `
             text-align: center; padding: 10px 0; border-radius: 6px;
             cursor: ${cursor}; font-size: 14px; font-weight: ${fontWeight};
@@ -1928,9 +1925,9 @@ function crearModalCalendario(daysInMonth, workingDays) {
             border: 2px solid ${borderColor};
             user-select: none; position: relative;
         `;
-        
+
         dayDiv.textContent = day;
-        
+
         if (isFeriado) {
             dayDiv.title = `🔴 FERIADO: ${feriadosNombres[day] || 'Feriado'}`;
             dayDiv.classList.add('feriado');
@@ -1938,10 +1935,10 @@ function crearModalCalendario(daysInMonth, workingDays) {
             dayDiv.title = 'Haga clic para seleccionar/deseleccionar';
             dayDiv.onclick = function() {
                 if (this.classList.contains('feriado')) return;
-                
+
                 const dayNum = parseInt(this.textContent);
                 const index = diasSeleccionadosTemp.indexOf(dayNum);
-                
+
                 if (index > -1) {
                     diasSeleccionadosTemp.splice(index, 1);
                     this.classList.remove('selected');
@@ -1957,18 +1954,18 @@ function crearModalCalendario(daysInMonth, workingDays) {
                     this.style.borderColor = '#1565C0';
                     this.style.fontWeight = 'bold';
                 }
-                
+
                 actualizarContadorSeleccionados();
             };
         } else {
             dayDiv.title = 'Fin de semana';
         }
-        
+
         if (isSelected) dayDiv.classList.add('selected');
-        
+
         gridContainer.appendChild(dayDiv);
     }
-    
+
     const counterDiv = document.createElement('div');
     counterDiv.id = 'contadorSeleccionados';
     counterDiv.style.cssText = `
@@ -1976,13 +1973,13 @@ function crearModalCalendario(daysInMonth, workingDays) {
         padding: 8px; background: #f5f6f8; border-radius: 6px; margin: 8px 0;
     `;
     counterDiv.textContent = `📌 ${diasSeleccionadosTemp.length} días seleccionados | 🔴 ${feriadosDias.length} feriados (no editables)`;
-    
+
     const buttonContainer = document.createElement('div');
     buttonContainer.style.cssText = `
         display: flex; gap: 8px; justify-content: center;
         margin-top: 12px; flex-wrap: wrap;
     `;
-    
+
     const btnSelectAll = document.createElement('button');
     btnSelectAll.style.cssText = `
         background: #4A90D9; color: white; border: none; padding: 8px 20px;
@@ -1995,7 +1992,7 @@ function crearModalCalendario(daysInMonth, workingDays) {
         actualizarCalendarioSeleccionados();
         actualizarContadorSeleccionados();
     };
-    
+
     const btnClear = document.createElement('button');
     btnClear.style.cssText = `
         background: #e0e0e0; color: #333; border: none; padding: 8px 20px;
@@ -2008,7 +2005,7 @@ function crearModalCalendario(daysInMonth, workingDays) {
         actualizarCalendarioSeleccionados();
         actualizarContadorSeleccionados();
     };
-    
+
     const btnSave = document.createElement('button');
     btnSave.style.cssText = `
         background: #28a745; color: white; border: none; padding: 8px 25px;
@@ -2017,7 +2014,7 @@ function crearModalCalendario(daysInMonth, workingDays) {
     `;
     btnSave.textContent = '💾 Guardar';
     btnSave.onclick = function() { guardarDiasSeleccionados(); };
-    
+
     const btnCancel = document.createElement('button');
     btnCancel.style.cssText = `
         background: #dc3545; color: white; border: none; padding: 8px 20px;
@@ -2026,23 +2023,23 @@ function crearModalCalendario(daysInMonth, workingDays) {
     `;
     btnCancel.textContent = '✖ Cancelar';
     btnCancel.onclick = function() { cerrarModalCalendario(); };
-    
+
     buttonContainer.appendChild(btnSelectAll);
     buttonContainer.appendChild(btnClear);
     buttonContainer.appendChild(btnSave);
     buttonContainer.appendChild(btnCancel);
-    
+
     container.appendChild(title);
     container.appendChild(subtitle);
     container.appendChild(legend);
     container.appendChild(gridContainer);
     container.appendChild(counterDiv);
     container.appendChild(buttonContainer);
-    
+
     overlay.appendChild(container);
     document.body.appendChild(overlay);
     modalCalendario = overlay;
-    
+
     overlay.onclick = function(e) {
         if (e.target === this) cerrarModalCalendario();
     };
@@ -2051,7 +2048,7 @@ function crearModalCalendario(daysInMonth, workingDays) {
 function actualizarCalendarioSeleccionados() {
     const days = document.querySelectorAll('#calendarioOverlay .day-cell');
     const feriadosDias = feriadosDelMes.map(f => f.dia);
-    
+
     days.forEach(dayDiv => {
         const dayNum = parseInt(dayDiv.textContent);
         if (!isNaN(dayNum) && !feriadosDias.includes(dayNum)) {
@@ -2089,21 +2086,21 @@ function guardarDiasSeleccionados() {
             actualizarListaNoLaborables([]);
             aplicarFeriadosConTooltips();
             cerrarModalCalendario();
-            
+
             for (let row = 1; row <= totalRows; row++) calculateRowTotals(row, currentMonth);
             calculateColumnTotals(currentMonth);
             calculateWorkedDays();
-            
+
             alert('✅ Días no laborables eliminados correctamente.');
         }
         return;
     }
-    
+
     guardarDiasNoLaborables(diasSeleccionadosTemp);
     aplicarDiasNoLaborables(diasSeleccionadosTemp);
     actualizarListaNoLaborables(diasSeleccionadosTemp);
     cerrarModalCalendario();
-    
+
     alert(`✅ ${diasSeleccionadosTemp.length} días no laborables guardados:\n${diasSeleccionadosTemp.sort((a,b) => a-b).join(', ')}`);
 }
 
@@ -2117,36 +2114,14 @@ function cerrarModalCalendario() {
 }
 
 // ============================================
-// FUNCIONES DÍAS NO LABORABLES
+// DÍAS NO LABORABLES
 // ============================================
 
 function aplicarFeriadosConTooltips() {
     const feriadosDias = obtenerFeriadosComoDias(currentMonth);
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
-    
-    const allInputs = document.querySelectorAll('#tabla-container .att-day-input');
-    allInputs.forEach(input => {
-        if (input.classList.contains('att-feriado')) {
-            const id = input.id;
-            if (id && id.startsWith('att-r')) {
-                const parts = id.split('-');
-                const diaStr = parts[2] ? parts[2].replace('d', '') : '';
-                const dia = parseInt(diaStr);
-                if (!isNaN(dia) && !feriadosDias.includes(dia)) {
-                    input.value = '';
-                    input.className = 'att-day-input';
-                    input.readOnly = false;
-                    input.style.backgroundColor = '';
-                    input.style.color = '';
-                    input.style.cursor = '';
-                    input.style.fontWeight = '';
-                    input.title = '';
-                }
-            }
-        }
-    });
-    
+
     feriadosDias.forEach(dia => {
         const nombreFeriado = obtenerNombreFeriado(dia);
         for (let row = 1; row <= totalEstudiantes; row++) {
@@ -2170,14 +2145,14 @@ function limpiarSoloNoLaborables() {
     const feriadosDias = obtenerFeriadosComoDias(currentMonth);
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
-    
+
     inputs.forEach(input => {
         const id = input.id;
         if (id && id.startsWith('att-r')) {
             const parts = id.split('-');
             const diaStr = parts[2] ? parts[2].replace('d', '') : '';
             const dia = parseInt(diaStr);
-            
+
             if (!isNaN(dia) && !feriadosDias.includes(dia)) {
                 const rowMatch = id.match(/att-r(\d+)-d/);
                 if (rowMatch) {
@@ -2201,16 +2176,16 @@ function limpiarSoloNoLaborables() {
 function aplicarDiasNoLaborables(dias) {
     limpiarSoloNoLaborables();
     aplicarFeriadosConTooltips();
-    
+
     if (!dias || dias.length === 0) return;
-    
+
     const feriadosDias = obtenerFeriadosComoDias(currentMonth);
     const noLaborables = dias.filter(d => !feriadosDias.includes(d));
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
-    
+
     if (noLaborables.length === 0) return;
-    
+
     noLaborables.forEach(dia => {
         for (let row = 1; row <= totalEstudiantes; row++) {
             const input = document.getElementById(`att-r${row}-d${dia}-m${currentMonth}`);
@@ -2228,7 +2203,7 @@ function aplicarDiasNoLaborables(dias) {
             }
         }
     });
-    
+
     for (let row = 1; row <= totalEstudiantes; row++) calculateRowTotals(row, currentMonth);
     calculateColumnTotals(currentMonth);
     calculateWorkedDays();
@@ -2238,7 +2213,7 @@ function obtenerDiasNoLaborablesActuales() {
     const feriadosDias = obtenerFeriadosComoDias(currentMonth);
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
-    
+
     const noLaborables = [];
     const allInputs = document.querySelectorAll('#tabla-container .att-day-input');
     allInputs.forEach(input => {
@@ -2258,7 +2233,7 @@ function obtenerDiasNoLaborablesActuales() {
             }
         }
     });
-    
+
     return noLaborables;
 }
 
@@ -2266,24 +2241,28 @@ function actualizarListaNoLaborables(dias) {
     const listElement = document.getElementById('noLaborablesList');
     const infoElement = document.getElementById('noLaborablesInfo');
     const feriadosDias = obtenerFeriadosComoDias(currentMonth);
-    
+
     const noLaborables = dias.filter(d => !feriadosDias.includes(d));
-    
-    if (noLaborables.length > 0) {
-        const diasOrdenados = [...noLaborables].sort((a, b) => a - b);
-        listElement.textContent = `📅 ${diasOrdenados.join(', ')}`;
-        infoElement.textContent = `🔵 ${noLaborables.length} días no laborables`;
-        infoElement.style.display = 'inline-block';
-    } else {
-        listElement.textContent = 'Ninguno seleccionado';
-        infoElement.textContent = '🔵 0 días no laborables';
+
+    if (listElement) {
+        if (noLaborables.length > 0) {
+            const diasOrdenados = [...noLaborables].sort((a, b) => a - b);
+            listElement.textContent = `📅 ${diasOrdenados.join(', ')}`;
+            if (infoElement) {
+                infoElement.textContent = `🔵 ${noLaborables.length} días no laborables`;
+                infoElement.style.display = 'inline-block';
+            }
+        } else {
+            listElement.textContent = 'Ninguno seleccionado';
+            if (infoElement) infoElement.textContent = '🔵 0 días no laborables';
+        }
     }
 }
 
 function limpiarDiasNoLaborables() {
     const feriadosDias = obtenerFeriadosComoDias(currentMonth);
     const diasActuales = obtenerDiasNoLaborablesActuales().filter(d => !feriadosDias.includes(d));
-    
+
     const mensaje = `🧹 LIMPIAR DATOS\n\n` +
                    `📅 Mes: ${MESES[currentMonth]}\n` +
                    `📌 Días no laborables: ${diasActuales.length > 0 ? diasActuales.sort((a,b) => a-b).join(', ') : 'Ninguno'}\n\n` +
@@ -2293,11 +2272,11 @@ function limpiarDiasNoLaborables() {
                    `3️⃣ Ambos (todo el mes)\n` +
                    `4️⃣ Cancelar\n\n` +
                    `⚠️ Esta acción no se puede deshacer.`;
-    
+
     const opcion = prompt(mensaje, '1');
-    
+
     if (opcion === null || opcion === '4') return;
-    
+
     switch(opcion) {
         case '1': limpiarSoloNoLaborablesConConfirmacion(); break;
         case '2': limpiarSoloAsistenciaConConfirmacion(); break;
@@ -2309,33 +2288,36 @@ function limpiarDiasNoLaborables() {
 function limpiarSoloNoLaborablesConConfirmacion() {
     const feriadosDias = obtenerFeriadosComoDias(currentMonth);
     const diasActuales = obtenerDiasNoLaborablesActuales().filter(d => !feriadosDias.includes(d));
-    
+
     if (diasActuales.length === 0) {
         alert('ℹ️ No hay días no laborables para limpiar.');
         return;
     }
-    
+
     if (!confirm(`⚠️ ¿Eliminar SOLO los días no laborables?\n\n📌 Días: ${diasActuales.sort((a,b) => a-b).join(', ')}`)) return;
-    
+
     localStorage.removeItem(getNoLaborablesStorageKey(currentMonth));
+    if (cedulaDocenteActual) {
+        guardarDiasNoLaborablesFirebase([]);
+    }
     limpiarSoloNoLaborables();
     actualizarListaNoLaborables([]);
     aplicarFeriadosConTooltips();
-    
+
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     for (let row = 1; row <= estudiantes.length; row++) calculateRowTotals(row, currentMonth);
     calculateColumnTotals(currentMonth);
     calculateWorkedDays();
-    
+
     alert('✅ Días no laborables eliminados correctamente.');
 }
 
 function limpiarSoloAsistenciaConConfirmacion() {
     if (!confirm(`⚠️ ¿Eliminar TODOS los datos de asistencia (P, A, T, E) del mes ${MESES[currentMonth]}?`)) return;
-    
+
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-    
+
     estudiantes.forEach(est => {
         if (!est.uid) return;
         const claves = [];
@@ -2346,18 +2328,18 @@ function limpiarSoloAsistenciaConConfirmacion() {
             if (!info) continue;
             if (info.uid !== est.uid) continue;
             if (info.mes !== currentMonth) continue;
-            
+
             if (info.formato !== 'viejo') {
                 if (info.grado !== currentGrade) continue;
                 if (info.seccion !== currentSection) continue;
                 if (info.tanda !== tandaActualNorm) continue;
             }
-            
+
             claves.push(key);
         }
         claves.forEach(k => localStorage.removeItem(k));
     });
-    
+
     const allInputs = document.querySelectorAll('#tabla-container .att-day-input');
     allInputs.forEach(input => {
         if (!input.classList.contains('att-feriado') && !input.classList.contains('att-no-laborable') && !input.classList.contains('att-bloqueado')) {
@@ -2372,31 +2354,34 @@ function limpiarSoloAsistenciaConConfirmacion() {
             input.title = '';
         }
     });
-    
+
     for (let row = 1; row <= estudiantes.length; row++) calculateRowTotals(row, currentMonth);
     calculateColumnTotals(currentMonth);
     calculateWorkedDays();
-    
+
     alert('✅ Datos de asistencia eliminados correctamente.');
 }
 
 function limpiarTodoElMesConConfirmacion() {
     const feriadosDias = obtenerFeriadosComoDias(currentMonth);
     const diasActuales = obtenerDiasNoLaborablesActuales().filter(d => !feriadosDias.includes(d));
-    
+
     let mensaje = `⚠️ ¿Eliminar TODOS los datos del mes ${MESES[currentMonth]}?\n\n`;
     mensaje += `📌 Días no laborables: ${diasActuales.length > 0 ? diasActuales.sort((a,b) => a-b).join(', ') : 'Ninguno'}\n`;
     mensaje += `📊 Datos de asistencia: TODOS (P, A, T, E)\n\n`;
     mensaje += `🔴 Los feriados se mantendrán.\n`;
     mensaje += `Esta acción no se puede deshacer.`;
-    
+
     if (!confirm(mensaje)) return;
-    
+
     localStorage.removeItem(getNoLaborablesStorageKey(currentMonth));
-    
+    if (cedulaDocenteActual) {
+        guardarDiasNoLaborablesFirebase([]);
+    }
+
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-    
+
     estudiantes.forEach(est => {
         if (!est.uid) return;
         const claves = [];
@@ -2407,18 +2392,18 @@ function limpiarTodoElMesConConfirmacion() {
             if (!info) continue;
             if (info.uid !== est.uid) continue;
             if (info.mes !== currentMonth) continue;
-            
+
             if (info.formato !== 'viejo') {
                 if (info.grado !== currentGrade) continue;
                 if (info.seccion !== currentSection) continue;
                 if (info.tanda !== tandaActualNorm) continue;
             }
-            
+
             claves.push(key);
         }
         claves.forEach(k => localStorage.removeItem(k));
     });
-    
+
     const allInputs = document.querySelectorAll('#tabla-container .att-day-input');
     allInputs.forEach(input => {
         if (!input.classList.contains('att-feriado') && !input.classList.contains('att-bloqueado')) {
@@ -2433,19 +2418,19 @@ function limpiarTodoElMesConConfirmacion() {
             input.title = '';
         }
     });
-    
+
     aplicarFeriadosConTooltips();
     actualizarListaNoLaborables([]);
-    
+
     for (let row = 1; row <= estudiantes.length; row++) calculateRowTotals(row, currentMonth);
     calculateColumnTotals(currentMonth);
     calculateWorkedDays();
-    
+
     alert('✅ Todos los datos del mes han sido eliminados.');
 }
 
 // ============================================
-// 📊 SINCRONIZAR CON CRONÓMETRO
+// 📊 CRONÓMETRO
 // ============================================
 
 function obtenerDiasLaborablesDelMes() {
@@ -2484,10 +2469,10 @@ function calcularDiasTrabajadosConValidacion() {
         });
         if (marks > maxMarks) maxMarks = marks;
     }
-    
+
     const diasEsperados = getDiasEsperadosParaMes(currentMonth);
     const totalEsperados = getTotalDiasEsperados();
-    
+
     const daysWorked = document.getElementById('daysWorked');
     if (daysWorked) {
         let texto = maxMarks;
@@ -2506,20 +2491,20 @@ function calcularDiasTrabajadosConValidacion() {
         }
         daysWorked.value = texto;
     }
-    
+
     return { registrados: maxMarks, esperados: diasEsperados, totalEsperados: totalEsperados };
 }
 
 function mostrarInfoCronometro() {
     const data = obtenerDiasLaborablesDelMes();
     if (!data) return;
-    
+
     const rowControls = document.querySelector('.row-controls');
     if (!rowControls) return;
-    
+
     const oldInfo = document.getElementById('cronometroInfo');
     if (oldInfo) oldInfo.remove();
-    
+
     const infoDiv = document.createElement('span');
     infoDiv.id = 'cronometroInfo';
     infoDiv.className = 'sync-info';
@@ -2528,11 +2513,11 @@ function mostrarInfoCronometro() {
         font-size: 11px; padding: 4px 12px; border-radius: 4px;
         border: 1px solid #4A90D9; font-weight: 600; white-space: nowrap;
     `;
-    
+
     const mesActual = MESES[currentMonth] || 'Mes';
     const diasEsperados = getDiasEsperadosParaMes(currentMonth);
     const totalDias = getTotalDiasEsperados();
-    
+
     let texto = `📊 ${mesActual}: `;
     if (diasEsperados !== null) {
         texto += `${diasEsperados} días esperados`;
@@ -2540,7 +2525,7 @@ function mostrarInfoCronometro() {
     } else {
         texto += 'sin datos del cronómetro';
     }
-    
+
     infoDiv.textContent = texto;
     rowControls.appendChild(infoDiv);
 }
@@ -2550,7 +2535,7 @@ window.calculateWorkedDays = function() { calcularDiasTrabajadosConValidacion();
 function initSincronizacionCronometro() {
     mostrarInfoCronometro();
     setTimeout(() => calcularDiasTrabajadosConValidacion(), 300);
-    
+
     window.addEventListener('storage', function(e) {
         if (e.key === 'diasLaborablesPorMes') {
             mostrarInfoCronometro();
@@ -2564,38 +2549,20 @@ function initSincronizacionCronometro() {
 // ============================================
 
 function diagnosticarSincronizacion() {
-    console.log('========== DIAGNÓSTICO ==========');
-    
-    const att = Object.keys(localStorage).filter(k => k.startsWith('att'));
-    console.log('📊 Total claves att en localStorage:', att.length);
-    console.log('📋 Primeras 10:', att.slice(0, 10));
-    
-    const porFormato = { nuevo_pipe: 0, intermedio: 0, viejo: 0 };
-    const porGrupo = {};
-    
-    att.forEach(k => {
-        const info = parsearClaveAsistencia(k);
-        if (!info) return;
-        porFormato[info.formato]++;
-        
-        if (info.formato !== 'viejo') {
-            const grupoKey = `g${info.grado}_s${info.seccion}_t${info.tanda}`;
-            porGrupo[grupoKey] = (porGrupo[grupoKey] || 0) + 1;
-        }
-    });
-    
-    console.log('📋 Por formato:', porFormato);
-    console.log('📋 Por grupo:', porGrupo);
-    
-    const grupo = obtenerGrupoActual();
-    console.log(`📌 Grupo actual: Grado="${grupo.grado}", Sección="${grupo.seccion}", Tanda="${grupo.tanda}"`);
-    console.log('📌 Variables: currentGrade=' + currentGrade + ', currentSection=' + currentSection + ', currentTanda=' + currentTanda);
-    console.log('📌 Docente actual:', { cedula: cedulaDocenteActual, nombre: nombreDocenteActual });
-    
-    console.log('========== FIN ==========');
+    console.log('========== DIAGNÓSTICO ASISTENCIA ==========');
+    console.log('📌 Firebase listo:', window.__datosFirebase && window.__datosFirebase.listo);
+    console.log('📌 Cédula docente:', cedulaDocenteActual || '❌ VACÍA');
+    console.log('📌 Estudiantes en Firebase para esta cédula:',
+        cedulaDocenteActual && window.__datosFirebase && window.__datosFirebase.estudiantes && window.__datosFirebase.estudiantes[cedulaDocenteActual]
+            ? window.__datosFirebase.estudiantes[cedulaDocenteActual].lista.length : 0);
+    console.log('📌 Grupo detectado:', obtenerGrupoActual());
+    console.log('📌 Estudiantes filtrados:', obtenerEstudiantesDesdeRegistros().length);
+    console.log('📌 Asignación del docente en Firebase:', obtenerAsignacionDelDocente());
+    console.log('============================================');
 }
 
 function forzarSincronizacion() {
+    obtenerDatosDocenteAsistencia();
     aplicarDatosSincronizados();
     generateAttendanceTable();
     setTimeout(diagnosticarSincronizacion, 300);
@@ -2629,42 +2596,50 @@ window.parsearClaveAsistencia = parsearClaveAsistencia;
 window.eliminarAsistenciasHuerfanas = eliminarAsistenciasHuerfanas;
 
 // ============================================
-// INICIALIZACIÓN
+// ✅ INICIALIZACIÓN (CORREGIDA - ESPERA FIREBASE)
 // ============================================
 
 document.addEventListener('DOMContentLoaded', async function() {
     console.log('🚀 ASISTENCIA cargando...');
-    
-    // ✅ NUEVO: Obtener datos del docente primero
+
+    // ✅ PASO 1: Esperar a que Firebase cargue
+    await esperarFirebaseListo();
+
+    // ✅ PASO 2: Obtener datos del docente
     obtenerDatosDocenteAsistencia();
-    
+
+    // ✅ PASO 3: Aplicar grupo (grado/sección/tanda)
     aplicarDatosSincronizados();
-    
+
     const mesActual = obtenerMesActualDelAñoEscolar();
     currentMonth = mesActual;
-    
-    document.getElementById('schoolYearText').textContent = currentSchoolYear;
-    
+
+    const schoolYearText = document.getElementById('schoolYearText');
+    if (schoolYearText) schoolYearText.textContent = currentSchoolYear;
+
     const monthSelector = document.getElementById('monthSelector');
     if (monthSelector) monthSelector.value = currentMonth;
-    
-    document.getElementById('addRowBtn').addEventListener('click', addRow);
-    document.getElementById('deleteRowBtn').addEventListener('click', deleteRow);
-    
+
+    const addRowBtn = document.getElementById('addRowBtn');
+    if (addRowBtn) addRowBtn.addEventListener('click', addRow);
+    const deleteRowBtn = document.getElementById('deleteRowBtn');
+    if (deleteRowBtn) deleteRowBtn.addEventListener('click', deleteRow);
+
     const seleccionarBtn = document.getElementById('seleccionarDiasBtn');
-    const limpiarBtn = document.getElementById('limpiarDiasBtn');
-    
     if (seleccionarBtn) seleccionarBtn.addEventListener('click', seleccionarDiasNoLaborables);
+    const limpiarBtn = document.getElementById('limpiarDiasBtn');
     if (limpiarBtn) limpiarBtn.addEventListener('click', limpiarDiasNoLaborables);
-    
+
+    // ✅ PASO 4: Generar tabla (async, espera a Firebase)
     await generateAttendanceTable();
-    
+
+    // ✅ PASO 5: Autoguardado al cerrar/cambiar pestaña
     window.addEventListener('beforeunload', function() {
         try {
             guardarDatosAsistencia(currentMonth);
         } catch (e) {}
     });
-    
+
     document.addEventListener('visibilitychange', function() {
         if (document.visibilityState === 'hidden') {
             try {
@@ -2672,31 +2647,28 @@ document.addEventListener('DOMContentLoaded', async function() {
             } catch (e) {}
         }
     });
-    
+
+    // ✅ PASO 6: Sincronización en vivo
     window.addEventListener('storage', function(e) {
-        if (e.key === 'registrosSigerd') {
-            setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
-        }
-        if (e.key === 'datosSincronizados') {
+        if (e.key === 'registrosSigerd' || e.key === 'datosSincronizados') {
             setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
         }
     });
-    
-    // ✅ NUEVO: Escuchar cambios en Firebase
+
     window.addEventListener('firebaseDatosActualizados', function(e) {
-        if (e.detail && (e.detail.coleccion === 'estudiantes' || e.detail.coleccion === 'asistencia')) {
-            console.log('🔄 [ASISTENCIA] Datos actualizados en Firebase');
+        if (e.detail && (e.detail.coleccion === 'estudiantes' || e.detail.coleccion === 'asistencia' || e.detail.coleccion === 'asignaciones')) {
+            console.log('🔄 [ASISTENCIA] Datos actualizados en Firebase:', e.detail.coleccion);
             setTimeout(() => {
                 aplicarDatosSincronizados();
                 generateAttendanceTable();
             }, 300);
         }
     });
-    
+
     document.addEventListener('formulariosActualizado', function(e) {
         setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
     });
-    
+
     setInterval(function() {
         const grupo = obtenerGrupoActual();
         const grupoActual = `${grupo.grado}|${grupo.seccion}|${grupo.tanda}`;
@@ -2706,10 +2678,10 @@ document.addEventListener('DOMContentLoaded', async function() {
             generateAttendanceTable();
         }
     }, 3000);
-    
+
     setTimeout(initSincronizacionCronometro, 500);
     setTimeout(diagnosticarSincronizacion, 2000);
-    
+
     console.log('✅ Inicialización completada');
 });
 
