@@ -1,10 +1,12 @@
 /* ============================================
 ADMIN.JS - PANEL DE ADMINISTRACIÓN MINERD
-✅ Eliminación total de docentes (incluye portadas)
+✅ Eliminación total de docentes (incluye portadas, fotos, asistencia)
 ✅ Control de portada global (activar/desactivar todas)
 ✅ Botón "📝 Ver Portada" para editar portada individual
 ✅ Consulta directa a Firebase para todas las acciones
 ✅ Editar nombre/cédula propaga a todas las colecciones
+✅ Al eliminar docente se borra: contrasenas, codigos, asignaciones,
+   huellas, portadas, estudiantes, fotos Storage y ASISTENCIA
 ============================================ */
 
 // ============================================
@@ -344,7 +346,6 @@ function actualizarTablaContrasenas(filtro = '') {
             `<span class="estado-badge usado" title="Tiene contraseña alternativa">🔑 Sí</span>` :
             `<span style="color:#a0aec0;font-size:11px;">— Sin —</span>`;
         
-        // ✅ NUEVO: Botón para abrir/editar portada del docente
         const btnVerPortada = `
             <button class="btn-ver-portada" onclick="togglePortadaIndividual('${c.cedula}')" 
                     title="Abrir portada de este docente para editar"
@@ -775,7 +776,7 @@ async function eliminarCodigo(codigo) {
 }
 
 // ============================================
-// ✅ NUEVO: ABRIR PORTADA DEL DOCENTE PARA EDITAR
+// ✅ ABRIR PORTADA DEL DOCENTE PARA EDITAR
 // ============================================
 async function togglePortadaIndividual(cedula) {
     try {
@@ -824,7 +825,7 @@ window.togglePortadaIndividual = togglePortadaIndividual;
 window.togglePortadaGlobal = togglePortadaGlobal;
 
 // ============================================
-// ELIMINACIÓN DE DOCENTES (DIRECTO A FIREBASE)
+// ELIMINACIÓN DE DOCENTES (DIRECTO A FIREBASE + FOTOS LOCALES + ASISTENCIA)
 // ============================================
 let docentesSeleccionados = new Set();
 
@@ -872,13 +873,28 @@ function actualizarVisualSeleccion() {
     });
 }
 
+// ✅ Eliminar docente individual (incluye fotos locales + asistencia)
 async function eliminarDocenteActual() {
     try {
         if (!cedulaAsignacionActual) { mostrarMensajeAsignacion('❌ No hay docente seleccionado', 'error'); return; }
         if (!window.db || !window.doc || !window.deleteDoc) { alert('❌ Firebase no está disponible. Recargue la página.'); return; }
         const docente = listaDocentesCache.find(d => d.cedula === cedulaAsignacionActual);
         const nombre = docente ? (docente.nombre || 'Sin nombre') : cedulaAsignacionActual;
-        if (!confirm(`⚠️ ¿ELIMINAR COMPLETAMENTE al docente?\n\n 👤 ${nombre}\n📋 ${cedulaAsignacionActual}\n\nSe eliminará de:\n• Contraseñas\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Portadas (individual y global)\n• Datos de portada\n\n⚠️ Esta acción NO se puede deshacer.`)) return;
+        if (!confirm(`⚠️ ¿ELIMINAR COMPLETAMENTE al docente?\n\n 👤 ${nombre}\n📋 ${cedulaAsignacionActual}\n\nSe eliminará de:\n• Contraseñas\n• Códigos generados\n• Asignaciones de grados\n• Huellas de equipo\n• Portadas (individual y global)\n• Datos de portada\n• 📸 Fotos locales (en este ordenador)\n• 📊 Asistencia (todos los meses)\n\n⚠️ Esta acción NO se puede deshacer.`)) return;
+        
+        // ✅ Eliminar fotos locales del docente (IndexedDB)
+        if (window.FotosLocal) {
+            try {
+                const resultadoFotos = await window.FotosLocal.eliminarFotosDocente(cedulaAsignacionActual);
+                if (resultadoFotos && resultadoFotos.exito) {
+                    console.log(`✅ 📸 Eliminadas ${resultadoFotos.cantidad} foto(s) locales del docente ${cedulaAsignacionActual}`);
+                }
+            } catch (e) {
+                console.warn('⚠️ No se pudieron eliminar fotos locales:', e);
+            }
+        }
+        
+        // ✅ eliminarDocenteCompleto() ya incluye la eliminación de asistencia
         if (window.eliminarDocenteCompleto) {
             const resultado = await window.eliminarDocenteCompleto(cedulaAsignacionActual);
             if (resultado.exito) {
@@ -905,6 +921,7 @@ async function eliminarDocenteActual() {
     } catch (error) { console.error('❌ Error eliminando docente:', error); alert('❌ Error al eliminar: ' + error.message); }
 }
 
+// ✅ Eliminar docentes seleccionados (incluye fotos locales + asistencia)
 async function eliminarDocentesSeleccionados() {
     try {
         if (docentesSeleccionados.size === 0) { mostrarNotificacionAdmin('⚠️ No hay docentes seleccionados', 'warning'); return; }
@@ -914,15 +931,31 @@ async function eliminarDocentesSeleccionados() {
             const d = listaDocentesCache.find(x => x.cedula === ced);
             return `• ${d ? (d.nombre || 'Sin nombre') : ced} (${ced})`;
         }).join('\n');
-        if (!confirm(`⚠️ ¿ELIMINAR ${cantidad} DOCENTE(S) COMPLETAMENTE?\n\n${listaNombres}\n\nSe eliminarán de:\n• Contraseñas\n• Códigos\n• Asignaciones\n• Huellas\n• Portadas (individual y global)\n• Datos de portada\n\n⚠️ Esta acción NO se puede deshacer.`)) return;
+        if (!confirm(`⚠️ ¿ELIMINAR ${cantidad} DOCENTE(S) COMPLETAMENTE?\n\n${listaNombres}\n\nSe eliminarán de:\n• Contraseñas\n• Códigos\n• Asignaciones\n• Huellas\n• Portadas (individual y global)\n• Datos de portada\n• 📸 Fotos locales (en este ordenador)\n• 📊 Asistencia (todos los meses)\n\n⚠️ Esta acción NO se puede deshacer.`)) return;
         let exitosos = 0;
         let fallidos = 0;
         const lista = Array.from(docentesSeleccionados);
         for (const ced of lista) {
             try {
+                // ✅ Eliminar fotos locales del docente (IndexedDB)
+                if (window.FotosLocal) {
+                    try {
+                        const resultadoFotos = await window.FotosLocal.eliminarFotosDocente(ced);
+                        if (resultadoFotos && resultadoFotos.exito) {
+                            console.log(`✅ 📸 Eliminadas ${resultadoFotos.cantidad} foto(s) locales de ${ced}`);
+                        }
+                    } catch (e) {
+                        console.warn(`⚠️ No se pudieron eliminar fotos locales de ${ced}:`, e);
+                    }
+                }
+                
+                // ✅ eliminarDocenteCompleto() ya incluye la eliminación de asistencia
                 if (window.eliminarDocenteCompleto) {
                     const resultado = await window.eliminarDocenteCompleto(ced);
-                    if (resultado.exito) { exitosos++; console.log(`✅ Docente ${ced} eliminado completamente. Portadas eliminadas: ${resultado.resultados?.portadas || 0}`); }
+                    if (resultado.exito) { 
+                        exitosos++; 
+                        console.log(`✅ Docente ${ced} eliminado completamente. Portadas: ${resultado.resultados?.portadas || 0}, Asistencia: ${resultado.resultados?.asistencia ? '✓' : '✗'}`); 
+                    }
                     else { fallidos++; console.error(`❌ Error eliminando ${ced}:`, resultado.mensaje); }
                 }
             } catch (error) { console.error('❌ Error eliminando:', ced, error); fallidos++; }
@@ -1249,7 +1282,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             console.log('💾 Guardando docente:', { cedula, nombre, codigoAcceso });
             await AuthSystem.guardarCodigoAccesoDocente(cedula, '', codigoAcceso, huellaEquipo, nombre);
             const nuevoCodigoHistorial = { id: cedula, nombre: nombre, codigo: codigoAcceso, codigoAcceso: codigoAcceso, cedula: cedula, fechaGeneracion: new Date().toISOString(), fechaUso: null, estado: 'activo', huellaEquipo: huellaEquipo };
-            if (!window.__datosFirebase) window.__datosFirebase = { contrasenas: [], codigos: [], asignaciones: [], huellas: {}, portadas: {}, portadasDatos: {}, config: {}, listo: true };
+            if (!window.__datosFirebase) window.__datosFirebase = { contrasenas: [], codigos: [], asignaciones: [], huellas: {}, portadas: {}, portadasDatos: {}, config: {}, estudiantes: {}, asistencia: {}, listo: true };
             window.__datosFirebase.codigos = window.__datosFirebase.codigos.filter(c => c.cedula !== cedula);
             window.__datosFirebase.codigos.push(nuevoCodigoHistorial);
             console.log('✅ Código agregado a memoria local. Total en historial:', window.__datosFirebase.codigos.length);

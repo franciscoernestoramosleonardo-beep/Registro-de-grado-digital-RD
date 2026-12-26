@@ -1,21 +1,19 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN DEFINITIVA
+ASISTENCIA.JS - VERSIÓN CON FIREBASE
 ✅ FORMATO ROBUSTO CON PIPE: att|gX|sY|uid|dD|mM|tTANDA
-   (la tanda va al final, no puede fallar el regex)
-✅ PARSER UNIVERSAL: soporta 3 formatos
-   1. NUEVO PIPE:    att|g3|sA|uid123|d5|m0|tMatutina
-   2. INTERMEDIO:    att_g3_sA_tMatutina_uid123_d5_m0
-   3. VIEJO:         att_uid123_d5_m0
+✅ PARSER UNIVERSAL: soporta 3 formatos (pipe, intermedio, viejo)
 ✅ 45 FILAS FIJAS
 ✅ FILAS SIN ESTUDIANTES BLOQUEADAS
-✅ LEE DE 'registrosSigerd'
-✅ FILTRA POR GRADO, SECCIÓN Y TANDA
+✅ LEE ESTUDIANTES DE FIREBASE (colección "estudiantes")
+✅ GUARDA ASISTENCIA EN FIREBASE (colección "asistencia")
+✅ FILTRA POR GRADO, SECCIÓN Y TANDA DEL DOCENTE
 ✅ NUNCA BORRA AUTOMÁTICAMENTE
 ✅ BORRADO SOLO EXPLÍCITO CON BACKSPACE
 ✅ FERIADOS Y DÍAS NO LABORABLES
 ✅ GUARDADO AUTOMÁTICO AL CERRAR/CAMBIAR PESTAÑA
 ✅ MODAL HORIZONTAL
+✅ SINCRONIZACIÓN EN TIEMPO REAL CON FIREBASE
 ============================================
 */
 
@@ -30,6 +28,14 @@ let currentSection = 'A';
 let currentTanda = 'Matutina';
 let _grupoAnterior = '';
 let _ultimoHashRegistros = '';
+
+// ✅ NUEVO: Variables del docente (sesión)
+let cedulaDocenteActual = '';
+let nombreDocenteActual = '';
+
+// ✅ NUEVO: Cache de asistencia desde Firebase
+let _asistenciaCache = null;
+let _registrosCache = [];
 
 const MESES = [
     'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
@@ -67,6 +73,45 @@ function getGradeFullText(grade) {
 }
 
 // ============================================
+// ✅ NUEVO: OBTENER DATOS DEL DOCENTE (SESIÓN)
+// ============================================
+
+function obtenerDatosDocenteAsistencia() {
+    // 1. Leer sesión desde sessionStorage
+    let sesion = null;
+    try {
+        const raw = sessionStorage.getItem('minerd_session_activa');
+        if (raw) sesion = JSON.parse(raw);
+    } catch (e) {}
+
+    // 2. Fallback: AuthSystem
+    if (!sesion && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
+        sesion = AuthSystem.obtenerSesion();
+    }
+
+    if (!sesion || !sesion.cedula) {
+        console.warn('⚠️ [ASISTENCIA] No hay sesión activa');
+        return false;
+    }
+
+    cedulaDocenteActual = String(sesion.cedula || '').trim();
+    nombreDocenteActual = sesion.nombre || 'Sin nombre';
+
+    // 3. Buscar nombre en Firebase (colección "codigos")
+    if (window.__datosFirebase && Array.isArray(window.__datosFirebase.codigos)) {
+        const cod = window.__datosFirebase.codigos.find(c =>
+            String(c.cedula || '').trim() === cedulaDocenteActual
+        );
+        if (cod && cod.nombre) {
+            nombreDocenteActual = String(cod.nombre).trim().toUpperCase();
+        }
+    }
+
+    console.log('✅ [ASISTENCIA] Docente:', { cedula: cedulaDocenteActual, nombre: nombreDocenteActual });
+    return true;
+}
+
+// ============================================
 // 📊 DETECTAR GRADO, SECCIÓN Y TANDA
 // ============================================
 
@@ -76,38 +121,19 @@ function obtenerGradoDesdePortada() {
         const gradoUrl = urlParams.get('grado');
         if (gradoUrl) return decodeURIComponent(gradoUrl);
 
-        const datosSync = localStorage.getItem('datosSincronizados');
-        if (datosSync) {
-            try {
-                const datos = JSON.parse(datosSync);
-                if (datos && datos.grado) return datos.grado;
-            } catch (e) {}
-        }
+        const fuentes = [
+            localStorage.getItem('datosSincronizados'),
+            localStorage.getItem('registroGradoData'),
+            localStorage.getItem('minerd_grado_completo')
+        ];
 
-        const registroGrado = localStorage.getItem('registroGradoData');
-        if (registroGrado) {
-            try {
-                const datos = JSON.parse(registroGrado);
-                if (datos && datos.grado) return datos.grado;
-            } catch (e) {}
-        }
-
-        const minerdGrado = localStorage.getItem('minerd_grado_completo');
-        if (minerdGrado) {
-            try {
-                const datos = JSON.parse(minerdGrado);
-                if (datos && datos.grado) return datos.grado;
-            } catch (e) {}
-        }
-
-        const registros = localStorage.getItem('registrosSigerd');
-        if (registros) {
-            try {
-                const datos = JSON.parse(registros);
-                if (Array.isArray(datos) && datos.length > 0 && datos[0].grado) {
-                    return datos[0].grado;
-                }
-            } catch (e) {}
+        for (const fuente of fuentes) {
+            if (fuente) {
+                try {
+                    const datos = JSON.parse(fuente);
+                    if (datos && datos.grado) return datos.grado;
+                } catch (e) { continue; }
+            }
         }
 
         return 'Tercer Grado';
@@ -183,21 +209,44 @@ function obtenerGrupoActual() {
 }
 
 // ============================================
-// 📊 LEER ESTUDIANTES DE 'registrosSigerd'
+// ✅ NUEVO: LEER ESTUDIANTES DE FIREBASE
 // ============================================
 
 function obtenerEstudiantesDesdeRegistros() {
     try {
+        const grupo = obtenerGrupoActual();
+        const gradoActual = normalizarTexto(grupo.grado);
+        const seccionActual = normalizarTexto(grupo.seccion);
+        const tandaActual = normalizarTexto(grupo.tanda);
+
+        // ✅ PRIORIDAD 1: Firebase (colección "estudiantes" por cédula del docente)
+        if (cedulaDocenteActual && window.__datosFirebase && window.__datosFirebase.estudiantes) {
+            const docEst = window.__datosFirebase.estudiantes[cedulaDocenteActual];
+            if (docEst && Array.isArray(docEst.lista) && docEst.lista.length > 0) {
+                const filtrados = docEst.lista.filter(registro => {
+                    const gradoRegistro = normalizarTexto(registro.grado);
+                    const seccionRegistro = normalizarTexto(registro.seccion);
+                    const tandaRegistro = normalizarTexto(registro.tanda);
+                    
+                    if (!gradoRegistro) return false;
+                    
+                    return gradoRegistro === gradoActual &&
+                           seccionRegistro === seccionActual &&
+                           (!tandaRegistro || tandaRegistro === tandaActual);
+                });
+                
+                filtrados.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
+                console.log(`✅ [ASISTENCIA] ${filtrados.length} estudiante(s) desde Firebase para ${cedulaDocenteActual}`);
+                return filtrados;
+            }
+        }
+
+        // FALLBACK: localStorage (por compatibilidad)
         const stored = localStorage.getItem('registrosSigerd');
         if (!stored) return [];
         
         const registros = JSON.parse(stored);
         if (!Array.isArray(registros) || registros.length === 0) return [];
-        
-        const grupo = obtenerGrupoActual();
-        const gradoActual = normalizarTexto(grupo.grado);
-        const seccionActual = normalizarTexto(grupo.seccion);
-        const tandaActual = normalizarTexto(grupo.tanda);
         
         const filtrados = registros.filter(registro => {
             const gradoRegistro = normalizarTexto(registro.grado);
@@ -217,7 +266,7 @@ function obtenerEstudiantesDesdeRegistros() {
         return filtrados;
         
     } catch (error) {
-        console.error('❌ Error al leer "registrosSigerd":', error);
+        console.error('❌ Error al leer estudiantes:', error);
         return [];
     }
 }
@@ -292,11 +341,15 @@ function actualizarInfoSincronizada() {
     const sectionInfo = document.getElementById('syncSectionInfo');
     const tandaInfo = document.getElementById('syncTandaInfo');
     const yearInfo = document.getElementById('syncYearInfo');
+    const docenteInfo = document.getElementById('syncDocenteInfo');
     
     if (gradeInfo) gradeInfo.textContent = '📚 ' + getGradeFullText(currentGrade);
     if (sectionInfo) sectionInfo.textContent = '📝 Sección ' + currentSection;
     if (tandaInfo) tandaInfo.textContent = '🕐 ' + currentTanda;
     if (yearInfo) yearInfo.textContent = '📅 ' + currentSchoolYear;
+    if (docenteInfo) {
+        docenteInfo.textContent = `👨‍🏫 ${nombreDocenteActual || 'Sin docente'} | 📋 ${cedulaDocenteActual || '-'}`;
+    }
     
     const schoolYearText = document.getElementById('schoolYearText');
     if (schoolYearText) schoolYearText.textContent = currentSchoolYear;
@@ -440,9 +493,7 @@ function actualizarContadorFeriados() {
 }
 
 // ============================================
-// 💾 CLAVES PARA LOCALSTORAGE
-// ✅ FORMATO ROBUSTO CON PIPE: att|gX|sY|uid|dD|mM|tTANDA
-//    La tanda va al FINAL para evitar problemas con "_"
+// 💾 CLAVES PARA LOCALSTORAGE (respaldo)
 // ============================================
 
 function getUidDeFila(rowNum) {
@@ -457,11 +508,9 @@ function getClaveAsistencia(uid, dia, mes) {
     return `att|g${currentGrade}|s${currentSection}|uid${uid}|d${dia}|m${mes}|t${tandaLimpia}`;
 }
 
-// ✅ Parser universal: soporta 3 formatos
 function parsearClaveAsistencia(key) {
     if (!key || !key.startsWith('att')) return null;
     
-    // FORMATO NUEVO CON PIPE: att|g3|sA|uid123|d5|m0|tMatutina
     let match = key.match(/^att\|g(\d+)\|s([A-F])\|uid(.+?)\|d(\d+)\|m(\d+)\|t(.+)$/);
     if (match) {
         return {
@@ -475,7 +524,6 @@ function parsearClaveAsistencia(key) {
         };
     }
     
-    // FORMATO INTERMEDIO: att_g3_sA_tMatutina_uid123_d5_m0
     match = key.match(/^att_g(\d+)_s([A-F])_t(.+?)_(.+)_d(\d+)_m(\d+)$/);
     if (match) {
         return {
@@ -489,7 +537,6 @@ function parsearClaveAsistencia(key) {
         };
     }
     
-    // FORMATO VIEJO: att_uid123_d5_m0
     match = key.match(/^att_(.+)_d(\d+)_m(\d+)$/);
     if (match) {
         return {
@@ -512,7 +559,6 @@ function getNoLaborablesStorageKey(month) {
 
 // ============================================
 // 🧹 ELIMINAR ASISTENCIAS HUÉRFANAS
-// ✅ DESACTIVADO PARA PROTEGER DATOS
 // ============================================
 
 function eliminarAsistenciasHuerfanas() {
@@ -607,6 +653,286 @@ function contarAsistenciasTodosLosMeses(uid) {
 }
 
 // ============================================
+// ✅ NUEVO: FUNCIONES DE ASISTENCIA EN FIREBASE
+// ============================================
+
+/**
+ * Obtiene la asistencia cacheada desde Firebase
+ */
+function obtenerAsistenciaCache() {
+    if (_asistenciaCache && _asistenciaCache.cedulaDocente === cedulaDocenteActual) {
+        return _asistenciaCache;
+    }
+    if (window.__datosFirebase && window.__datosFirebase.asistencia && cedulaDocenteActual) {
+        const doc = window.__datosFirebase.asistencia[cedulaDocenteActual];
+        if (doc) {
+            _asistenciaCache = doc;
+            return doc;
+        }
+    }
+    return null;
+}
+
+/**
+ * Busca un estudiante en el cache de asistencia por UID
+ */
+function buscarEstudianteEnCache(uid) {
+    const cache = obtenerAsistenciaCache();
+    if (!cache || !Array.isArray(cache.registros)) return null;
+    return cache.registros.find(r => r.uid === uid) || null;
+}
+
+/**
+ * Guarda una marca de asistencia en Firebase
+ * @param {string} uid - UID del estudiante
+ * @param {number} dia - Día del mes
+ * @param {number} mes - Índice del mes
+ * @param {string} marca - P, A, T, E, D, F o vacío
+ */
+async function guardarMarcaAsistencia(uid, dia, mes, marca) {
+    if (!cedulaDocenteActual) {
+        console.warn('⚠️ [ASISTENCIA] No hay cédula de docente');
+        return;
+    }
+
+    try {
+        const ref = window.doc(window.db, 'asistencia', cedulaDocenteActual);
+        const snap = await window.getDoc(ref);
+        
+        let data = {};
+        if (snap.exists()) {
+            data = snap.data();
+        }
+        
+        let registros = Array.isArray(data.registros) ? data.registros : [];
+        let diasNoLaborables = data.diasNoLaborables || {};
+        
+        // Buscar o crear el estudiante en el array
+        let estIndex = registros.findIndex(r => r.uid === uid);
+        if (estIndex === -1) {
+            // Estudiante no existe en el array de asistencia → crearlo
+            const estudiantes = obtenerEstudiantesDesdeRegistros();
+            const est = estudiantes.find(e => e.uid === uid);
+            if (est) {
+                registros.push({
+                    uid: est.uid,
+                    nombre: est.nombre || '',
+                    apellido: est.apellido || '',
+                    orden: est.orden || 0,
+                    asistencia: {}
+                });
+                estIndex = registros.length - 1;
+            } else {
+                console.warn('⚠️ Estudiante no encontrado:', uid);
+                return;
+            }
+        }
+        
+        // Inicializar objeto asistencia si no existe
+        if (!registros[estIndex].asistencia) {
+            registros[estIndex].asistencia = {};
+        }
+        
+        // Clave: mes_día (ej: "0_25" = Agosto día 25)
+        const clave = `${mes}_${dia}`;
+        
+        if (marca && marca !== '-' && marca !== '') {
+            // ✅ Guardar/REEMPLAZAR marca (si existía "T" y pongo "A", se reemplaza)
+            registros[estIndex].asistencia[clave] = marca;
+        } else {
+            // ✅ Eliminar marca (si estaba vacía o "-")
+            delete registros[estIndex].asistencia[clave];
+        }
+        
+        // Guardar en Firebase
+        const payload = {
+            cedulaDocente: cedulaDocenteActual,
+            nombreDocente: nombreDocenteActual,
+            grado: getGradeFullText(currentGrade),
+            seccion: currentSection,
+            tanda: currentTanda,
+            anioEscolar: currentSchoolYear,
+            registros: registros,
+            diasNoLaborables: diasNoLaborables,
+            fechaActualizacion: new Date().toISOString()
+        };
+        
+        await window.setDoc(ref, payload, { merge: true });
+        
+        // Actualizar cache local
+        _asistenciaCache = payload;
+        if (window.__datosFirebase) {
+            window.__datosFirebase.asistencia[cedulaDocenteActual] = payload;
+        }
+        
+        console.log(`✅ [ASISTENCIA] Marca guardada: ${uid} → ${clave} = "${marca}"`);
+    } catch (error) {
+        console.error('❌ [ASISTENCIA] Error guardando marca:', error);
+    }
+}
+
+/**
+ * Guarda los días no laborables en Firebase
+ */
+async function guardarDiasNoLaborablesFirebase(dias) {
+    if (!cedulaDocenteActual) return;
+    
+    try {
+        const ref = window.doc(window.db, 'asistencia', cedulaDocenteActual);
+        const snap = await window.getDoc(ref);
+        
+        let data = {};
+        if (snap.exists()) {
+            data = snap.data();
+        }
+        
+        let diasNoLaborables = data.diasNoLaborables || {};
+        diasNoLaborables[currentMonth] = dias || [];
+        
+        await window.setDoc(ref, {
+            diasNoLaborables: diasNoLaborables,
+            fechaActualizacion: new Date().toISOString()
+        }, { merge: true });
+        
+        if (_asistenciaCache) {
+            _asistenciaCache.diasNoLaborables = diasNoLaborables;
+        }
+        
+        console.log(`✅ [ASISTENCIA] Días no laborables guardados: mes ${currentMonth} = ${dias.length} días`);
+    } catch (error) {
+        console.error('❌ [ASISTENCIA] Error guardando días no laborables:', error);
+    }
+}
+
+/**
+ * Carga la asistencia desde Firebase y la aplica a la tabla
+ */
+async function cargarAsistenciaDesdeFirebase() {
+    if (!cedulaDocenteActual) return;
+    
+    try {
+        const cache = obtenerAsistenciaCache();
+        if (!cache || !Array.isArray(cache.registros)) {
+            console.log('📭 [ASISTENCIA] No hay asistencia en Firebase para', cedulaDocenteActual);
+            return;
+        }
+        
+        const estudiantes = obtenerEstudiantesDesdeRegistros();
+        let cargadas = 0;
+        
+        // 1. Cargar marcas de asistencia
+        cache.registros.forEach(est => {
+            if (!est.asistencia) return;
+            
+            Object.keys(est.asistencia).forEach(clave => {
+                const partes = clave.split('_');
+                if (partes.length !== 2) return;
+                
+                const mes = parseInt(partes[0]);
+                const dia = parseInt(partes[1]);
+                const marca = est.asistencia[clave];
+                
+                // Solo cargar si es el mes actual
+                if (mes !== currentMonth) return;
+                
+                // Buscar el input correspondiente
+                const input = document.getElementById(`att-r${est.orden}-d${dia}-m${mes}`);
+                if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
+                    input.value = marca;
+                    input.dataset.valorAnterior = marca;
+                    cargadas++;
+                }
+            });
+        });
+        
+        // 2. Cargar días no laborables del mes actual
+        if (cache.diasNoLaborables && cache.diasNoLaborables[currentMonth]) {
+            const dias = cache.diasNoLaborables[currentMonth];
+            if (Array.isArray(dias) && dias.length > 0) {
+                aplicarDiasNoLaborables(dias);
+            }
+        }
+        
+        console.log(`✅ [ASISTENCIA] ${cargadas} marcas cargadas desde Firebase`);
+    } catch (error) {
+        console.error('❌ [ASISTENCIA] Error cargando asistencia:', error);
+    }
+}
+
+/**
+ * Guarda TODA la asistencia del mes actual en Firebase (sincronización completa)
+ */
+async function sincronizarAsistenciaConFirebase() {
+    if (!cedulaDocenteActual) return;
+    
+    try {
+        const estudiantes = obtenerEstudiantesDesdeRegistros();
+        const ref = window.doc(window.db, 'asistencia', cedulaDocenteActual);
+        const snap = await window.getDoc(ref);
+        
+        let data = {};
+        if (snap.exists()) {
+            data = snap.data();
+        }
+        
+        let registros = Array.isArray(data.registros) ? data.registros : [];
+        
+        // Actualizar cada estudiante con sus marcas actuales
+        estudiantes.forEach(est => {
+            if (!est.uid) return;
+            
+            let estIndex = registros.findIndex(r => r.uid === est.uid);
+            if (estIndex === -1) {
+                registros.push({
+                    uid: est.uid,
+                    nombre: est.nombre || '',
+                    apellido: est.apellido || '',
+                    orden: est.orden || 0,
+                    asistencia: {}
+                });
+                estIndex = registros.length - 1;
+            }
+            
+            if (!registros[estIndex].asistencia) {
+                registros[estIndex].asistencia = {};
+            }
+            
+            // Leer marcas del DOM para el mes actual
+            const inputs = document.querySelectorAll(`#tabla-container input[id^="att-r${est.orden}-d"][id$="-m${currentMonth}"]`);
+            inputs.forEach(input => {
+                const dia = input.dataset.dia;
+                const val = input.value ? input.value.toUpperCase().trim() : '';
+                const clave = `${currentMonth}_${dia}`;
+                
+                if (val && val !== '-' && val !== 'D' && val !== 'F') {
+                    registros[estIndex].asistencia[clave] = val;
+                } else {
+                    delete registros[estIndex].asistencia[clave];
+                }
+            });
+        });
+        
+        const payload = {
+            cedulaDocente: cedulaDocenteActual,
+            nombreDocente: nombreDocenteActual,
+            grado: getGradeFullText(currentGrade),
+            seccion: currentSection,
+            tanda: currentTanda,
+            anioEscolar: currentSchoolYear,
+            registros: registros,
+            fechaActualizacion: new Date().toISOString()
+        };
+        
+        await window.setDoc(ref, payload, { merge: true });
+        _asistenciaCache = payload;
+        
+        console.log(`✅ [ASISTENCIA] Sincronización completa: ${registros.length} estudiante(s)`);
+    } catch (error) {
+        console.error('❌ [ASISTENCIA] Error sincronizando:', error);
+    }
+}
+
+// ============================================
 // 👤 MODAL DE ESTUDIANTE
 // ============================================
 
@@ -616,13 +942,8 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
 
     let estudiante = null;
     try {
-        const stored = localStorage.getItem('registrosSigerd');
-        if (stored) {
-            const registros = JSON.parse(stored);
-            if (Array.isArray(registros)) {
-                estudiante = registros.find(r => r.uid === uid);
-            }
-        }
+        const estudiantes = obtenerEstudiantesDesdeRegistros();
+        estudiante = estudiantes.find(r => r.uid === uid);
     } catch (e) {}
 
     const nombreCompleto = estudiante 
@@ -1043,17 +1364,19 @@ function generateAttendanceTable() {
     
     eliminarAsistenciasHuerfanas();
     
-    cargarDatosAsistencia();
-    aplicarFeriadosConTooltips();
-    cargarDiasNoLaborablesGuardados();
-    actualizarInfoSincronizada();
-    
-    for (let row = 1; row <= totalRows; row++) {
-        calculateRowTotals(row, currentMonth);
-    }
-    calculateColumnTotals(currentMonth);
-    calculateWorkedDays();
-    bloquearFilasSinEstudiantes();
+    // ✅ NUEVO: Cargar datos desde Firebase PRIMERO, luego aplicar feriados
+    cargarDatosAsistencia().then(() => {
+        aplicarFeriadosConTooltips();
+        cargarDiasNoLaborablesGuardados();
+        actualizarInfoSincronizada();
+        
+        for (let row = 1; row <= totalRows; row++) {
+            calculateRowTotals(row, currentMonth);
+        }
+        calculateColumnTotals(currentMonth);
+        calculateWorkedDays();
+        bloquearFilasSinEstudiantes();
+    });
 }
 
 // ============================================
@@ -1120,11 +1443,10 @@ function bloquearFilasSinEstudiantes() {
 }
 
 // ============================================
-// VALIDACIÓN DE ASISTENCIA
-// ✅ Borra explícitamente SOLO si el usuario quita el valor
+// ✅ VALIDACIÓN DE ASISTENCIA (CON FIREBASE)
 // ============================================
 
-function validateAtt(input, row, month) {
+async function validateAtt(input, row, month) {
     if (input.classList.contains('att-bloqueado')) {
         input.value = '-';
         return;
@@ -1134,14 +1456,22 @@ function validateAtt(input, row, month) {
     let val = input.value.toUpperCase().replace(/[^PATE-]/g, '');
     input.value = val;
     
-    // Si el usuario BORRÓ el valor (antes tenía, ahora no) → borrar de localStorage
-    if (valorAnterior && !val) {
-        const uid = input.dataset.uid;
-        const dia = input.dataset.dia;
-        const mes = input.dataset.mes;
-        if (uid && dia && mes !== undefined) {
-            const key = getClaveAsistencia(uid, dia, mes);
-            if (key) {
+    const uid = input.dataset.uid;
+    const dia = input.dataset.dia;
+    const mes = input.dataset.mes;
+    
+    // ✅ NUEVO: Guardar en Firebase (reemplaza, no duplica)
+    if (uid && dia && mes !== undefined && cedulaDocenteActual) {
+        await guardarMarcaAsistencia(uid, dia, mes, val);
+    }
+    
+    // ✅ NUEVO: También guardar en localStorage (respaldo)
+    if (uid && dia && mes !== undefined) {
+        const key = getClaveAsistencia(uid, dia, mes);
+        if (key) {
+            if (val && val !== '-') {
+                localStorage.setItem(key, val);
+            } else {
                 localStorage.removeItem(key);
             }
         }
@@ -1157,7 +1487,6 @@ function validateAtt(input, row, month) {
     calculateRowTotals(row, month);
     calculateColumnTotals(month);
     calculateWorkedDays();
-    guardarDatosAsistencia(month);
 }
 
 // ============================================
@@ -1231,10 +1560,9 @@ function calculateWorkedDays() {
 
 // ============================================
 // 💾 GUARDAR DATOS DE ASISTENCIA
-// ✅ NUNCA BORRA
 // ============================================
 
-function guardarDatosAsistencia(month) {
+async function guardarDatosAsistencia(month) {
     const container = document.getElementById('tabla-container');
     if (!container) return;
     
@@ -1258,29 +1586,48 @@ function guardarDatosAsistencia(month) {
         
         const val = input.value ? input.value.toUpperCase().trim() : '';
         
-        // ✅ SOLO GUARDA — NUNCA BORRA en esta función
         if (val && val !== '-') {
             localStorage.setItem(key, val);
             guardadas++;
         } else {
+            localStorage.removeItem(key);
             saltadas++;
         }
     });
     
-    console.log(`💾 Asistencias ${MESES[month]}: ${guardadas} guardadas, ${saltadas} saltadas (NO borra)`);
+    // ✅ NUEVO: Sincronizar con Firebase
+    if (cedulaDocenteActual && window.guardarAsistenciaFirebase) {
+        await sincronizarAsistenciaConFirebase();
+    }
+    
+    console.log(`💾 Asistencias ${MESES[month]}: ${guardadas} guardadas en localStorage, sincronizadas con Firebase`);
 }
 
 // ============================================
 // 📥 CARGAR DATOS DE ASISTENCIA
 // ============================================
 
-function cargarDatosAsistencia() {
+async function cargarDatosAsistencia() {
     const container = document.getElementById('tabla-container');
     if (!container) return;
     
-    const inputs = container.querySelectorAll('.att-day-input[data-uid]');
-    let cargadas = 0;
+    let cargadasFirebase = 0;
+    let cargadasLocal = 0;
     
+    // ✅ PRIORIDAD 1: Cargar desde Firebase
+    if (cedulaDocenteActual) {
+        await cargarAsistenciaDesdeFirebase();
+        // Contar cuántos inputs se llenaron desde Firebase
+        const inputs = container.querySelectorAll('.att-day-input[data-uid]');
+        inputs.forEach(input => {
+            if (input.value && input.value !== '' && input.dataset.valorAnterior) {
+                cargadasFirebase++;
+            }
+        });
+    }
+    
+    // ✅ FALLBACK: Cargar desde localStorage (para datos antiguos)
+    const inputs = container.querySelectorAll('.att-day-input[data-uid]');
     inputs.forEach(input => {
         const uid = input.dataset.uid;
         const dia = input.dataset.dia;
@@ -1291,6 +1638,9 @@ function cargarDatosAsistencia() {
         if (input.classList.contains('att-feriado')) return;
         if (input.classList.contains('att-no-laborable')) return;
         
+        // Si ya tiene valor de Firebase, no sobrescribir
+        if (input.value && input.dataset.valorAnterior) return;
+        
         const key = getClaveAsistencia(uid, dia, mes);
         if (!key) return;
         
@@ -1298,14 +1648,14 @@ function cargarDatosAsistencia() {
         if (val) {
             input.value = val;
             input.dataset.valorAnterior = val;
-            cargadas++;
+            cargadasLocal++;
             if (val === '-') input.classList.add('att-hyphen');
         } else {
             input.dataset.valorAnterior = '';
         }
     });
     
-    console.log(`📥 Asistencias cargadas para ${MESES[currentMonth]}: ${cargadas} campos`);
+    console.log(`📥 Asistencias cargadas: ${cargadasFirebase} desde Firebase, ${cargadasLocal} desde localStorage`);
 }
 
 // ============================================
@@ -1315,9 +1665,26 @@ function cargarDatosAsistencia() {
 function guardarDiasNoLaborables(dias) {
     const key = getNoLaborablesStorageKey(currentMonth);
     localStorage.setItem(key, JSON.stringify(dias));
+    
+    // ✅ NUEVO: Guardar también en Firebase
+    if (cedulaDocenteActual) {
+        guardarDiasNoLaborablesFirebase(dias);
+    }
 }
 
 function cargarDiasNoLaborablesGuardados() {
+    // ✅ PRIORIDAD 1: Firebase
+    const cache = obtenerAsistenciaCache();
+    if (cache && cache.diasNoLaborables && cache.diasNoLaborables[currentMonth]) {
+        const dias = cache.diasNoLaborables[currentMonth];
+        if (Array.isArray(dias) && dias.length > 0) {
+            aplicarDiasNoLaborables(dias);
+            actualizarListaNoLaborables(dias);
+            return;
+        }
+    }
+    
+    // FALLBACK: localStorage
     const key = getNoLaborablesStorageKey(currentMonth);
     const saved = localStorage.getItem(key);
     
@@ -1332,25 +1699,7 @@ function cargarDiasNoLaborablesGuardados() {
         const noLaborables = dias.filter(d => !feriadosDias.includes(d));
         
         if (noLaborables.length > 0) {
-            const estudiantes = obtenerEstudiantesDesdeRegistros();
-            const totalEstudiantes = estudiantes.length;
-            noLaborables.forEach(dia => {
-                for (let row = 1; row <= totalEstudiantes; row++) {
-                    const input = document.getElementById(`att-r${row}-d${dia}-m${currentMonth}`);
-                    if (input) {
-                        if (!feriadosDias.includes(dia) && !input.classList.contains('att-bloqueado')) {
-                            input.value = 'D';
-                            input.className = 'att-day-input att-no-laborable';
-                            input.readOnly = true;
-                            input.style.backgroundColor = '#e3f2fd';
-                            input.style.color = '#1565C0';
-                            input.style.cursor = 'not-allowed';
-                            input.style.fontWeight = 'bold';
-                            input.title = '🔵 Día no laborable';
-                        }
-                    }
-                }
-            });
+            aplicarDiasNoLaborables(noLaborables);
             actualizarListaNoLaborables(noLaborables);
         } else {
             actualizarListaNoLaborables([]);
@@ -1364,11 +1713,11 @@ function cargarDiasNoLaborablesGuardados() {
 // CAMBIAR MES
 // ============================================
 
-function cambiarMes() {
+async function cambiarMes() {
     const selector = document.getElementById('monthSelector');
     const newMonth = parseInt(selector.value);
     
-    guardarDatosAsistencia(currentMonth);
+    await guardarDatosAsistencia(currentMonth);
     
     currentMonth = newMonth;
     selector.value = currentMonth;
@@ -2268,7 +2617,7 @@ function diagnosticarSincronizacion() {
     console.log('========== DIAGNÓSTICO ==========');
     
     const att = Object.keys(localStorage).filter(k => k.startsWith('att'));
-    console.log('📊 Total claves att:', att.length);
+    console.log('📊 Total claves att en localStorage:', att.length);
     console.log('📋 Primeras 10:', att.slice(0, 10));
     
     const porFormato = { nuevo_pipe: 0, intermedio: 0, viejo: 0 };
@@ -2291,6 +2640,7 @@ function diagnosticarSincronizacion() {
     const grupo = obtenerGrupoActual();
     console.log(`📌 Grupo actual: Grado="${grupo.grado}", Sección="${grupo.seccion}", Tanda="${grupo.tanda}"`);
     console.log('📌 Variables: currentGrade=' + currentGrade + ', currentSection=' + currentSection + ', currentTanda=' + currentTanda);
+    console.log('📌 Docente actual:', { cedula: cedulaDocenteActual, nombre: nombreDocenteActual });
     
     console.log('========== FIN ==========');
 }
@@ -2332,8 +2682,11 @@ window.eliminarAsistenciasHuerfanas = eliminarAsistenciasHuerfanas;
 // INICIALIZACIÓN
 // ============================================
 
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', async function() {
     console.log('🚀 ASISTENCIA cargando...');
+    
+    // ✅ NUEVO: Obtener datos del docente primero
+    obtenerDatosDocenteAsistencia();
     
     aplicarDatosSincronizados();
     
@@ -2379,26 +2732,22 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
     
+    // ✅ NUEVO: Escuchar cambios en Firebase
+    window.addEventListener('firebaseDatosActualizados', function(e) {
+        if (e.detail && (e.detail.coleccion === 'estudiantes' || e.detail.coleccion === 'asistencia')) {
+            console.log('🔄 [ASISTENCIA] Datos actualizados en Firebase');
+            setTimeout(() => {
+                aplicarDatosSincronizados();
+                generateAttendanceTable();
+            }, 300);
+        }
+    });
+    
     document.addEventListener('formulariosActualizado', function(e) {
         setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
     });
     
     setInterval(function() {
-        const stored = localStorage.getItem('registrosSigerd');
-        if (stored) {
-            try {
-                const registros = JSON.parse(stored);
-                if (Array.isArray(registros)) {
-                    const hash = registros.length + '|' + registros.map(r => r.uid || '').join(',');
-                    if (hash !== _ultimoHashRegistros) {
-                        _ultimoHashRegistros = hash;
-                        aplicarDatosSincronizados();
-                        generateAttendanceTable();
-                    }
-                }
-            } catch (e) {}
-        }
-        
         const grupo = obtenerGrupoActual();
         const grupoActual = `${grupo.grado}|${grupo.seccion}|${grupo.tanda}`;
         if (grupoActual !== _grupoAnterior) {
@@ -2436,4 +2785,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - FORMATO PIPE ROBUSTO');
+console.log('📚 ASISTENCIA.js cargado - CON FIREBASE INTEGRADO');
