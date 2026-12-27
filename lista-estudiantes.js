@@ -1,7 +1,7 @@
 /**
  * ======================================================
  * LISTA DE ESTUDIANTES - MINERD / SIGERD
- * ✅ LECTURA DIRECTA DESDE FIREBASE EN TIEMPO REAL
+ * ✅ LECTURA DIRECTA DESDE FIREBASE POR CÉDULA DEL DOCENTE
  * ✅ CÁLCULO AUTOMÁTICO DE EDAD
  * ✅ FOTOS EN MINIATURA
  * ✅ EXPORTACIÓN A PDF (html2pdf.js) Y EXCEL (CSV)
@@ -16,10 +16,37 @@ let currentGrade = '';
 let currentSection = '';
 let currentTanda = '';
 let estudiantesGlobales = [];
+let cedulaDocenteActual = '';
 
 // ==========================================
-// 2. FUNCIONES DE OBTENCIÓN DE CONTEXTO
+// 2. FUNCIONES DE OBTENCIÓN DE CONTEXTO Y SESIÓN
 // ==========================================
+function obtenerSesionDocente() {
+    try {
+        const clavesSesion = ['minerd_usuario_activo', 'datosSincronizados', 'sesionDocente', 'registroGradoData', 'minerd_session_activa'];
+        for (const clave of clavesSesion) {
+            const data = localStorage.getItem(clave) || sessionStorage.getItem(clave);
+            if (data) {
+                const sesion = JSON.parse(data);
+                if (sesion) {
+                    // ✅ CORRECCIÓN CLAVE: Busca TODAS las variantes posibles del nombre de la propiedad
+                    const cedula = sesion.cedula || sesion.usuario || sesion.cedulaDocente || sesion.docente;
+                    if (cedula) {
+                        return {
+                            cedula: String(cedula).trim(),
+                            nombre: sesion.nombre || sesion.usuario || sesion.nombreDocente || 'Docente'
+                        };
+                    }
+                }
+            }
+        }
+        return null;
+    } catch (e) {
+        console.error('❌ Error leyendo sesión:', e);
+        return null;
+    }
+}
+
 function obtenerContextoActual() {
     try {
         const urlParams = new URLSearchParams(window.location.search);
@@ -47,7 +74,7 @@ function normalizarTexto(texto) {
 }
 
 // ==========================================
-// 3. 📊 CARGAR LISTA DIRECTAMENTE DESDE FIREBASE
+// 3. 📊 CARGAR LISTA DIRECTAMENTE DESDE FIREBASE (POR CÉDULA)
 // ==========================================
 function cargarListaEstudiantes() {
     // Verificar que Firebase ya haya cargado los datos
@@ -56,37 +83,48 @@ function cargarListaEstudiantes() {
         return;
     }
 
-    // Obtener todas las listas de todos los docentes
-    const todosLosRegistros = Object.values(window.__datosFirebase.estudiantes);
-    let estudiantesFiltrados = [];
+    // ✅ Obtener la cédula del docente en sesión con la función robusta
+    const sesion = obtenerSesionDocente();
+    if (!sesion || !sesion.cedula) {
+        console.warn('⚠️ No se encontró cédula de docente en sesión. Mostrando lista vacía.');
+        console.log('💡 Pista: Verifica en la consola: sessionStorage.getItem("minerd_session_activa")');
+        estudiantesGlobales = [];
+        renderizarTabla([]);
+        return;
+    }
 
+    cedulaDocenteActual = sesion.cedula;
+    console.log('👤 Cédula del docente en sesión detectada:', cedulaDocenteActual);
+
+    // ✅ Acceder DIRECTAMENTE al documento del docente por su cédula
+    const registroDocente = window.__datosFirebase.estudiantes[cedulaDocenteActual];
+    
+    if (!registroDocente || !Array.isArray(registroDocente.lista)) {
+        console.log(`📭 No se encontró registro de estudiantes para la cédula: ${cedulaDocenteActual}`);
+        console.log('📂 Claves disponibles en Firebase.estudiantes:', Object.keys(window.__datosFirebase.estudiantes));
+        estudiantesGlobales = [];
+        renderizarTabla([]);
+        return;
+    }
+
+    // Filtrar por grado, sección y tanda por seguridad (en caso de que el docente tenga varios grupos en el mismo documento)
     const gradoBuscado = normalizarTexto(currentGrade);
     const seccionBuscada = normalizarTexto(currentSection);
     const tandaBuscada = normalizarTexto(currentTanda);
 
-    todosLosRegistros.forEach(registroDocente => {
-        const coincideGrado = normalizarTexto(registroDocente.grado) === gradoBuscado;
-        const coincideSeccion = normalizarTexto(registroDocente.seccion) === seccionBuscada;
-        const coincideTanda = !tandaBuscada || normalizarTexto(registroDocente.tanda) === tandaBuscada;
-
-        if (coincideGrado && coincideSeccion && coincideTanda) {
-            // Agregamos los estudiantes, inyectando la cédula del docente por si se necesita
-            const listaConDocente = (registroDocente.lista || []).map(est => ({
-                ...est,
-                cedulaDocente: registroDocente.cedula,
-                nombreDocente: registroDocente.nombreDocente
-            }));
-            estudiantesFiltrados = estudiantesFiltrados.concat(listaConDocente);
-        }
+    estudiantesGlobales = registroDocente.lista.filter(est => {
+        const coincideGrado = normalizarTexto(est.grado) === gradoBuscado;
+        const coincideSeccion = normalizarTexto(est.seccion) === seccionBuscada;
+        const coincideTanda = !tandaBuscada || normalizarTexto(est.tanda) === tandaBuscada;
+        return coincideGrado && coincideSeccion && coincideTanda;
     });
 
     // Mantener el ordenamiento original (por número de lista o como lo tengas)
-    estudiantesFiltrados.sort((a, b) => (parseInt(a.orden) || parseInt(a.numero) || 0) - (parseInt(b.orden) || parseInt(b.numero) || 0));
+    estudiantesGlobales.sort((a, b) => (parseInt(a.orden) || parseInt(a.numero) || 0) - (parseInt(b.orden) || parseInt(b.numero) || 0));
     
-    estudiantesGlobales = estudiantesFiltrados;
-    renderizarTabla(estudiantesFiltrados);
+    renderizarTabla(estudiantesGlobales);
     
-    console.log(`✅ Lista cargada desde Firebase: ${estudiantesFiltrados.length} estudiantes.`);
+    console.log(`✅ Lista cargada desde Firebase para ${cedulaDocenteActual}: ${estudiantesGlobales.length} estudiantes.`);
 }
 
 // ==========================================
@@ -113,11 +151,10 @@ function renderizarTabla(estudiantes) {
         let fotoSrc = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSIyMCIgZmlsbD0iI2UwZTBlMCIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBmb250LXNpemU9IjE4IiBmaWxsPSIjOTk5IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkeT0iLjNlbSI+8J+RjDwvdGV4dD48L3N2Zz4=';
         
         if (est.fotoUrl) {
-            fotoSrc = est.fotoUrl; // URL de Firebase Storage
+            fotoSrc = est.fotoUrl;
         } else if (est.fotoBase64) {
             fotoSrc = est.fotoBase64;
         } else {
-            // Fallback a localStorage si existe
             const fotoLocal = localStorage.getItem(`foto_${est.uid || est.cedula}`);
             if (fotoLocal) {
                 try {
@@ -176,12 +213,10 @@ function exportarPDF() {
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
     };
 
-    // Ocultar botones temporalmente
     const botones = document.querySelectorAll('.no-print');
     botones.forEach(b => b.style.display = 'none');
 
     html2pdf().set(opt).from(elemento).save().then(() => {
-        // Restaurar botones
         botones.forEach(b => b.style.display = '');
     });
 }
@@ -195,7 +230,7 @@ function exportarExcel() {
         return;
     }
 
-    let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; // BOM para que Excel lea tildes correctamente
+    let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
     csvContent += "Nº,Nombre Completo,Cédula,Fecha Nacimiento,Edad,Grado,Sección,Tanda\n";
 
     estudiantesGlobales.forEach((est, index) => {
@@ -223,7 +258,6 @@ function verDetalleEstudiante(uid) {
     const estudiante = estudiantesGlobales.find(e => (e.uid || e.cedula) === uid);
     if (!estudiante) return;
 
-    // Si tienes un modal avanzado, reemplaza este alert por tu función de modal
     alert(`Detalle del Estudiante:\n\nNombre: ${estudiante.nombre} ${estudiante.apellido}\nCédula: ${estudiante.cedula || 'N/A'}\nFecha Nacimiento: ${estudiante.fechaNacimiento || 'N/A'}\nGrado: ${estudiante.grado}\nSección: ${estudiante.seccion}`);
 }
 
@@ -233,31 +267,25 @@ function verDetalleEstudiante(uid) {
 let intervaloActualizacion = null;
 
 function iniciarSincronizacion() {
-    // 1. Escuchar evento de Firebase cuando los datos están listos por primera vez
     window.addEventListener('firebaseDatosListos', () => {
         console.log("📡 Datos de Firebase listos. Cargando lista inicial...");
         cargarListaEstudiantes();
     });
 
-    // 2. Escuchar actualizaciones en tiempo real (cuando el formulario guarda/elimina)
     window.addEventListener('estudiantesActualizados', (evento) => {
         console.log("🔄 Actualización en tiempo real recibida desde Firebase. Refrescando lista...");
         cargarListaEstudiantes();
     });
     
-    // 3. Escuchar cambios en localStorage como fallback (por si algún módulo antiguo aún escribe ahí)
     window.addEventListener('storage', (e) => {
-        if (e.key === 'registrosSigerd' || e.key === 'datosSincronizados') {
-            console.log("🔄 Cambio detectado en localStorage. Refrescando lista...");
+        if (e.key === 'registrosSigerd' || e.key === 'datosSincronizados' || e.key === 'minerd_session_activa') {
+            console.log("🔄 Cambio detectado en storage. Refrescando lista...");
             setTimeout(cargarListaEstudiantes, 500);
         }
     });
 
-    // 4. Fallback: Intervalo de 2 segundos para verificar cambios (según memoria del sistema)
     intervaloActualizacion = setInterval(() => {
         if (window.__datosFirebase && window.__datosFirebase.listo) {
-            // Verificamos si hay cambios comparando longitudes o hashes simples si fuera necesario
-            // Por simplicidad y bajo costo, volvemos a cargar si el foco está en la ventana
             if (document.hasFocus()) {
                 cargarListaEstudiantes();
             }
@@ -269,15 +297,13 @@ function iniciarSincronizacion() {
 // 10. 🚀 INICIALIZACIÓN
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
-    console.log("🚀 Inicializando Lista de Estudiantes (Modo Firebase)...");
+    console.log("🚀 Inicializando Lista de Estudiantes (Modo Firebase por Cédula)...");
     
     obtenerContextoActual();
     iniciarSincronizacion();
     
-    // Intentar cargar inmediatamente, si Firebase ya está listo, funcionará. Si no, el evento 'firebaseDatosListos' lo hará.
     setTimeout(cargarListaEstudiantes, 1000);
 
-    // Asignar eventos a botones de exportación si existen en tu HTML
     const btnPdf = document.getElementById('btnExportarPDF');
     if (btnPdf) btnPdf.addEventListener('click', exportarPDF);
 
@@ -285,7 +311,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnExcel) btnExcel.addEventListener('click', exportarExcel);
 });
 
-// Limpieza al cerrar la pestaña para evitar fugas de memoria
 window.addEventListener('beforeunload', () => {
     if (intervaloActualizacion) {
         clearInterval(intervaloActualizacion);
