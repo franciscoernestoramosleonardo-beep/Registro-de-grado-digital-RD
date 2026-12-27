@@ -1,20 +1,10 @@
 /**
 ============================================
 ASISTENCIA.JS - VERSIÓN DEFINITIVA (FIREBASE DIRECTO)
-✅ LECTURA DIRECTA DESDE FIREBASE (window.__datosFirebase.estudiantes)
-✅ FILTRADO POR DATOS REALES DE CADA ESTUDIANTE (no del documento)
-✅ ORDEN EXACTO POR CAMPO "orden" O "numero" (Coincidencia 1:1 con Lista)
-✅ FORMATO ROBUSTO CON PIPE: att|gX|sY|uid|dD|mM|tTANDA
-✅ PARSER UNIVERSAL: soporta 3 formatos
-✅ 45 FILAS FIJAS
-✅ FILAS SIN ESTUDIANTES BLOQUEADAS
-✅ FILTRA POR GRADO, SECCIÓN Y TANDA
-✅ NUNCA BORRA AUTOMÁTICAMENTE
-✅ BORRADO SOLO EXPLÍCITO CON BACKSPACE
-✅ FERIADOS Y DÍAS NO LABORABLES
-✅ GUARDADO AUTOMÁTICO AL CERRAR/CAMBIAR PESTAÑA
-✅ MODAL HORIZONTAL
-✅ INTEGRACIÓN FIREBASE (GUARDAR Y CARGAR)
+✅ LECTURA ESTRICTA POR CAMPO "orden" (Dueño: Formulario)
+✅ FILTRADO POR DOCENTE, GRADO, SECCIÓN Y TANDA
+✅ GUARDADO EN FIREBASE CON CAMPO "orden" EXPLÍCITO
+✅ SIN REORDENAMIENTO AUTOMÁTICO POR NOMBRE
 ============================================
 */
 
@@ -51,7 +41,6 @@ async function inicializarFirebase() {
         const maxIntentos = 50;
         
         while (intentos < maxIntentos) {
-            // ✅ MOVEMOS LA ASIGNACIÓN DE db DENTRO DEL BUCLE
             if (window.db) {
                 db = window.db;
                 console.log('✅ Instancia de Firestore reutilizada del módulo centralizado.');
@@ -199,7 +188,7 @@ function obtenerGrupoActual() {
 
 // ============================================
 // 📊 LEER ESTUDIANTES DIRECTAMENTE DESDE FIREBASE
-// ✅ CORREGIDO: Filtra por datos REALES de cada estudiante, no del documento
+// ✅ CORREGIDO: Ordenamiento estricto por campo "orden"
 // ============================================
 function obtenerEstudiantesDesdeRegistros() {
     try {
@@ -215,25 +204,17 @@ function obtenerEstudiantesDesdeRegistros() {
         
         let estudiantesFiltrados = [];
 
-        // ✅ CORRECCIÓN: Recorrer cada documento de docente
+        // Recorrer documentos de docentes
         Object.values(window.__datosFirebase.estudiantes).forEach(doc => {
-            // Verificar que tenga lista de estudiantes
             if (!Array.isArray(doc.lista) || doc.lista.length === 0) return;
 
-            // ✅ CORRECCIÓN CLAVE: Filtrar por los datos REALES de cada estudiante
-            // NO por doc.grado/doc.seccion/doc.tanda (que pueden estar vacíos o desactualizados)
             doc.lista.forEach(est => {
                 const gradoEst = normalizarTexto(est.grado);
                 const seccionEst = normalizarTexto(est.seccion);
                 const tandaEst = normalizarTexto(est.tanda);
                 
-                // Coincidencia exacta de grado, sección y tanda
-                const coincideGrado = gradoEst === gradoActual;
-                const coincideSeccion = seccionEst === seccionActual;
-                const coincideTanda = !tandaActual || tandaEst === tandaActual;
-                
-                if (coincideGrado && coincideSeccion && coincideTanda) {
-                    // Inyectar datos del docente para el modal
+                // Coincidencia exacta
+                if (gradoEst === gradoActual && seccionEst === seccionActual && (!tandaActual || tandaEst === tandaActual)) {
                     estudiantesFiltrados.push({
                         ...est,
                         cedulaDocente: doc.cedula || doc.cedulaDocente || '',
@@ -243,15 +224,15 @@ function obtenerEstudiantesDesdeRegistros() {
             });
         });
 
-        // ✅ Ordenar EXACTAMENTE por el campo "orden" o "numero"
-        // para garantizar que la fila de asistencia coincida 1:1 con la lista principal
+        // ✅ ORDENAMIENTO ESTRICTO POR CAMPO "orden"
+        // Esto garantiza que la lista sea idéntica a como quedó en el formulario
         estudiantesFiltrados.sort((a, b) => {
-            const ordenA = parseInt(a.orden || a.numero || 0, 10);
-            const ordenB = parseInt(b.orden || b.numero || 0, 10);
+            const ordenA = parseInt(a.orden || a.numero || 9999, 10);
+            const ordenB = parseInt(b.orden || b.numero || 9999, 10);
             return ordenA - ordenB;
         });
 
-        console.log(`✅ Estudiantes filtrados desde Firebase: ${estudiantesFiltrados.length} para ${gradoActual} - ${seccionActual} - ${tandaActual}`);
+        console.log(`✅ Estudiantes cargados en orden estricto: ${estudiantesFiltrados.length} registros.`);
         return estudiantesFiltrados;
         
     } catch (error) {
@@ -2299,6 +2280,7 @@ async function guardarAsistenciaEnFirebase() {
     const docente = obtenerSesionDocente();
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     
+    // Primero guardamos en local por seguridad
     guardarDatosAsistencia(currentMonth);
 
     if (estudiantes.length === 0) {
@@ -2315,16 +2297,21 @@ async function guardarAsistenciaEnFirebase() {
         
         for (let row = 1; row <= estudiantes.length; row++) {
             const est = estudiantes[row - 1];
+            // Usamos la cédula como ID principal si existe, sino el uid
             const idEstudiante = est.cedula || est.uid; 
             if (!idEstudiante) continue;
 
             const inputs = document.querySelectorAll(`#tabla-container input[id^="att-r${row}-d"][id$="-m${currentMonth}"]`);
+            
             inputs.forEach(input => {
                 const dia = input.dataset.dia;
                 const valor = input.value.toUpperCase().trim();
                 
+                // Solo guardamos valores válidos de asistencia
                 if (['P', 'A', 'T', 'E'].includes(valor)) {
+                    // Clave única compuesta para evitar duplicados en Firestore
                     const docId = `att_${currentGrade}_${currentSection}_${currentTanda}_${currentMonth}_${dia}_${idEstudiante}`;
+                    
                     lote.push({
                         id: docId,
                         data: {
@@ -2335,6 +2322,7 @@ async function guardarAsistenciaEnFirebase() {
                             tanda: currentTanda,
                             cedula_estudiante: idEstudiante,
                             nombre_estudiante: `${est.nombre || ''} ${est.apellido || ''}`.trim(),
+                            orden: parseInt(est.orden || est.numero || row, 10), // ✅ CAMPO ORDEN AGREGADO
                             dia: parseInt(dia),
                             mes: currentMonth,
                             anio_escolar: currentSchoolYear,
@@ -2345,6 +2333,7 @@ async function guardarAsistenciaEnFirebase() {
                 }
             });
             
+            // Envío por lotes para optimizar
             if (lote.length >= batchSize) {
                 const batch = db.batch();
                 lote.forEach(item => {
@@ -2357,6 +2346,7 @@ async function guardarAsistenciaEnFirebase() {
             }
         }
         
+        // Enviar resto del lote
         if (lote.length > 0) {
             const batch = db.batch();
             lote.forEach(item => {
@@ -2367,14 +2357,10 @@ async function guardarAsistenciaEnFirebase() {
             totalGuardados += lote.length;
         }
 
-        mostrarToast(`✅ ${totalGuardados} registros guardados en Firebase.`);
+        mostrarToast(`✅ ${totalGuardados} registros guardados en Firebase con orden intacto.`);
     } catch (error) {
         console.error("❌ Error guardando en Firebase:", error);
-        if (error.code === 'failed-precondition') {
-            mostrarToast('⚠️ Falta índice compuesto en Firestore. Revisa la consola.');
-        } else {
-            mostrarToast('❌ Error al guardar en la nube: ' + (error.message || 'desconocido'));
-        }
+        mostrarToast('❌ Error al guardar en la nube: ' + (error.message || 'desconocido'));
     }
 }
 
@@ -2382,6 +2368,7 @@ async function cargarAsistenciaDesdeFirebase() {
     if (!db) return;
 
     try {
+        // Buscamos todos los registros del mes actual para este grupo
         const querySnapshot = await db.collection('asistencias')
             .where('grado', '==', currentGrade)
             .where('seccion', '==', currentSection)
@@ -2392,14 +2379,23 @@ async function cargarAsistenciaDesdeFirebase() {
         let cargados = 0;
         const estudiantes = obtenerEstudiantesDesdeRegistros();
 
+        // Creamos un mapa rápido para buscar por cédula/uid
+        const mapaEstudiantes = {};
+        estudiantes.forEach((est, index) => {
+            const key = est.cedula || est.uid;
+            if (key) mapaEstudiantes[key] = index + 1; // Guardamos el número de fila (1-based)
+        });
+
         querySnapshot.forEach((doc) => {
             const data = doc.data();
-            const est = estudiantes.find(e => (e.cedula || e.uid) === data.cedula_estudiante);
+            const idEstudiante = data.cedula_estudiante;
             
-            if (est) {
-                const rowIndex = estudiantes.indexOf(est) + 1;
+            // Si encontramos al estudiante en nuestra lista actual
+            if (mapaEstudiantes[idEstudiante]) {
+                const rowIndex = mapaEstudiantes[idEstudiante];
                 const input = document.getElementById(`att-r${rowIndex}-d${data.dia}-m${currentMonth}`);
                 
+                // Actualizamos el input solo si no es feriado ni bloqueado
                 if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
                     input.value = data.valor;
                     input.dataset.valorAnterior = data.valor;
@@ -2409,14 +2405,13 @@ async function cargarAsistenciaDesdeFirebase() {
         });
 
         if (cargados > 0) {
-            console.log(`✅ ${cargados} registros cargados desde Firebase.`);
+            console.log(`✅ ${cargados} registros de asistencia restaurados desde Firebase.`);
+            // Recalcular totales visuales
             for (let row = 1; row <= estudiantes.length; row++) {
                 calculateRowTotals(row, currentMonth);
             }
             calculateColumnTotals(currentMonth);
             calculateWorkedDays();
-        } else {
-            console.log(`ℹ️ No hay registros en Firebase para este mes.`);
         }
     } catch (error) {
         console.error("⚠️ Error cargando desde Firebase:", error);
