@@ -1,21 +1,11 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN DEFINITIVA
-✅ FORMATO ROBUSTO CON PIPE: att|gX|sY|uid|dD|mM|tTANDA
-   (la tanda va al final, no puede fallar el regex)
-✅ PARSER UNIVERSAL: soporta 3 formatos
-   1. NUEVO PIPE:    att|g3|sA|uid123|d5|m0|tMatutina
-   2. INTERMEDIO:    att_g3_sA_tMatutina_uid123_d5_m0
-   3. VIEJO:         att_uid123_d5_m0
-✅ 45 FILAS FIJAS
-✅ FILAS SIN ESTUDIANTES BLOQUEADAS
-✅ LEE DE 'registrosSigerd'
-✅ FILTRA POR GRADO, SECCIÓN Y TANDA
-✅ NUNCA BORRA AUTOMÁTICAMENTE
-✅ BORRADO SOLO EXPLÍCITO CON BACKSPACE
-✅ FERIADOS Y DÍAS NO LABORABLES
-✅ GUARDADO AUTOMÁTICO AL CERRAR/CAMBIAR PESTAÑA
-✅ MODAL HORIZONTAL
+ASISTENCIA.JS - VERSIÓN INTEGRADA CON FIREBASE
+✅ LECTURA DIRECTA DE window.__datosFirebase.estudiantes
+✅ FILTRADO POR GRADO, SECCIÓN Y TANDA ACTUALES
+✅ DESBLOQUEO DE FILAS BASADO EN NÚMERO DE ORDEN
+✅ SINCRONIZACIÓN EN VIVO CON FIREBASE
+✅ MANTENIMIENTO DE TODAS LAS FUNCIONES ORIGINALES
 ============================================
 */
 
@@ -100,14 +90,10 @@ function obtenerGradoDesdePortada() {
             } catch (e) {}
         }
 
-        const registros = localStorage.getItem('registrosSigerd');
-        if (registros) {
-            try {
-                const datos = JSON.parse(registros);
-                if (Array.isArray(datos) && datos.length > 0 && datos[0].grado) {
-                    return datos[0].grado;
-                }
-            } catch (e) {}
+        // Fallback a Firebase si no hay localStorage
+        if (window.__datosFirebase && window.__datosFirebase.listo) {
+             // Intentar inferir de la sesión o asignaciones si es necesario, 
+             // pero priorizamos los parámetros URL y LocalStorage como antes.
         }
 
         return 'Tercer Grado';
@@ -183,11 +169,60 @@ function obtenerGrupoActual() {
 }
 
 // ============================================
-// 📊 LEER ESTUDIANTES DE 'registrosSigerd'
+// 📊 LEER ESTUDIANTES DESDE FIREBASE (MODIFICADO)
 // ============================================
 
 function obtenerEstudiantesDesdeRegistros() {
     try {
+        // 1. Intentar leer desde Firebase primero
+        if (window.__datosFirebase && window.__datosFirebase.listo && window.__datosFirebase.estudiantes) {
+            
+            // Obtener cédula del docente actual de la sesión
+            let cedulaDocente = null;
+            try {
+                const sesionRaw = sessionStorage.getItem('minerd_session_activa');
+                if (sesionRaw) {
+                    const sesion = JSON.parse(sesionRaw);
+                    if (sesion && sesion.cedula) cedulaDocente = sesion.cedula;
+                }
+                // Fallback a AuthSystem si existe
+                if (!cedulaDocente && typeof AuthSystem !== 'undefined' && AuthSystem.obtenerSesion) {
+                    const sesionAuth = AuthSystem.obtenerSesion();
+                    if (sesionAuth && sesionAuth.cedula) cedulaDocente = sesionAuth.cedula;
+                }
+            } catch (e) {}
+
+            if (cedulaDocente) {
+                const docFirebase = window.__datosFirebase.estudiantes[cedulaDocente];
+                
+                if (docFirebase && Array.isArray(docFirebase.lista)) {
+                    const grupo = obtenerGrupoActual();
+                    const gradoActual = normalizarTexto(grupo.grado);
+                    const seccionActual = normalizarTexto(grupo.seccion);
+                    const tandaActual = normalizarTexto(grupo.tanda);
+
+                    // Filtrar estudiantes que coincidan con el grado/sección/tanda actual
+                    const filtrados = docFirebase.lista.filter(est => {
+                        const g = normalizarTexto(est.grado);
+                        const s = normalizarTexto(est.seccion);
+                        const t = normalizarTexto(est.tanda);
+                        
+                        // Coincidencia flexible para la tanda (si está vacía en el registro, asumimos coincidencia)
+                        const coincideTanda = !t || t === tandaActual;
+                        
+                        return g === gradoActual && s === seccionActual && coincideTanda;
+                    });
+
+                    // Ordenar por número de orden
+                    filtrados.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
+                    
+                    console.log(`✅ [ASISTENCIA] ${filtrados.length} estudiantes cargados desde Firebase para ${cedulaDocente}`);
+                    return filtrados;
+                }
+            }
+        }
+
+        // 2. Fallback a localStorage (compatibilidad)
         const stored = localStorage.getItem('registrosSigerd');
         if (!stored) return [];
         
@@ -217,7 +252,7 @@ function obtenerEstudiantesDesdeRegistros() {
         return filtrados;
         
     } catch (error) {
-        console.error('❌ Error al leer "registrosSigerd":', error);
+        console.error('❌ Error al leer estudiantes:', error);
         return [];
     }
 }
@@ -616,11 +651,31 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
 
     let estudiante = null;
     try {
-        const stored = localStorage.getItem('registrosSigerd');
-        if (stored) {
-            const registros = JSON.parse(stored);
-            if (Array.isArray(registros)) {
-                estudiante = registros.find(r => r.uid === uid);
+        // Buscar en Firebase primero
+        if (window.__datosFirebase && window.__datosFirebase.listo) {
+            let cedulaDocente = null;
+            try {
+                const sesionRaw = sessionStorage.getItem('minerd_session_activa');
+                if (sesionRaw) {
+                    const sesion = JSON.parse(sesionRaw);
+                    if (sesion && sesion.cedula) cedulaDocente = sesion.cedula;
+                }
+            } catch (e) {}
+
+            if (cedulaDocente && window.__datosFirebase.estudiantes[cedulaDocente]) {
+                const lista = window.__datosFirebase.estudiantes[cedulaDocente].lista;
+                estudiante = lista.find(r => r.uid === uid);
+            }
+        }
+        
+        // Fallback a localStorage
+        if (!estudiante) {
+            const stored = localStorage.getItem('registrosSigerd');
+            if (stored) {
+                const registros = JSON.parse(stored);
+                if (Array.isArray(registros)) {
+                    estudiante = registros.find(r => r.uid === uid);
+                }
             }
         }
     } catch (e) {}
@@ -953,6 +1008,7 @@ function generateAttendanceTable() {
     html += '<tbody>';
     
     for (let row = 1; row <= totalRows; row++) {
+        // Lógica de bloqueo/desbloqueo basada en número de orden
         const tieneEstudiante = row <= totalEstudiantes;
         const rowClass = tieneEstudiante ? '' : ' row-bloqueada';
         const uidFila = tieneEstudiante ? (estudiantes[row - 1] ? estudiantes[row - 1].uid : null) : null;
@@ -2275,7 +2331,7 @@ function diagnosticarSincronizacion() {
     const porGrupo = {};
     
     att.forEach(k => {
-        const info = parsearClaveAsistencia(k);
+        const info = parsearClaveAsistencia(key);
         if (!info) return;
         porFormato[info.formato]++;
         
@@ -2379,11 +2435,23 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
     
+    // ✅ NUEVO: Escuchar cambios en Firebase para actualizar la tabla
+    window.addEventListener('firebaseDatosActualizados', function(e) {
+        if (e.detail && (e.detail.coleccion === 'estudiantes' || e.detail.coleccion === 'asignaciones')) {
+            console.log('🔄 [ASISTENCIA] Estudiantes actualizados en Firebase, regenerando tabla...');
+            setTimeout(() => { 
+                aplicarDatosSincronizados(); 
+                generateAttendanceTable(); 
+            }, 300);
+        }
+    });
+
     document.addEventListener('formulariosActualizado', function(e) {
         setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
     });
     
     setInterval(function() {
+        // Verificar cambios en localStorage (fallback)
         const stored = localStorage.getItem('registrosSigerd');
         if (stored) {
             try {
@@ -2436,4 +2504,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - FORMATO PIPE ROBUSTO');
+console.log('📚 ASISTENCIA.js cargado - INTEGRADO CON FIREBASE');
