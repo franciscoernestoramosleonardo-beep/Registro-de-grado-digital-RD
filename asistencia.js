@@ -1,10 +1,10 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN FINAL COMPLETA
+ASISTENCIA.JS - VERSIÓN FINAL COMPLETA Y CORREGIDA
 ✅ NOMBRE DEL DOCENTE DENTRO DE LA HOJA CARTA
 ✅ SIN BOTONES DE AGREGAR/ELIMINAR FILA
 ✅ AUTO-GUARDADO EN FIREBASE CADA 15 SEGUNDOS
-✅ DETECCIÓN ROBUSTA DE FERIADOS (MÚLTIPLES FORMATOS)
+✅ DETECCIÓN ROBUSTA DE FERIADOS (CORREGIDA: asignación de .filter())
 ✅ MIGRACIÓN AUTOMÁTICA: orden → uid
 ✅ LA ASISTENCIA VIAJA CON EL ESTUDIANTE (usa UID)
 ============================================
@@ -519,7 +519,7 @@ function getYearAndMonthForIndex(mesIndex) {
 }
 
 // ============================================
-// 📅 FUNCIONES DE FERIADOS (CORREGIDAS Y ROBUSTAS)
+// 📅 FUNCIONES DE FERIADOS (✅ CORREGIDA: asignación de .filter())
 // ============================================
 function obtenerFeriadosDelMesActual() {
     try {
@@ -557,7 +557,8 @@ function obtenerFeriadosDelMesActual() {
         feriadosNombresGlobal = {};
         feriadosDiasGlobal = [];
         
-        feriados.filter(f => {
+        // ✅ CORRECCIÓN APLICADA: asignar el resultado del filter
+        feriados = feriados.filter(f => {
             let diaFeriado = f.dia || f.día || f.day || f.fecha;
             if (typeof diaFeriado === 'string' && diaFeriado.includes('-')) {
                 const partes = diaFeriado.split('-');
@@ -1641,4 +1642,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - Info docente en hoja + Sin botones agregar/eliminar + Feriados robustos');
+console.log('📚 ASISTENCIA.js cargado - Info docente en hoja + Sin botones agregar/eliminar + Feriados robustos y corregidos');
