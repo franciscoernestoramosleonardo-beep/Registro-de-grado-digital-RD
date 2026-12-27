@@ -3,10 +3,48 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Control de Asistencia y Puntualidad - MINERD/SIGERD">
+    <meta name="theme-color" content="#1a3a6b">
     <title>Control de Asistencia - Registro de Grado</title>
+    
+    <!-- ✅ FAVICON (opcional pero recomendado) -->
+    <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==">
+    
+    <!-- ✅ ESTILOS PROPIOS -->
     <link rel="stylesheet" href="asistencia.css">
+    
+    <!-- ✅ LIBRERÍA PARA EXPORTAR A PDF (usada por asistencia.js) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <style>
+        /* Estilos de emergencia por si el CSS no carga */
+        .carta-page { font-family: 'Times New Roman', Times, serif; }
+        .loading-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.95); display: flex; 
+            justify-content: center; align-items: center; z-index: 99999;
+            flex-direction: column; gap: 20px;
+        }
+        .loading-spinner {
+            width: 60px; height: 60px; border: 5px solid #e3f2fd;
+            border-top-color: #1a3a6b; border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text {
+            font-family: 'Times New Roman', serif; font-size: 16px;
+            color: #1a2a4a; font-weight: bold; letter-spacing: 1px;
+        }
+    </style>
 </head>
 <body>
+    <!-- ✅ PANTALLA DE CARGA (se oculta cuando Firebase está listo) -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-spinner"></div>
+        <div class="loading-text">Cargando sistema de asistencia...</div>
+        <div class="loading-text" style="font-size: 12px; color: #666;">Conectando con Firebase...</div>
+    </div>
+
     <div class="carta-page">
         <!-- TÍTULO -->
         <div class="page-title">Control de Asistencia y Puntualidad</div>
@@ -84,10 +122,64 @@
         </div>
     </div>
 
-    <!-- Cargar datos de feriados desde datos-generales -->
+    <!-- ============================================ -->
+    <!-- ✅ SCRIPTS EN ORDEN CORRECTO (CRÍTICO)       -->
+    <!-- ============================================ -->
+    
+    <!-- 1. DATOS DE FERIADOS (necesario antes de asistencia.js) -->
     <script src="feriado-2026-2027.js"></script>
-    <script src="firebase-config.js"></script> <!-- PRIMERO -->
-    <script src="asistencia.js"></script>     <!-- SEGUNDO -->
-
+    
+    <!-- 2. SISTEMA DE AUTENTICACIÓN (CRÍTICO: detecta la cédula del docente) -->
+    <script src="auth.js"></script>
+    
+    <!-- 3. CONEXIÓN A FIREBASE (debe ir ANTES de asistencia.js) -->
+    <script type="module">
+        import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
+        
+        // Exponer funciones globalmente para que asistencia.js las use
+        window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+        window.escucharCambiosFirebase = escucharCambiosFirebase;
+        
+        // Cargar Firebase y esperar a que esté listo
+        window.cargarDatosInicialesFirebase().then(() => {
+            window.escucharCambiosFirebase();
+            console.log('✅ [HTML] Firebase cargado correctamente');
+            
+            // Ocultar pantalla de carga
+            const loading = document.getElementById('loadingOverlay');
+            if (loading) {
+                loading.style.opacity = '0';
+                loading.style.transition = 'opacity 0.5s';
+                setTimeout(() => loading.remove(), 500);
+            }
+        }).catch(err => {
+            console.error('❌ [HTML] Error cargando Firebase:', err);
+            const loading = document.getElementById('loadingOverlay');
+            if (loading) loading.remove();
+        });
+    </script>
+    
+    <!-- 4. LÓGICA DE ASISTENCIA (depende de Firebase y Auth) -->
+    <script src="asistencia.js"></script>
+    
+    <!-- 5. SCRIPT DE DIAGNÓSTICO FINAL (verifica que todo esté conectado) -->
+    <script>
+        window.addEventListener('load', function() {
+            setTimeout(function() {
+                console.log('========== VERIFICACIÓN FINAL ==========');
+                console.log('📊 Firebase disponible:', !!window.__datosFirebase);
+                console.log('📊 Firebase listo:', window.__datosFirebase ? window.__datosFirebase.listo : false);
+                console.log('🔐 AuthSystem disponible:', typeof AuthSystem !== 'undefined');
+                console.log('📋 Asistencia cargada:', typeof generateAttendanceTable === 'function');
+                console.log('👨‍🏫 Función cédula:', typeof obtenerCedulaDocenteActual === 'function');
+                console.log('========================================');
+                
+                // Si todo está bien, ejecutar diagnóstico
+                if (typeof diagnosticarSincronizacion === 'function') {
+                    diagnosticarSincronizacion();
+                }
+            }, 3000);
+        });
+    </script>
 </body>
 </html>

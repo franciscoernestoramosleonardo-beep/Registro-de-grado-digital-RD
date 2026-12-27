@@ -1,10 +1,12 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN CORREGIDA Y OPTIMIZADA
-✅ LECTURA EN VIVO DESDE window.__datosFirebase.estudiantes
+ASISTENCIA.JS - VERSIÓN DEFINITIVA CON FIREBASE
+✅ LECTURA Y ESCRITURA DIRECTA EN FIRESTORE (Colección "asistencia")
 ✅ DESBLOQUEO DE FILAS BASADO ESTRICTAMENTE EN 'orden'
-✅ GUARDADO DE ASISTENCIA SOLO POR NÚMERO DE ORDEN (SIN NOMBRES)
-✅ INTERVALO DE SINCRONIZACIÓN DUAL (FIREBASE + LOCALSTORAGE)
+✅ GUARDADO DE ASISTENCIA SOLO POR NÚMERO DE ORDEN (SIN NOMBRES/UID)
+✅ SINCRONIZACIÓN DUAL (FIREBASE + LOCALSTORAGE) CADA 3 SEGUNDOS
+✅ BOTÓN DINÁMICO "☁️ GUARDAR EN NUBE" INYECTADO EN LA INTERFAZ
+✅ INICIALIZACIÓN A PRUEBA DE BALAS (Espera a firebaseDatosListos)
 ✅ MANTENIMIENTO DE TODAS LAS FUNCIONES ORIGINALES
 ============================================
 */
@@ -19,7 +21,7 @@ let currentGrade = 3;
 let currentSection = 'A';
 let currentTanda = 'Matutina';
 let _grupoAnterior = '';
-let _ultimoHashRegistros = ''; // Ahora almacenará hash de Firebase + LocalStorage
+let _ultimoHashRegistros = '';
 
 const MESES = [
     'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
@@ -31,7 +33,7 @@ let feriadosNombresGlobal = {};
 let feriadosDiasGlobal = [];
 
 // ============================================
-// 🆕 HELPER: OBTENER CÉDULA DEL DOCENTE ACTUAL
+// 🆕 HELPER: OBTENER CÉDULA DEL DOCENTE ACTUAL (CENTRALIZADO)
 // ============================================
 function obtenerCedulaDocenteActual() {
     try {
@@ -44,7 +46,9 @@ function obtenerCedulaDocenteActual() {
             const sesionAuth = AuthSystem.obtenerSesion();
             if (sesionAuth && sesionAuth.cedula) return String(sesionAuth.cedula).trim();
         }
-    } catch (e) {}
+    } catch (e) {
+        console.warn('⚠️ Error obteniendo cédula de sesión:', e);
+    }
     return null;
 }
 
@@ -136,7 +140,7 @@ function obtenerGrupoActual() {
 }
 
 // ============================================
-// 📊 LEER ESTUDIANTES DESDE FIREBASE (CORREGIDO)
+// 📊 LEER ESTUDIANTES DESDE FIREBASE (EN VIVO)
 // ============================================
 function obtenerEstudiantesDesdeRegistros() {
     try {
@@ -347,31 +351,27 @@ function actualizarContadorFeriados() {
 }
 
 // ============================================
-// 💾 CLAVES PARA LOCALSTORAGE (MODIFICADO: USA ORDEN, NO UID)
+// 💾 CLAVES PARA LOCALSTORAGE (SOLO POR ORDEN)
 // ============================================
 function getClaveAsistencia(orden, dia, mes) {
     if (!orden) return null;
     const tandaLimpia = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-    // ✅ Guarda SOLO el número de orden, no el UID ni nombres
     return `att|g${currentGrade}|s${currentSection}|ord${orden}|d${dia}|m${mes}|t${tandaLimpia}`;
 }
 
 function parsearClaveAsistencia(key) {
     if (!key || !key.startsWith('att')) return null;
     
-    // Formato nuevo: att|g3|sA|ord5|d5|m0|tMatutina
     let match = key.match(/^att\|g(\d+)\|s([A-F])\|ord(\d+)\|d(\d+)\|m(\d+)\|t(.+)$/);
     if (match) {
         return { formato: 'nuevo_orden', grado: parseInt(match[1]), seccion: match[2], orden: parseInt(match[3]), dia: parseInt(match[4]), mes: parseInt(match[5]), tanda: match[6] };
     }
     
-    // Formato intermedio (legacy): att_g3_sA_tMatutina_ord5_d5_m0
     match = key.match(/^att_g(\d+)_s([A-F])_t(.+?)_ord(\d+)_d(\d+)_m(\d+)$/);
     if (match) {
         return { formato: 'intermedio', grado: parseInt(match[1]), seccion: match[2], tanda: match[3], orden: parseInt(match[4]), dia: parseInt(match[5]), mes: parseInt(match[6]) };
     }
     
-    // Formato viejo (legacy con uid, para migración): att_uid123_d5_m0
     match = key.match(/^att_(.+)_d(\d+)_m(\d+)$/);
     if (match) {
         return { formato: 'viejo', orden: null, dia: parseInt(match[2]), mes: parseInt(match[3]) };
@@ -381,6 +381,73 @@ function parsearClaveAsistencia(key) {
 
 function getNoLaborablesStorageKey() {
     return `no_laborables_${currentGrade}_${currentSection}_${currentTanda}_${currentSchoolYear}_m${currentMonth}`;
+}
+
+// ============================================
+// ☁️ GUARDAR ASISTENCIA EN FIREBASE
+// ============================================
+async function guardarAsistenciaEnFirebase() {
+    const cedula = obtenerCedulaDocenteActual();
+    if (!cedula) {
+        mostrarToast('⚠️ No se detectó la cédula del docente. Inicie sesión.');
+        return;
+    }
+
+    mostrarToast('⏳ Guardando asistencia en la nube...');
+    const btn = document.getElementById('btnGuardarNube');
+    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Guardando...'; }
+
+    try {
+        const registrosMesActual = [];
+        const inputs = document.querySelectorAll('.att-day-input[data-orden]');
+        inputs.forEach(input => {
+            const orden = parseInt(input.dataset.orden);
+            const dia = parseInt(input.dataset.dia);
+            const mes = parseInt(input.dataset.mes);
+            const valor = input.value.toUpperCase().trim();
+            
+            if (orden && dia && mes !== undefined && valor && valor !== '-' && !input.classList.contains('att-bloqueado')) {
+                registrosMesActual.push({ orden, dia, mes, valor });
+            }
+        });
+
+        const datosActuales = (window.__datosFirebase && window.__datosFirebase.asistencia && window.__datosFirebase.asistencia[cedula]) || {};
+        const diasNoLaborables = { ...(datosActuales.diasNoLaborables || {}) };
+        diasNoLaborables[currentMonth] = obtenerDiasNoLaborablesActuales();
+
+        const registrosExistentes = datosActuales.registros || [];
+        const otrosRegistros = registrosExistentes.filter(r => r.mes !== currentMonth);
+        const todosLosRegistros = [...otrosRegistros, ...registrosMesActual];
+
+        const payload = {
+            registros: todosLosRegistros,
+            diasNoLaborables: diasNoLaborables,
+            meta: {
+                nombreDocente: datosActuales.nombreDocente || 'Docente',
+                grado: getGradeFullText(currentGrade),
+                seccion: currentSection,
+                tanda: currentTanda,
+                anioEscolar: currentSchoolYear
+            }
+        };
+
+        if (typeof window.guardarAsistenciaFirebase === 'function') {
+            const resultado = await window.guardarAsistenciaFirebase(cedula, payload);
+            if (resultado.exito) {
+                mostrarToast('✅ Asistencia guardada en la nube correctamente.');
+                guardarDatosAsistencia(currentMonth);
+            } else {
+                mostrarToast('❌ Error al guardar: ' + resultado.mensaje);
+            }
+        } else {
+            mostrarToast('❌ Función de Firebase no disponible. Verifique firebase-config.js');
+        }
+    } catch (error) {
+        console.error('❌ Error guardando en Firebase:', error);
+        mostrarToast('❌ Error de conexión al guardar en la nube.');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '☁️ Guardar en Nube'; }
+    }
 }
 
 // ============================================
@@ -464,10 +531,10 @@ function mostrarModalEstudianteFila(row, nombre, orden) {
 
     const overlay = document.createElement('div');
     overlay.id = 'modalNombreEstudiante';
-    overlay.style.cssText = `position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10, 20, 40, 0.75); backdrop-filter: blur(3px); display: flex; justify-content: center; align-items: flex-start; padding: 25px 20px; z-index: 99999; overflow-y: auto;`;
+    overlay.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10, 20, 40, 0.75); backdrop-filter: blur(3px); display: flex; justify-content: center; align-items: flex-start; padding: 25px 20px; z-index: 99999; overflow-y: auto;';
 
     const box = document.createElement('div');
-    box.style.cssText = `background: #ffffff; border-radius: 16px; max-width: 900px; width: 100%; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.4); font-family: 'Times New Roman', Times, serif;`;
+    box.style.cssText = 'background: #ffffff; border-radius: 16px; max-width: 900px; width: 100%; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.4); font-family: "Times New Roman", Times, serif;';
 
     box.innerHTML = `
         <div style="background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%); padding: 14px 24px; display: flex; align-items: center; gap: 14px; border-bottom: 4px solid #ffd700;">
@@ -500,7 +567,31 @@ function mostrarModalEstudianteFila(row, nombre, orden) {
 }
 
 // ============================================
-// GENERAR TABLA PRINCIPAL (CORREGIDO: DESBLOQUEO POR ORDEN)
+// 🆕 INYECTAR BOTÓN DE GUARDADO EN NUBE
+// ============================================
+function inyectarBotonGuardarNube() {
+    if (document.getElementById('btnGuardarNube')) return;
+    const rowControls = document.querySelector('.row-controls');
+    if (rowControls) {
+        const btn = document.createElement('button');
+        btn.id = 'btnGuardarNube';
+        btn.innerHTML = '☁️ Guardar en Nube';
+        btn.style.cssText = 'background: linear-gradient(135deg, #6f42c1 0%, #5a32a3 100%); color: white; border: none; padding: 8px 20px; border-radius: 8px; font-family: "Times New Roman", serif; font-size: 13px; font-weight: bold; cursor: pointer; transition: all 0.3s ease; box-shadow: 0 2px 8px rgba(111, 66, 193, 0.3); display: flex; align-items: center; gap: 6px;';
+        btn.onmouseover = () => { btn.style.transform = 'translateY(-2px)'; btn.style.boxShadow = '0 6px 20px rgba(111, 66, 193, 0.4)'; };
+        btn.onmouseout = () => { btn.style.transform = 'translateY(0)'; btn.style.boxShadow = '0 2px 8px rgba(111, 66, 193, 0.3)'; };
+        btn.onclick = guardarAsistenciaEnFirebase;
+        
+        const deleteBtn = document.getElementById('deleteRowBtn');
+        if (deleteBtn && deleteBtn.parentNode === rowControls) {
+            deleteBtn.parentNode.insertBefore(btn, deleteBtn.nextSibling);
+        } else {
+            rowControls.appendChild(btn);
+        }
+    }
+}
+
+// ============================================
+// GENERAR TABLA PRINCIPAL (DESBLOQUEO POR ORDEN)
 // ============================================
 function generateAttendanceTable() {
     const container = document.getElementById('tabla-container');
@@ -516,7 +607,6 @@ function generateAttendanceTable() {
     
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     
-    // ✅ MAPEO ESTRICTO POR NÚMERO DE ORDEN
     const mapaPorOrden = {};
     estudiantes.forEach(est => {
         const ord = parseInt(est.orden);
@@ -551,7 +641,6 @@ function generateAttendanceTable() {
     html += '<th></th><th></th><th></th><th></th></tr></thead><tbody>';
     
     for (let row = 1; row <= totalRows; row++) {
-        // ✅ DESBLOQUEO BASADO ESTRICTAMENTE EN SI EXISTE UN ESTUDIANTE CON ESE 'orden'
         const tieneEstudiante = !!mapaPorOrden[row];
         const est = tieneEstudiante ? mapaPorOrden[row] : null;
         const rowClass = tieneEstudiante ? '' : ' row-bloqueada';
@@ -600,7 +689,6 @@ function generateAttendanceTable() {
     
     container.innerHTML = html;
     
-    // Event listener para el modal
     container._numColHandler = function(e) {
         const celdaNum = e.target.closest('.num-col-clickeable');
         if (celdaNum) {
@@ -623,6 +711,8 @@ function generateAttendanceTable() {
     calculateColumnTotals(currentMonth);
     calculateWorkedDays();
     bloquearFilasSinEstudiantes();
+    
+    inyectarBotonGuardarNube();
 }
 
 // ============================================
@@ -678,7 +768,7 @@ function bloquearFilasSinEstudiantes() {
 }
 
 // ============================================
-// VALIDACIÓN Y GUARDADO DE ASISTENCIA
+// VALIDACIÓN Y GUARDADO LOCAL DE ASISTENCIA
 // ============================================
 function validateAtt(input, row, month) {
     if (input.classList.contains('att-bloqueado')) {
@@ -689,7 +779,6 @@ function validateAtt(input, row, month) {
     let val = input.value.toUpperCase().replace(/[^PATE-]/g, '');
     input.value = val;
     
-    // Si el usuario BORRÓ el valor, eliminar de localStorage
     if (valorAnterior && !val) {
         const orden = input.dataset.orden;
         const dia = input.dataset.dia;
@@ -779,32 +868,60 @@ function guardarDatosAsistencia(month) {
             localStorage.removeItem(key);
         }
     });
-    console.log(`💾 Asistencias ${MESES[month]}: ${guardadas} guardadas por ORDEN`);
+    console.log(`💾 Asistencias ${MESES[month]}: ${guardadas} guardadas en LocalStorage (Respaldo)`);
 }
 
+// ============================================
+// 📥 CARGAR DATOS DE ASISTENCIA (FIREBASE + LOCAL)
+// ============================================
 function cargarDatosAsistencia() {
-    const inputs = document.querySelectorAll('.att-day-input[data-orden]');
-    let cargadas = 0;
-    inputs.forEach(input => {
-        const orden = input.dataset.orden;
-        const dia = input.dataset.dia;
-        const mes = input.dataset.mes;
-        if (!orden || !dia || mes === undefined || input.classList.contains('att-bloqueado') || input.classList.contains('att-feriado') || input.classList.contains('att-no-laborable')) return;
-        
-        const key = getClaveAsistencia(orden, dia, mes);
-        if (!key) return;
-        
-        const val = localStorage.getItem(key);
-        if (val) {
-            input.value = val;
-            input.dataset.valorAnterior = val;
-            cargadas++;
-            input.classList.toggle('att-hyphen', val === '-');
-        } else {
-            input.dataset.valorAnterior = '';
+    const cedula = obtenerCedulaDocenteActual();
+    let datosCargadosDeFirebase = false;
+
+    if (window.__datosFirebase && window.__datosFirebase.listo && cedula) {
+        const datosAsistencia = window.__datosFirebase.asistencia && window.__datosFirebase.asistencia[cedula];
+        if (datosAsistencia && Array.isArray(datosAsistencia.registros)) {
+            const registrosMes = datosAsistencia.registros.filter(r => r.mes === currentMonth);
+            
+            if (registrosMes.length > 0) {
+                registrosMes.forEach(reg => {
+                    const input = document.getElementById(`att-r${reg.orden}-d${reg.dia}-m${reg.mes}`);
+                    if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
+                        input.value = reg.valor;
+                        input.dataset.valorAnterior = reg.valor;
+                        input.classList.toggle('att-hyphen', reg.valor === '-');
+                        datosCargadosDeFirebase = true;
+                    }
+                });
+                console.log(`☁️ [ASISTENCIA] ${registrosMes.length} registros cargados desde FIREBASE.`);
+            }
         }
-    });
-    console.log(`📥 Asistencias cargadas: ${cargadas} campos`);
+    }
+
+    if (!datosCargadosDeFirebase) {
+        const inputs = document.querySelectorAll('.att-day-input[data-orden]');
+        let cargadas = 0;
+        inputs.forEach(input => {
+            const orden = input.dataset.orden;
+            const dia = input.dataset.dia;
+            const mes = input.dataset.mes;
+            if (!orden || !dia || mes === undefined || input.classList.contains('att-bloqueado') || input.classList.contains('att-feriado') || input.classList.contains('att-no-laborable')) return;
+            
+            const key = getClaveAsistencia(orden, dia, mes);
+            if (!key) return;
+            
+            const val = localStorage.getItem(key);
+            if (val) {
+                input.value = val;
+                input.dataset.valorAnterior = val;
+                cargadas++;
+                input.classList.toggle('att-hyphen', val === '-');
+            } else {
+                input.dataset.valorAnterior = '';
+            }
+        });
+        console.log(`💾 [ASISTENCIA] ${cargadas} registros cargados desde LOCALSTORAGE (Fallback).`);
+    }
 }
 
 // ============================================
@@ -1036,7 +1153,6 @@ function aplicarFeriadosConTooltips() {
     const mapaPorOrden = {};
     estudiantes.forEach(est => { const o = parseInt(est.orden); if(o) mapaPorOrden[o] = est; });
     
-    // Limpiar feriados antiguos que ya no lo son
     document.querySelectorAll('#tabla-container .att-day-input.att-feriado').forEach(input => {
         const dia = parseInt(input.dataset.dia);
         if (!feriadosDias.includes(dia)) {
@@ -1044,7 +1160,6 @@ function aplicarFeriadosConTooltips() {
         }
     });
     
-    // Aplicar feriados actuales
     feriadosDias.forEach(dia => {
         Object.keys(mapaPorOrden).forEach(row => {
             const input = document.getElementById(`att-r${row}-d${dia}-m${currentMonth}`);
@@ -1237,6 +1352,11 @@ function diagnosticarSincronizacion() {
     console.log('📊 Firebase listo:', window.__datosFirebase ? window.__datosFirebase.listo : false);
     console.log('📌 Grupo actual:', obtenerGrupoActual());
     console.log('👨‍🏫 Cédula detectada:', obtenerCedulaDocenteActual());
+    const cedula = obtenerCedulaDocenteActual();
+    if (window.__datosFirebase && window.__datosFirebase.estudiantes && cedula) {
+        const doc = window.__datosFirebase.estudiantes[cedula];
+        console.log('📋 Estudiantes en Firebase para esta cédula:', doc ? (doc.lista ? doc.lista.length : 0) : 'NO EXISTE');
+    }
     console.log('========== FIN ==========');
 }
 
@@ -1266,59 +1386,70 @@ window.calculateRowTotals = calculateRowTotals;
 window.calculateColumnTotals = calculateColumnTotals;
 window.guardarDatosAsistencia = guardarDatosAsistencia;
 window.cargarDatosAsistencia = cargarDatosAsistencia;
+window.guardarAsistenciaEnFirebase = guardarAsistenciaEnFirebase;
 window.getClaveAsistencia = getClaveAsistencia;
 window.parsearClaveAsistencia = parsearClaveAsistencia;
+window.obtenerCedulaDocenteActual = obtenerCedulaDocenteActual;
 
 // ============================================
-// INICIALIZACIÓN Y LISTENERS EN VIVO
+// 🛡️ INICIALIZACIÓN A PRUEBA DE BALAS
 // ============================================
-document.addEventListener('DOMContentLoaded', function() {
-    console.log('🚀 ASISTENCIA cargando...');
+function iniciarSistemaAsistencia() {
+    console.log('🚀 [ASISTENCIA] Iniciando sistema...');
     
     aplicarDatosSincronizados();
     currentMonth = obtenerMesActualDelAñoEscolar();
-    document.getElementById('schoolYearText').textContent = currentSchoolYear;
+    
+    const schoolYearText = document.getElementById('schoolYearText');
+    if (schoolYearText) schoolYearText.textContent = currentSchoolYear;
+    
     const monthSelector = document.getElementById('monthSelector');
     if (monthSelector) monthSelector.value = currentMonth;
     
-    document.getElementById('addRowBtn').addEventListener('click', addRow);
-    document.getElementById('deleteRowBtn').addEventListener('click', deleteRow);
-    document.getElementById('seleccionarDiasBtn').addEventListener('click', seleccionarDiasNoLaborables);
-    document.getElementById('limpiarDiasBtn').addEventListener('click', limpiarDiasNoLaborables);
+    const addBtn = document.getElementById('addRowBtn');
+    const delBtn = document.getElementById('deleteRowBtn');
+    const selBtn = document.getElementById('seleccionarDiasBtn');
+    const cleanBtn = document.getElementById('limpiarDiasBtn');
+    
+    if (addBtn) addBtn.addEventListener('click', addRow);
+    if (delBtn) delBtn.addEventListener('click', deleteRow);
+    if (selBtn) selBtn.addEventListener('click', seleccionarDiasNoLaborables);
+    if (cleanBtn) cleanBtn.addEventListener('click', limpiarDiasNoLaborables);
     
     generateAttendanceTable();
     
     window.addEventListener('beforeunload', () => guardarDatosAsistencia(currentMonth));
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarDatosAsistencia(currentMonth); });
+    document.addEventListener('visibilitychange', () => { 
+        if (document.visibilityState === 'hidden') guardarDatosAsistencia(currentMonth); 
+    });
     
-    // ✅ LISTENER DE FIREBASE EN VIVO
     window.addEventListener('firebaseDatosActualizados', function(e) {
-        if (e.detail && (e.detail.coleccion === 'estudiantes' || e.detail.coleccion === 'asignaciones')) {
-            console.log('🔄 [ASISTENCIA] Estudiantes actualizados en Firebase, regenerando tabla...');
-            setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
+        if (e.detail && (e.detail.coleccion === 'estudiantes' || e.detail.coleccion === 'asistencia' || e.detail.coleccion === 'asignaciones')) {
+            console.log('🔄 [ASISTENCIA] Datos actualizados en Firebase en tiempo real.');
+            aplicarDatosSincronizados();
+            generateAttendanceTable();
         }
     });
 
-    document.addEventListener('formulariosActualizado', () => setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300));
+    document.addEventListener('formulariosActualizado', () => {
+        setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
+    });
     
-    // ✅ INTERVALO DE SINCRONIZACIÓN DUAL (FIREBASE + LOCALSTORAGE)
     setInterval(function() {
-        // 1. Calcular hash de Firebase
         let hashFirebase = '';
         const cedulaDocente = obtenerCedulaDocenteActual();
+        
         if (window.__datosFirebase && window.__datosFirebase.listo && window.__datosFirebase.estudiantes && cedulaDocente) {
             const lista = window.__datosFirebase.estudiantes[cedulaDocente]?.lista || [];
             const filtrados = lista.filter(est => {
-                const g = normalizarTexto(est.grado);
-                const s = normalizarTexto(est.seccion);
-                const t = normalizarTexto(est.tanda);
                 const grupo = obtenerGrupoActual();
-                return g === normalizarTexto(grupo.grado) && s === normalizarTexto(grupo.seccion) && (!t || t === normalizarTexto(grupo.tanda));
+                return normalizarTexto(est.grado) === normalizarTexto(grupo.grado) && 
+                       normalizarTexto(est.seccion) === normalizarTexto(grupo.seccion) && 
+                       (!normalizarTexto(est.tanda) || normalizarTexto(est.tanda) === normalizarTexto(grupo.tanda));
             });
             hashFirebase = filtrados.length + '|' + filtrados.map(r => r.orden || '').join(',');
         }
 
-        // 2. Calcular hash de LocalStorage
         let hashLocal = '';
         const stored = localStorage.getItem('registrosSigerd');
         if (stored) {
@@ -1327,26 +1458,23 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (Array.isArray(registros)) {
                     const grupo = obtenerGrupoActual();
                     const filtrados = registros.filter(r => {
-                        const g = normalizarTexto(r.grado);
-                        const s = normalizarTexto(r.seccion);
-                        const t = normalizarTexto(r.tanda);
-                        return g === normalizarTexto(grupo.grado) && s === normalizarTexto(grupo.seccion) && (!t || t === normalizarTexto(grupo.tanda));
+                        return normalizarTexto(r.grado) === normalizarTexto(grupo.grado) && 
+                               normalizarTexto(r.seccion) === normalizarTexto(grupo.seccion) && 
+                               (!normalizarTexto(r.tanda) || normalizarTexto(r.tanda) === normalizarTexto(grupo.tanda));
                     });
                     hashLocal = filtrados.length + '|' + filtrados.map(r => r.orden || '').join(',');
                 }
             } catch (e) {}
         }
 
-        // 3. Comparar hash combinado
         const hashTotal = 'FB:' + hashFirebase + '||LS:' + hashLocal;
         if (hashTotal !== _ultimoHashRegistros) {
-            console.log('🔄 [ASISTENCIA] Cambio detectado en estudiantes (Firebase o LocalStorage). Actualizando...');
+            console.log('🔄 [ASISTENCIA] Cambio detectado en estudiantes.');
             _ultimoHashRegistros = hashTotal;
             aplicarDatosSincronizados();
             generateAttendanceTable();
         }
 
-        // 4. Verificar cambio de grupo (grado/sección/tanda)
         const grupo = obtenerGrupoActual();
         const grupoActual = `${grupo.grado}|${grupo.seccion}|${grupo.tanda}`;
         if (grupoActual !== _grupoAnterior) {
@@ -1358,8 +1486,22 @@ document.addEventListener('DOMContentLoaded', function() {
     
     setTimeout(() => { mostrarInfoCronometro(); calcularDiasTrabajadosConValidacion(); }, 500);
     setTimeout(diagnosticarSincronizacion, 2000);
-    console.log('✅ Inicialización completada - Sincronización Dual Activa');
-});
+    
+    console.log('✅ [ASISTENCIA] Inicialización completada.');
+}
+
+// 🛡️ LÓGICA DE ESPERA INTELIGENTE
+if (window.__datosFirebase && window.__datosFirebase.listo) {
+    iniciarSistemaAsistencia();
+} else {
+    window.addEventListener('firebaseDatosListos', iniciarSistemaAsistencia, { once: true });
+    setTimeout(() => {
+        if (!window.__datosFirebase || !window.__datosFirebase.listo) {
+            console.warn('⚠️ [ASISTENCIA] Timeout de Firebase. Iniciando con fallback.');
+            iniciarSistemaAsistencia();
+        }
+    }, 4000);
+}
 
 // Botón flotante de sincronización
 setTimeout(function() {
@@ -1373,4 +1515,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - INTEGRADO CON FIREBASE Y DESBLOQUEO POR ORDEN');
+console.log('📚 ASISTENCIA.js cargado - Esperando señal de Firebase...');
