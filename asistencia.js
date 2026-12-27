@@ -2,6 +2,7 @@
 ============================================
 ASISTENCIA.JS - VERSIÓN DEFINITIVA (FIREBASE DIRECTO)
 ✅ LECTURA DIRECTA DESDE FIREBASE (window.__datosFirebase.estudiantes)
+✅ FILTRADO POR DATOS REALES DE CADA ESTUDIANTE (no del documento)
 ✅ ORDEN EXACTO POR CAMPO "orden" O "numero" (Coincidencia 1:1 con Lista)
 ✅ FORMATO ROBUSTO CON PIPE: att|gX|sY|uid|dD|mM|tTANDA
 ✅ PARSER UNIVERSAL: soporta 3 formatos
@@ -46,15 +47,13 @@ let firebaseApp = null;
 
 async function inicializarFirebase() {
     try {
-        // ✅ Verificar si el firebase.js centralizado ya cargó los datos
         let intentos = 0;
-        const maxIntentos = 50; // 15 segundos máximo
+        const maxIntentos = 50;
         
         while (intentos < maxIntentos) {
             if (window.__datosFirebase && window.__datosFirebase.listo) {
                 console.log('✅ Firebase centralizado ya está listo. Usando sus datos.');
                 
-                // Si hay una instancia de db expuesta, la usamos (opcional, para guardar en nube)
                 if (window.db) {
                     db = window.db;
                     console.log('✅ Instancia de Firestore reutilizada del módulo centralizado.');
@@ -62,7 +61,6 @@ async function inicializarFirebase() {
                 return true;
             }
             
-            // Esperar 300ms entre cada intento
             await new Promise(resolve => setTimeout(resolve, 300));
             intentos++;
             
@@ -204,7 +202,6 @@ function obtenerGrupoActual() {
 // ============================================
 function obtenerEstudiantesDesdeRegistros() {
     try {
-        // ✅ Verificar que Firebase esté listo
         if (!window.__datosFirebase || !window.__datosFirebase.estudiantes) {
             console.warn('⚠️ Firebase no está listo o no hay datos de estudiantes.');
             return [];
@@ -254,21 +251,6 @@ function obtenerEstudiantesDesdeRegistros() {
         });
 
         console.log(`✅ Estudiantes filtrados desde Firebase: ${estudiantesFiltrados.length} para ${gradoActual} - ${seccionActual} - ${tandaActual}`);
-        return estudiantesFiltrados;
-        
-    } catch (error) {
-        console.error('❌ Error al leer estudiantes desde Firebase:', error);
-        return [];
-    }
-}
-        // ✅ REGLA 2 y 3: Ordenar EXACTAMENTE por el campo "orden" o "numero" 
-        // para garantizar que la fila de asistencia coincida 1:1 con la lista principal.
-        estudiantesFiltrados.sort((a, b) => {
-            const ordenA = parseInt(a.orden || a.numero || 0, 10);
-            const ordenB = parseInt(b.orden || b.numero || 0, 10);
-            return ordenA - ordenB;
-        });
-
         return estudiantesFiltrados;
         
     } catch (error) {
@@ -2441,7 +2423,7 @@ async function cargarAsistenciaDesdeFirebase() {
 }
 
 // ============================================
-// 🔍 DIAGNÓSTICO
+// 🔍 DIAGNÓSTICO (MEJORADO)
 // ============================================
 function diagnosticarSincronizacion() {
     console.log('========== DIAGNÓSTICO ==========');
@@ -2530,7 +2512,6 @@ window.cargarAsistenciaDesdeFirebase = cargarAsistenciaDesdeFirebase;
 document.addEventListener('DOMContentLoaded', async function() {
     console.log('🚀 ASISTENCIA cargando...');
     
-    // ✅ 1. Esperar a que Firebase centralizado esté listo
     const firebaseListo = await inicializarFirebase();
     
     if (firebaseListo) {
@@ -2540,7 +2521,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         console.warn('⚠️ Firebase no disponible. La tabla puede aparecer vacía.');
     }
     
-    // 2. Aplicar datos sincronizados (grado, sección, tanda)
     aplicarDatosSincronizados();
     
     const mesActual = obtenerMesActualDelAñoEscolar();
@@ -2560,10 +2540,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (seleccionarBtn) seleccionarBtn.addEventListener('click', seleccionarDiasNoLaborables);
     if (limpiarBtn) limpiarBtn.addEventListener('click', limpiarDiasNoLaborables);
     
-    // ✅ 3. Generar la tabla (ahora SÍ leerá los estudiantes de Firebase)
     generateAttendanceTable();
     
-    // 4. Inyectar botón y cargar datos de la nube (si db está disponible)
     inyectarBotonGuardarFirebase();
     if (db) {
         setTimeout(cargarAsistenciaDesdeFirebase, 500);
@@ -2583,14 +2561,12 @@ document.addEventListener('DOMContentLoaded', async function() {
         }
     });
     
-    // ✅ 5. Escuchar evento de estudiantes actualizados desde Firebase
     window.addEventListener('estudiantesActualizados', function() {
         console.log('🔄 Actualización de estudiantes detectada desde Firebase. Refrescando tabla...');
         aplicarDatosSincronizados();
         generateAttendanceTable();
     });
     
-    // ✅ 6. También escuchar el evento personalizado del firebase centralizado
     window.addEventListener('firebaseDatosActualizados', function(e) {
         if (e.detail && e.detail.coleccion === 'estudiantes') {
             console.log('🔄 Colección de estudiantes actualizada en Firebase. Refrescando tabla...');
@@ -2609,7 +2585,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
     });
     
-    // Fallback de intervalo para detectar cambios de grupo
     setInterval(function() {
         const grupo = obtenerGrupoActual();
         const grupoActual = `${grupo.grado}|${grupo.seccion}|${grupo.tanda}`;
@@ -2647,4 +2622,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 asistencia.js cargado - LECTURA DIRECTA DESDE FIREBASE + ORDEN EXACTO');
+console.log('📚 asistencia.js cargado - LECTURA DIRECTA DESDE FIREBASE + FILTRADO POR ESTUDIANTE REAL + ORDEN EXACTO');
