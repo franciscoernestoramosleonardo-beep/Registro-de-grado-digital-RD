@@ -1,106 +1,78 @@
-// DATOS CORREGIDOS - Calendario Escolar 2026-2027
-const feriadosEscolares2026_2027 = {
-  fuente: "Calendario Escolar 2026-2027 - MINERD",
-  ano: "2026-2027",
-  feriados: [
-    // 2026
-    { fecha: "2026-01-01", diaSemana: "jueves", nombre: "Año Nuevo", trasladado: false },
-    { fecha: "2026-01-05", diaSemana: "lunes", nombre: "Día de los Santos Reyes", trasladado: true },
-    { fecha: "2026-01-21", diaSemana: "miércoles", nombre: "Nuestra Señora de la Altagracia", trasladado: false },
-    { fecha: "2026-01-26", diaSemana: "lunes", nombre: "Natalicio de Juan Pablo Duarte", trasladado: false },
-    { fecha: "2026-02-27", diaSemana: "viernes", nombre: "Independencia Nacional", trasladado: false },
-    { fecha: "2026-04-03", diaSemana: "viernes", nombre: "Viernes Santo", trasladado: false },
-    { fecha: "2026-05-04", diaSemana: "lunes", nombre: "Día del Trabajo", trasladado: true },
-    { fecha: "2026-06-04", diaSemana: "jueves", nombre: "Corpus Christi", trasladado: false },
-    { fecha: "2026-08-16", diaSemana: "domingo", nombre: "Día de la Restauración", trasladado: false },
-    { fecha: "2026-09-24", diaSemana: "jueves", nombre: "Día de Nuestra Señora de las Mercedes", trasladado: false },
-    { fecha: "2026-11-09", diaSemana: "lunes", nombre: "Día de la Constitución", trasladado: true },
-    { fecha: "2026-12-25", diaSemana: "viernes", nombre: "Navidad", trasladado: false },
+/**
+ * ======================================================
+ * FERiado-2026-2027.js
+ * Calendario de Feriados Oficiales - República Dominicana
+ * Año Escolar 2026-2027 (Agosto 2026 - Junio 2027)
+ * ======================================================
+ * Este archivo es requerido por asistencia.html y asistencia.js
+ * para bloquear y marcar visualmente los días feriados.
+ */
+
+const FERIADOS_2026_2027 = {
+    // Año 2026
+    '2026-08': [
+        { dia: 16, nombre: 'Día de la Restauración de la República' }
+    ],
+    '2026-09': [
+        { dia: 24, nombre: 'Nuestra Señora de las Mercedes' }
+    ],
+    '2026-11': [
+        { dia: 6, nombre: 'Día de la Constitución' }
+    ],
+    '2026-12': [
+        { dia: 25, nombre: 'Navidad' }
+    ],
     
-    // 2027
-    { fecha: "2027-01-01", diaSemana: "viernes", nombre: "Año Nuevo", trasladado: false },
-    { fecha: "2027-01-04", diaSemana: "lunes", nombre: "Día de los Santos Reyes", trasladado: true },
-    { fecha: "2027-01-21", diaSemana: "jueves", nombre: "Nuestra Señora de la Altagracia", trasladado: false },
-    { fecha: "2027-01-25", diaSemana: "lunes", nombre: "Natalicio de Juan Pablo Duarte", trasladado: true },
-    { fecha: "2027-02-27", diaSemana: "sábado", nombre: "Independencia Nacional", trasladado: false },
-    { fecha: "2027-03-26", diaSemana: "viernes", nombre: "Viernes Santo", trasladado: false },
-    { fecha: "2027-05-03", diaSemana: "lunes", nombre: "Día del Trabajo", trasladado: true },
-    { fecha: "2027-05-27", diaSemana: "jueves", nombre: "Corpus Christi", trasladado: false },
-    { fecha: "2027-08-16", diaSemana: "lunes", nombre: "Día de la Restauración", trasladado: false },
-    { fecha: "2027-09-24", diaSemana: "viernes", nombre: "Día de Nuestra Señora de las Mercedes", trasladado: false },
-    { fecha: "2027-11-08", diaSemana: "lunes", nombre: "Día de la Constitución", trasladado: true },
-    { fecha: "2027-12-25", diaSemana: "sábado", nombre: "Navidad", trasladado: false }
-  ]
+    // Año 2027
+    '2027-01': [
+        { dia: 1, nombre: 'Año Nuevo' },
+        { dia: 6, nombre: 'Día de Reyes' },
+        { dia: 21, nombre: 'Nuestra Señora de la Altagracia' },
+        { dia: 26, nombre: 'Natalicio de Juan Pablo Duarte' }
+    ],
+    '2027-02': [
+        { dia: 27, nombre: 'Día de la Independencia Nacional' }
+    ],
+    '2027-03': [
+        { dia: 25, nombre: 'Jueves Santo (Semana Santa)' },
+        { dia: 26, nombre: 'Viernes Santo (Semana Santa)' }
+    ],
+    '2027-05': [
+        { dia: 1, nombre: 'Día del Trabajo' }
+    ]
 };
 
-// ============================================
-// FUNCIONES PARA ACCEDER A LOS FERIADOS
-// ============================================
+/**
+ * Obtiene los feriados de un mes y año escolar específico.
+ * @param {number} mesIndex - Índice del mes (0 = Agosto, 1 = Septiembre, ..., 10 = Junio)
+ * @param {string} anioEscolar - Año escolar en formato "YYYY-YYYY" (ej: "2026-2027")
+ * @returns {Array} Array de objetos { dia: number, nombre: string }
+ */
+function obtenerFeriadosDelMes(mesIndex, anioEscolar) {
+    // Validar que el año escolar solicitado sea el correcto
+    if (!anioEscolar || anioEscolar !== '2026-2027') {
+        console.warn(`⚠️ Año escolar ${anioEscolar} no tiene feriados configurados en este archivo.`);
+        return [];
+    }
 
-function esFeriado(fechaStr) {
-  return feriadosEscolares2026_2027.feriados.find(f => f.fecha === fechaStr) || null;
+    // Mapeo del índice del mes (0-10) a la clave del objeto FERIADOS_2026_2027
+    // 0: Agosto 2026, 1: Septiembre 2026, ..., 4: Diciembre 2026
+    // 5: Enero 2027, 6: Febrero 2027, ..., 10: Junio 2027
+    const mesesClave = [
+        '2026-08', '2026-09', '2026-10', '2026-11', '2026-12',
+        '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06'
+    ];
+
+    const clave = mesesClave[mesIndex];
+    if (!clave) {
+        console.warn(`⚠️ Índice de mes ${mesIndex} fuera de rango.`);
+        return [];
+    }
+
+    return FERIADOS_2026_2027[clave] || [];
 }
 
-function obtenerFeriadosPorMes(mes, ano) {
-  const mesStr = String(mes).padStart(2, '0');
-  const prefijo = `${ano}-${mesStr}`;
-  const resultado = feriadosEscolares2026_2027.feriados.filter(f => f.fecha.startsWith(prefijo));
-  return resultado;
-}
-
-function obtenerFeriadosDelMes(mesIndex, schoolYear) {
-  // mesIndex: 0=Agosto, 1=Septiembre, 2=Octubre, 3=Noviembre, 4=Diciembre,
-  //           5=Enero, 6=Febrero, 7=Marzo, 8=Abril, 9=Mayo, 10=Junio
-  
-  const year = parseInt(schoolYear.split('-')[0]);
-  let mesNumerico;
-  let añoReal;
-  
-  if (mesIndex >= 5) {
-    // Enero (5) -> mes 1, Febrero (6) -> mes 2, ... Junio (10) -> mes 6
-    mesNumerico = mesIndex - 4; // 5->1, 6->2, 7->3, 8->4, 9->5, 10->6
-    añoReal = year + 1;
-  } else {
-    // Agosto (0) -> mes 8, Septiembre (1) -> mes 9, ... Diciembre (4) -> mes 12
-    mesNumerico = mesIndex + 8; // 0->8, 1->9, 2->10, 3->11, 4->12
-    añoReal = year;
-  }
-  
-  const feriados = obtenerFeriadosPorMes(mesNumerico, añoReal);
-  
-  const resultado = feriados.map(f => {
-    const dia = parseInt(f.fecha.split('-')[2]);
-    return {
-      dia: dia,
-      nombre: f.nombre,
-      fecha: f.fecha,
-      trasladado: f.trasladado || false
-    };
-  });
-  
-  return resultado;
-}
-
-function obtenerDiasFeriados(mesIndex, schoolYear) {
-  const feriados = obtenerFeriadosDelMes(mesIndex, schoolYear);
-  return feriados.map(f => f.dia);
-}
-
-function totalFeriados() {
-  return feriadosEscolares2026_2027.feriados.length;
-}
-
-// EXPORTAR PARA USO GLOBAL
-window.feriadosEscolares2026_2027 = feriadosEscolares2026_2027;
-window.esFeriado = esFeriado;
-window.obtenerFeriadosPorMes = obtenerFeriadosPorMes;
+// Exponer la función globalmente para que asistencia.js la detecte automáticamente
 window.obtenerFeriadosDelMes = obtenerFeriadosDelMes;
-window.obtenerDiasFeriados = obtenerDiasFeriados;
-window.totalFeriados = totalFeriados;
 
-console.log('📅 Calendario de feriados cargado correctamente');
-console.log('✅ Total de feriados:', totalFeriados());
-
-// PRUEBA: Feriados de Septiembre 2026 (mesIndex=1)
-console.log('🔴 Feriados de Septiembre 2026:', obtenerFeriadosDelMes(1, '2026-2027'));
-console.log('🔴 Días feriados de Septiembre 2026:', obtenerDiasFeriados(1, '2026-2027'));
+console.log('✅ feriado-2026-2027.js cargado correctamente. Feriados listos para asistencia.js');
