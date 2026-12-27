@@ -39,52 +39,44 @@ let feriadosNombresGlobal = {};
 let feriadosDiasGlobal = [];
 
 // ============================================
-// ☁️ INICIALIZACIÓN AUTOMÁTICA DE FIREBASE
+// ☁️ INICIALIZACIÓN DE FIREBASE (USA EL CENTRALIZADO)
 // ============================================
 let db = null;
 let firebaseApp = null;
 
 async function inicializarFirebase() {
-    const firebaseConfig = {
-        apiKey: "TU_API_KEY_AQUI",
-        authDomain: "TU_PROYECTO.firebaseapp.com",
-        projectId: "TU_PROJECT_ID",
-        storageBucket: "TU_PROYECTO.appspot.com",
-        messagingSenderId: "TU_SENDER_ID",
-        appId: "TU_APP_ID"
-    };
-
     try {
-        if (typeof firebase === 'undefined') {
-            console.log("⏳ Cargando SDK de Firebase...");
-            await new Promise((resolve, reject) => {
-                const script = document.createElement('script');
-                script.src = "https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js";
-                script.onload = resolve;
-                script.onerror = () => reject(new Error("Error cargando firebase-app"));
-                document.head.appendChild(script);
-            });
+        // ✅ Verificar si el firebase.js centralizado ya cargó los datos
+        let intentos = 0;
+        const maxIntentos = 50; // 15 segundos máximo
+        
+        while (intentos < maxIntentos) {
+            if (window.__datosFirebase && window.__datosFirebase.listo) {
+                console.log('✅ Firebase centralizado ya está listo. Usando sus datos.');
+                
+                // Si hay una instancia de db expuesta, la usamos (opcional, para guardar en nube)
+                if (window.db) {
+                    db = window.db;
+                    console.log('✅ Instancia de Firestore reutilizada del módulo centralizado.');
+                }
+                return true;
+            }
             
-            await new Promise((resolve, reject) => {
-                const script = document.createElement('script');
-                script.src = "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js";
-                script.onload = resolve;
-                script.onerror = () => reject(new Error("Error cargando firebase-firestore"));
-                document.head.appendChild(script);
-            });
-            console.log("✅ SDK de Firebase cargado.");
-        }
-
-        if (!firebase.apps.length) {
-            firebaseApp = firebase.initializeApp(firebaseConfig);
-        } else {
-            firebaseApp = firebase.app();
+            // Esperar 300ms entre cada intento
+            await new Promise(resolve => setTimeout(resolve, 300));
+            intentos++;
+            
+            if (intentos % 10 === 0) {
+                console.log(`⏳ Esperando Firebase centralizado... intento ${intentos}/${maxIntentos}`);
+            }
         }
         
-        db = firebaseApp.firestore();
-        console.log("✅ Firebase inicializado y conectado correctamente.");
+        console.warn('⚠️ Firebase centralizado no respondió a tiempo. La asistencia funcionará solo con datos locales.');
+        return false;
+        
     } catch (error) {
-        console.error("❌ Error crítico al inicializar Firebase:", error);
+        console.error('❌ Error esperando Firebase:', error);
+        return false;
     }
 }
 
@@ -478,7 +470,6 @@ function actualizarContadorFeriados() {
 // ============================================
 function getUidDeFila(rowNum) {
     const estudiantes = obtenerEstudiantesDesdeRegistros();
-    // ✅ REGLA 4: Buscar por el orden exacto de la fila
     const est = estudiantes.find(e => parseInt(e.orden || e.numero) === rowNum);
     return est ? est.uid : null;
 }
@@ -639,7 +630,6 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
 
     let estudiante = null;
     try {
-        // Buscar en Firebase directamente
         if (window.__datosFirebase && window.__datosFirebase.estudiantes) {
             for (const cedula in window.__datosFirebase.estudiantes) {
                 const doc = window.__datosFirebase.estudiantes[cedula];
@@ -939,7 +929,6 @@ function generateAttendanceTable() {
     feriadosDiasGlobal = [];
     const diasFeriados = obtenerFeriadosComoDias(currentMonth);
     
-    // ✅ REGLA 1, 2, 3 y 4: Obtener estudiantes desde Firebase y respetar su orden exacto
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const totalEstudiantes = estudiantes.length;
     
@@ -985,7 +974,6 @@ function generateAttendanceTable() {
     for (let row = 1; row <= totalRows; row++) {
         const tieneEstudiante = row <= totalEstudiantes;
         const rowClass = tieneEstudiante ? '' : ' row-bloqueada';
-        // ✅ REGLA 4: El UID se obtiene por el número de orden exacto de la lista de Firebase
         const uidFila = tieneEstudiante ? (estudiantes[row - 1] ? estudiantes[row - 1].uid : null) : null;
         
         html += `<tr class="${rowClass}" data-uid="${uidFila || ''}" data-row="${row}">`;
@@ -2459,6 +2447,13 @@ function diagnosticarSincronizacion() {
     console.log('📌 Variables: currentGrade=' + currentGrade + ', currentSection=' + currentSection + ', currentTanda=' + currentTanda);
     console.log('☁️ Firebase db:', db ? '✅ Conectado' : '❌ No inicializado');
     
+    // ✅ Diagnóstico de estudiantes desde Firebase
+    const estudiantes = obtenerEstudiantesDesdeRegistros();
+    console.log(`👨‍🎓 Estudiantes cargados desde Firebase: ${estudiantes.length}`);
+    if (estudiantes.length > 0) {
+        console.log('📋 Primeros 3 estudiantes:', estudiantes.slice(0, 3).map(e => `${e.orden || e.numero}. ${e.nombre} ${e.apellido}`));
+    }
+    
     console.log('========== FIN ==========');
 }
 
@@ -2505,7 +2500,17 @@ window.cargarAsistenciaDesdeFirebase = cargarAsistenciaDesdeFirebase;
 document.addEventListener('DOMContentLoaded', async function() {
     console.log('🚀 ASISTENCIA cargando...');
     
-    await inicializarFirebase();
+    // ✅ 1. Esperar a que Firebase centralizado esté listo
+    const firebaseListo = await inicializarFirebase();
+    
+    if (firebaseListo) {
+        console.log('✅ Firebase listo. Estudiantes disponibles:', 
+            Object.keys(window.__datosFirebase.estudiantes || {}).length, 'docente(s)');
+    } else {
+        console.warn('⚠️ Firebase no disponible. La tabla puede aparecer vacía.');
+    }
+    
+    // 2. Aplicar datos sincronizados (grado, sección, tanda)
     aplicarDatosSincronizados();
     
     const mesActual = obtenerMesActualDelAñoEscolar();
@@ -2525,8 +2530,10 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (seleccionarBtn) seleccionarBtn.addEventListener('click', seleccionarDiasNoLaborables);
     if (limpiarBtn) limpiarBtn.addEventListener('click', limpiarDiasNoLaborables);
     
+    // ✅ 3. Generar la tabla (ahora SÍ leerá los estudiantes de Firebase)
     generateAttendanceTable();
     
+    // 4. Inyectar botón y cargar datos de la nube (si db está disponible)
     inyectarBotonGuardarFirebase();
     if (db) {
         setTimeout(cargarAsistenciaDesdeFirebase, 500);
@@ -2546,11 +2553,20 @@ document.addEventListener('DOMContentLoaded', async function() {
         }
     });
     
-    // ✅ REGLA 6: Escuchar evento personalizado disparado por el formulario cuando hay cambios en Firebase
+    // ✅ 5. Escuchar evento de estudiantes actualizados desde Firebase
     window.addEventListener('estudiantesActualizados', function() {
-        console.log('🔄 Actualización de estudiantes detectada desde Firebase. Refrescando tabla de asistencia...');
+        console.log('🔄 Actualización de estudiantes detectada desde Firebase. Refrescando tabla...');
         aplicarDatosSincronizados();
         generateAttendanceTable();
+    });
+    
+    // ✅ 6. También escuchar el evento personalizado del firebase centralizado
+    window.addEventListener('firebaseDatosActualizados', function(e) {
+        if (e.detail && e.detail.coleccion === 'estudiantes') {
+            console.log('🔄 Colección de estudiantes actualizada en Firebase. Refrescando tabla...');
+            aplicarDatosSincronizados();
+            generateAttendanceTable();
+        }
     });
 
     window.addEventListener('storage', function(e) {
@@ -2563,7 +2579,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         setTimeout(() => { aplicarDatosSincronizados(); generateAttendanceTable(); }, 300);
     });
     
-    // Fallback de intervalo (ya no depende de localStorage, sino de hash de Firebase si fuera necesario, pero el evento es más rápido)
+    // Fallback de intervalo para detectar cambios de grupo
     setInterval(function() {
         const grupo = obtenerGrupoActual();
         const grupoActual = `${grupo.grado}|${grupo.seccion}|${grupo.tanda}`;

@@ -14,7 +14,7 @@
         <!-- ENCABEZADO DE CONTROLES -->
         <div class="header-controls">
             <div class="school-year-display">
-                Año Escolar: <strong id="schoolYearText">2025-2026</strong>
+                Año Escolar: <strong id="schoolYearText">2026-2027</strong>
             </div>
             <div>
                 <label for="monthSelector">Mes:</label>
@@ -62,7 +62,7 @@
             <span class="sync-info" id="syncGradeInfo">📚 3er Grado</span>
             <span class="sync-info" id="syncSectionInfo">📝 Sección A</span>
             <span class="sync-info" id="syncTandaInfo">🕐 Matutina</span>
-            <span class="sync-info" id="syncYearInfo">📅 2025-2026</span>
+            <span class="sync-info" id="syncYearInfo">📅 2026-2027</span>
             <span class="sync-info" id="feriadosInfo" style="background:#fce4ec; border-color:#c62828; color:#c62828;">📅 0 feriados</span>
             <span class="sync-info" id="noLaborablesInfo" style="background:#e3f2fd; border-color:#1565C0; color:#1565C0;">🔵 0 días no laborables</span>
         </div>
@@ -84,8 +84,21 @@
         </div>
     </div>
 
-    <!-- Cargar datos de feriados desde datos-generales -->
+    <!-- ✅ IMPORTANTE: Cargar Firebase centralizado PRIMERO -->
+    <script type="module">
+        import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase.js';
+        window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+        window.escucharCambiosFirebase = escucharCambiosFirebase;
+        window.cargarDatosInicialesFirebase().then(() => {
+            console.log('✅ Firebase inicializado en asistencia.html');
+            window.escucharCambiosFirebase();
+        });
+    </script>
+
+    <!-- Cargar datos de feriados -->
     <script src="feriado-2026-2027.js"></script>
+    
+    <!-- Cargar asistencia.js DESPUÉS de Firebase -->
     <script src="asistencia.js"></script>
 </body>
 </html>
