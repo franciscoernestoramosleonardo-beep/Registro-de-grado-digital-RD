@@ -1,19 +1,19 @@
 /**
 ============================================
 REGISTRO-EVALUACION.JS - VERSIÓN FINAL CORREGIDA
-✅ 45 FILAS FIJAS
+✅ 45 FILAS FIJAS (IGUAL QUE ASISTENCIA)
 ✅ FILAS SIN ESTUDIANTE BLOQUEADAS
 ✅ SIN BOTONES DE AGREGAR/ELIMINAR FILA
 ✅ DOCENTE DETECTADO POR CÉDULA DESDE LA SESIÓN
-✅ CARGA ROBUSTA DE ESTUDIANTES DESDE FIREBASE + LOCALSTORAGE
-   (normaliza grado a número, sección y tanda; orden fallback por índice)
 ✅ FORMATO DE TABLA POR GRADO:
    - 1RO Y 2DO: sin Recuperación Especial (2 columnas finales)
    - 3RO A 6TO: con Recuperación Especial (3 columnas finales)
-✅ GUARDADO/CARGA EN FIREBASE POR CÉDULA (COLECCIÓN "evaluaciones")
+✅ CARGA ROBUSTA DESDE FIREBASE + LOCALSTORAGE (con migración orden→uid)
+✅ GUARDADO EN FIREBASE POR CÉDULA (COLECCIÓN "evaluaciones")
 ✅ BOTÓN "💾 GUARDAR EN LA NUBE" + AUTO-GUARDADO CADA 15 SEGUNDOS
-✅ NOTAS ATADAS AL UID
-✅ MODAL COMPLETO DE CALIFICACIONES
+✅ NOTAS ATADAS AL UID (SE MUEVEN CON EL ESTUDIANTE)
+✅ PIPE / PARSER / GRADO / SECCIÓN / TANDA IGUAL QUE ASISTENCIA
+✅ MODAL COMPLETO DE CALIFICACIONES + IMPRIMIR
 ✅ VALIDACIÓN: Rec Final / Rec Especial >= Final del Área
 ============================================
 */
@@ -22,7 +22,7 @@ REGISTRO-EVALUACION.JS - VERSIÓN FINAL CORREGIDA
 let totalRows = 45;
 const MAX_ROWS = 100;
 const MIN_ROWS = 1;
-let currentMonth = 0;
+let currentMonth = 0;              // índice de materia (0..N-1)
 let currentSchoolYear = '2026-2027';
 let currentGrade = 3;
 let currentSection = 'A';
@@ -37,6 +37,7 @@ const MESES = ['Agosto','Septiembre','Octubre','Noviembre','Diciembre','Enero','
 const DIAS_SEMANA = ['Lunes','Martes','Miércoles','Jueves','Viernes'];
 const NOTA_MINIMA_APROBATORIA = 65;
 
+// ===== MATERIAS BASE =====
 const materiasBase = [
     { nombre: 'LENGUA ESPAÑOLA', c1: 'Comunicativa: Expresa y comprende, de forma oral y escrita en contextos variados', c2: 'Pensamiento Lógico, Creativo y Crítico: Expone con creatividad y de manera crítica', c3: 'Ética y Ciudadana: Describe problemas sociales de manera colectiva' },
     { nombre: 'MATEMÁTICA', c1: 'Comunicativa: Representa su comprensión de los enunciados de problemas matemáticos', c2: 'Pensamiento Lógico, Creativo y Crítico: Utiliza en forma sistemática estrategias', c3: 'Ética y Ciudadana: Interpreta posibles soluciones a situaciones del entorno' },
@@ -61,7 +62,7 @@ const DEFAULT_GRADE_CONFIG = {
 };
 
 // ============================================
-// HELPER: CÉDULA DEL DOCENTE
+// 🆕 HELPER: OBTENER CÉDULA DEL DOCENTE ACTUAL
 // ============================================
 function obtenerCedulaDocenteActual() {
     try {
@@ -78,6 +79,9 @@ function obtenerCedulaDocenteActual() {
     return null;
 }
 
+// ============================================
+// 🆕 OBTENER NOMBRE DEL DOCENTE DESDE FIREBASE
+// ============================================
 function obtenerNombreDocente() {
     try {
         const cedula = obtenerCedulaDocenteActual();
@@ -100,7 +104,7 @@ function obtenerNombreDocente() {
 }
 
 // ============================================
-// INYECTAR INFO DEL DOCENTE EN LA HOJA
+// 🆕 INYECTAR INFO DEL DOCENTE DENTRO DE LA HOJA
 // ============================================
 function inyectarInfoDocenteEnHoja() {
     if (document.getElementById('infoDocenteHoja')) return;
@@ -148,7 +152,7 @@ function inyectarInfoDocenteEnHoja() {
 }
 
 // ============================================
-// AUTO-GUARDADO EN FIREBASE (DEBOUNCE 15s)
+// 🆕 AUTO-GUARDADO EN FIREBASE CON DEBOUNCE
 // ============================================
 function programarAutoGuardado() {
     _datosModificados = true;
@@ -249,29 +253,12 @@ function actualizarIndicadorAutoGuardado(exito) {
 }
 
 // ============================================
-// NORMALIZACIÓN
+// 📊 FUNCIONES DE NORMALIZACIÓN
 // ============================================
 function normalizarTexto(texto) {
     return String(texto || '').toUpperCase().trim()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/\s+/g, ' ').replace(/\./g, '').replace(/°/g, '').trim();
-}
-
-// 🆕 NORMALIZAR GRADO A NÚMERO (1-6)
-function normalizarGradoNumero(texto) {
-    if (texto === null || texto === undefined) return null;
-    const s = String(texto).trim();
-    if (/^[1-6]$/.test(s)) return parseInt(s, 10);
-    const n = normalizarTexto(s);
-    const map = {
-        'PRIMER GRADO': 1, 'PRIMERO': 1, '1ER': 1, '1RO': 1, '1°': 1,
-        'SEGUNDO GRADO': 2, 'SEGUNDO': 2, '2DO': 2, '2RO': 2, '2°': 2,
-        'TERCER GRADO': 3, 'TERCERO': 3, '3ER': 3, '3RO': 3, '3°': 3,
-        'CUARTO GRADO': 4, 'CUARTO': 4, '4TO': 4, '4RO': 4, '4°': 4,
-        'QUINTO GRADO': 5, 'QUINTO': 5, '5TO': 5, '5RO': 5, '5°': 5,
-        'SEXTO GRADO': 6, 'SEXTO': 6, '6TO': 6, '6RO': 6, '6°': 6
-    };
-    return map[n] || null;
 }
 
 function getGradeTextAS(grade) {
@@ -284,18 +271,21 @@ function getGradeFullText(grade) {
 }
 
 // ============================================
-// DETECTAR GRADO / SECCIÓN / TANDA
+// 📊 DETECTAR GRADO, SECCIÓN Y TANDA (prioriza sessionStorage del login)
 // ============================================
 function obtenerGradoDesdePortada() {
     try {
+        // 1) sessionStorage (login deja gradoSeleccionado)
         const ss = sessionStorage.getItem('gradoSeleccionado');
         if (ss) return ss;
+        // 2) URL
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.get('grado')) return decodeURIComponent(urlParams.get('grado'));
-        const fuentes = ['datosSincronizados', 'registroGradoData', 'minerd_grado_completo'];
+        // 3) localStorage
+        const fuentes = ['datosSincronizados','registroGradoData','minerd_grado_completo'];
         for (const f of fuentes) {
             const item = localStorage.getItem(f);
-            if (item) { try { const datos = JSON.parse(item); if (datos && datos.grado) return datos.grado; } catch (e) {} }
+            if (item) { const datos = JSON.parse(item); if (datos && datos.grado) return datos.grado; }
         }
         return 'Tercer Grado';
     } catch (e) { return 'Tercer Grado'; }
@@ -306,10 +296,10 @@ function obtenerSeccionDesdePortada() {
         if (ss) return ss;
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.get('seccion')) return decodeURIComponent(urlParams.get('seccion'));
-        const fuentes = ['datosSincronizados', 'registroGradoData', 'minerd_grado_completo'];
+        const fuentes = ['datosSincronizados','registroGradoData','minerd_grado_completo'];
         for (const f of fuentes) {
             const item = localStorage.getItem(f);
-            if (item) { try { const datos = JSON.parse(item); if (datos && datos.seccion) return datos.seccion; } catch (e) {} }
+            if (item) { const datos = JSON.parse(item); if (datos && datos.seccion) return datos.seccion; }
         }
         return 'A';
     } catch (e) { return 'A'; }
@@ -320,10 +310,10 @@ function obtenerTandaDesdePortada() {
         if (ss) return ss;
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.get('tanda')) return decodeURIComponent(urlParams.get('tanda'));
-        const fuentes = ['datosSincronizados', 'registroGradoData', 'minerd_grado_completo'];
+        const fuentes = ['datosSincronizados','registroGradoData','minerd_grado_completo'];
         for (const f of fuentes) {
             const item = localStorage.getItem(f);
-            if (item) { try { const datos = JSON.parse(item); if (datos && datos.tanda) return datos.tanda; } catch (e) {} }
+            if (item) { const datos = JSON.parse(item); if (datos && datos.tanda) return datos.tanda; }
         }
         return 'Matutina';
     } catch (e) { return 'Matutina'; }
@@ -333,85 +323,56 @@ function obtenerGrupoActual() {
 }
 
 // ============================================
-// ESTUDIANTES: LECTURA ROBUSTA (FIREBASE + LOCALSTORAGE)
+// 📊 LEER ESTUDIANTES DESDE FIREBASE (EN VIVO) + FALLBACK LOCAL
+// SIEMPRE ORDENA Y ASIGNA ORDEN FALLBACK
 // ============================================
 function obtenerEstudiantesDesdeRegistros() {
     try {
         const cedulaDocente = obtenerCedulaDocenteActual();
         const grupo = obtenerGrupoActual();
-        const gradoNumActual = normalizarGradoNumero(grupo.grado);
+        const gradoActual = normalizarTexto(grupo.grado);
         const seccionActual = normalizarTexto(grupo.seccion);
         const tandaActual = normalizarTexto(grupo.tanda);
 
-        console.log('🔎 [EVAL] Buscando estudiantes:', { cedulaDocente, grupo, gradoNumActual, seccionActual, tandaActual });
-
         let listaBase = [];
-        let fuente = 'ninguna';
 
-        // 1) Firebase
         if (window.__datosFirebase && window.__datosFirebase.listo && window.__datosFirebase.estudiantes && cedulaDocente) {
             const doc = window.__datosFirebase.estudiantes[cedulaDocente];
-            if (doc && Array.isArray(doc.lista) && doc.lista.length > 0) {
-                listaBase = doc.lista;
-                fuente = 'Firebase';
-                console.log(`🔥 [EVAL] Firebase tiene ${listaBase.length} estudiantes para ${cedulaDocente}`);
-            } else {
-                console.log('📭 [EVAL] Firebase no tiene lista para', cedulaDocente);
+            if (doc && Array.isArray(doc.lista)) {
+                listaBase = doc.lista.filter(est => {
+                    const g = normalizarTexto(est.grado);
+                    const s = normalizarTexto(est.seccion);
+                    const t = normalizarTexto(est.tanda);
+                    return g === gradoActual && s === seccionActual && (!t || t === tandaActual);
+                });
             }
-        } else {
-            console.log('⚠️ [EVAL] Firebase no listo o sin cédula');
         }
 
-        // 2) Fallback localStorage
         if (listaBase.length === 0) {
             const stored = localStorage.getItem('registrosSigerd');
             if (stored) {
-                try {
-                    const registros = JSON.parse(stored);
-                    if (Array.isArray(registros) && registros.length > 0) {
-                        listaBase = registros;
-                        fuente = 'localStorage';
-                        console.log(`💾 [EVAL] localStorage tiene ${listaBase.length} estudiantes`);
-                    }
-                } catch (e) { console.warn('⚠️ Error parseando registrosSigerd:', e); }
+                const registros = JSON.parse(stored);
+                if (Array.isArray(registros)) {
+                    listaBase = registros.filter(registro => {
+                        const g = normalizarTexto(registro.grado);
+                        const s = normalizarTexto(registro.seccion);
+                        const t = normalizarTexto(registro.tanda);
+                        return g === gradoActual && s === seccionActual && (!t || t === tandaActual);
+                    });
+                }
             }
         }
 
-        if (listaBase.length === 0) {
-            console.log('❌ [EVAL] No hay estudiantes en ninguna fuente');
-            return [];
-        }
-
-        // 3) Filtrar por grado (número), sección y tanda
-        const filtrados = listaBase.filter(est => {
-            const gNum = normalizarGradoNumero(est.grado);
-            const s = normalizarTexto(est.seccion);
-            const t = normalizarTexto(est.tanda);
-            const coincideGrado = gradoNumActual !== null ? (gNum === gradoNumActual) : (normalizarTexto(est.grado) === normalizarTexto(grupo.grado));
-            const coincideSeccion = s === seccionActual;
-            const coincideTanda = (!t || t === tandaActual);
-            return coincideGrado && coincideSeccion && coincideTanda;
-        });
-
-        console.log(`✅ [EVAL] Filtrados (${fuente}): ${filtrados.length} de ${listaBase.length}`);
-
-        // 4) Normalizar orden (fallback por índice) y ordenar
-        const normalizados = filtrados.map((est, idx) => {
+        // Normalizar orden: si no viene, asignar por índice (1..N)
+        listaBase = listaBase.map((est, idx) => {
             const ord = parseInt(est.orden);
             return { ...est, orden: (!isNaN(ord) && ord > 0) ? ord : (idx + 1) };
         });
-        normalizados.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
-
-        if (normalizados.length > 0) {
-            console.log('📋 [EVAL] Primeros 3:', normalizados.slice(0, 3).map(e => ({
-                orden: e.orden, uid: e.uid, nombre: `${e.nombre || ''} ${e.apellido || ''}`.trim(),
-                grado: e.grado, seccion: e.seccion, tanda: e.tanda
-            })));
-        }
-
-        return normalizados;
+        // Ordenar por orden ascendente
+        listaBase.sort((a, b) => (parseInt(a.orden) || 0) - (parseInt(b.orden) || 0));
+        return listaBase;
     } catch (error) {
-        console.error('❌ [EVAL] Error al leer estudiantes:', error);
+        console.error('❌ Error al leer estudiantes:', error);
         return [];
     }
 }
@@ -431,16 +392,16 @@ function actualizarContadorEstudiantes() {
 }
 
 // ============================================
-// APLICAR DATOS SINCRONIZADOS
+// ✅ APLICAR DATOS SINCRONIZADOS
 // ============================================
 function aplicarDatosSincronizados() {
     try {
         const grupo = obtenerGrupoActual();
-        const gradoNum = normalizarGradoNumero(grupo.grado);
-        currentGrade = gradoNum || 3;
+        const gradoMap = { 'Primer Grado':1,'Segundo Grado':2,'Tercer Grado':3,'Cuarto Grado':4,'Quinto Grado':5,'Sexto Grado':6,'1ER':1,'2DO':2,'3ER':3,'4TO':4,'5TO':5,'6TO':6,'1':1,'2':2,'3':3,'4':4,'5':5,'6':6 };
+        const gradoNormalizado = normalizarTexto(grupo.grado);
+        currentGrade = gradoMap[gradoNormalizado] || gradoMap[grupo.grado] || 3;
         currentSection = grupo.seccion;
         currentTanda = grupo.tanda;
-
         const datosSync = localStorage.getItem('datosSincronizados');
         if (datosSync) {
             try { const datos = JSON.parse(datosSync); if (datos.anioEscolar) currentSchoolYear = datos.anioEscolar; } catch (e) {}
@@ -466,6 +427,7 @@ function actualizarInfoSincronizada() {
     if (yearInfo) yearInfo.textContent = '📅 ' + currentSchoolYear;
     if (schoolYearText) schoolYearText.textContent = currentSchoolYear;
 
+    // Contador de materias (chip #feriadosInfo)
     const feriadosInfo = document.getElementById('feriadosInfo');
     if (feriadosInfo) feriadosInfo.textContent = `📚 ${getMateriasForGrade(currentGrade).length} materias`;
 
@@ -483,7 +445,7 @@ function syncData(grade, section, year, tanda) {
 }
 
 // ============================================
-// MATERIAS / PERIODOS
+// FUNCIONES DE MATERIAS / PERIODOS
 // ============================================
 function getCurrentSchoolYear() {
     const now = new Date();
@@ -503,12 +465,15 @@ function getMateriasForGrade(grade) {
     });
     return materias;
 }
+
 function getPeriodsCount() { return DEFAULT_GRADE_CONFIG.periods.count || 4; }
 function getPeriodNames() { return DEFAULT_GRADE_CONFIG.periods.names || ['P1','P2','P3','P4']; }
+
+// Cuántas columnas finales tiene el grado: 1-2 => 2 (Final, RecFinal); 3-6 => 3 (Final, RecFinal, RecEsp)
 function getColumnasFinalesPorGrado(grade) { return grade >= 3 ? 3 : 2; }
 
 // ============================================
-// CLAVES LOCALSTORAGE (POR UID)
+// 💾 CLAVES PARA LOCALSTORAGE (USA UID ÚNICO)
 // ============================================
 function getClaveEvaluacion(uid, comp, periodo, esRP) {
     if (!uid) return null;
@@ -516,6 +481,7 @@ function getClaveEvaluacion(uid, comp, periodo, esRP) {
     const sufijo = esRP ? `rp${periodo}` : `p${periodo}`;
     return `eval|g${currentGrade}|s${currentSection}|uid${uid}|m${currentMonth}|c${comp}|${sufijo}|t${tandaLimpia}`;
 }
+
 function parsearClaveEvaluacion(key) {
     if (!key || !key.startsWith('eval|')) return null;
     let match = key.match(/^eval\|g(\d+)\|s([A-F])\|uid(.+?)\|m(\d+)\|c(\d+)\|(p|rp)(\d+)\|t(.+)$/);
@@ -526,6 +492,7 @@ function parsearClaveEvaluacion(key) {
     if (match) return { formato:'legacy', uid:match[1], materia:parseInt(match[2]), competencia:parseInt(match[3]), esRP:match[4]==='rp', periodo:parseInt(match[5]) };
     return null;
 }
+
 function getRecFinalClave(uid, materia) {
     if (!uid) return null;
     const tandaLimpia = (currentTanda || 'Matutina').replace(/\s+/g, '_');
@@ -538,7 +505,7 @@ function getRecEspecialClave(uid, materia) {
 }
 
 // ============================================
-// GUARDAR EN FIREBASE (MANUAL)
+// ☁️ GUARDAR EVALUACIÓN EN FIREBASE (MANUAL)
 // ============================================
 async function guardarEvaluacionEnFirebase() {
     const cedula = obtenerCedulaDocenteActual();
@@ -562,7 +529,7 @@ async function guardarEvaluacionEnFirebase() {
 }
 
 // ============================================
-// MODAL COMPLETO DE CALIFICACIONES
+// 👤 MODAL COMPLETO DE CALIFICACIONES (HORIZONTAL)
 // ============================================
 function mostrarModalEstudianteFila(row, nombre, uid) {
     const previo = document.getElementById('modalCalificacionesEstudiante');
@@ -594,9 +561,11 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
     const periodsCount = getPeriodsCount();
     const periodNames = getPeriodNames();
 
+    // Leer calificaciones de la materia actual para este estudiante
     const califActual = leerCalificacionesMateria(uid, currentMonth);
     const todasMaterias = leerTodasLasMaterias(uid);
 
+    // Calcular promedio general
     let sumaFinales = 0, contadorFinales = 0;
     todasMaterias.forEach(m => { if (m.final !== null) { sumaFinales += m.final; contadorFinales++; } });
     const promedioGeneral = contadorFinales > 0 ? Math.round(sumaFinales / contadorFinales) : null;
@@ -606,25 +575,30 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
     overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(10,20,40,0.75);backdrop-filter:blur(3px);display:flex;justify-content:center;align-items:flex-start;padding:25px 20px;z-index:99999;overflow-y:auto;';
 
     const box = document.createElement('div');
-    box.style.cssText = 'background:#fff;border-radius:16px;max-width:950px;width:100%;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.4),0 0 0 3px rgba(26,58,107,0.15);font-family:"Times New Roman",Times,serif;';
+    box.style.cssText = 'background:#fff;border-radius:16px;max-width:950px;width:100%;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.4),0 0 0 3px rgba(26,58,107,0.15);font-family:"Times New Roman",Times,serif;animation:slideDown 0.3s ease;';
 
+    // Header
     const header = document.createElement('div');
     header.style.cssText = 'background:linear-gradient(135deg,#1a3a6b 0%,#2a5a8b 100%);padding:14px 24px;display:flex;align-items:center;gap:14px;border-bottom:4px solid #ffd700;';
     header.innerHTML = `<span style="font-size:26px;">📚</span><div style="flex:1;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;"><div style="color:#ffd700;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Estudiante Nº ${row}</div><div style="color:#fff;font-size:17px;font-weight:700;">${nombreCompleto}</div></div>`;
     box.appendChild(header);
 
+    // Body grid 2 columnas
     const body = document.createElement('div');
     body.style.cssText = 'padding:20px 24px;display:grid;grid-template-columns:260px 1fr;gap:22px;align-items:start;';
 
+    // Columna izquierda
     const colIzq = document.createElement('div');
     colIzq.style.cssText = 'display:flex;flex-direction:column;gap:12px;';
 
+    // Foto
     const fotoCont = document.createElement('div');
     fotoCont.style.cssText = 'width:140px;height:140px;margin:0 auto;border:3px solid #1a3a6b;border-radius:14px;background:#f0f4fa;overflow:hidden;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(26,58,107,0.2);';
     if (fotoBase64) { const img = document.createElement('img'); img.src = fotoBase64; img.style.cssText = 'width:100%;height:100%;object-fit:cover;'; fotoCont.appendChild(img); }
     else { const ph = document.createElement('div'); ph.textContent = '📷'; ph.style.cssText = 'font-size:52px;color:#aabac8;'; fotoCont.appendChild(ph); }
     colIzq.appendChild(fotoCont);
 
+    // Datos
     const datos = [];
     if (idEstudiante) datos.push({ label: '🆔 ID', valor: idEstudiante });
     if (edad) datos.push({ label: '🎂 Edad', valor: edad });
@@ -637,6 +611,7 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
         colIzq.appendChild(linea);
     });
 
+    // Bloque final materia actual
     const finalActual = califActual.finalMateria;
     const colorFinal = finalActual === null ? '#6a8a9e' : (califActual.aprobada ? '#137333' : '#c5221f');
     const bgFinal = finalActual === null ? '#f0f4f8' : (califActual.aprobada ? '#e6f4ea' : '#fce8e6');
@@ -653,6 +628,7 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
     colIzq.appendChild(bloqueFinal);
     body.appendChild(colIzq);
 
+    // Columna derecha
     const colDer = document.createElement('div');
     colDer.style.cssText = 'display:flex;flex-direction:column;gap:16px;';
 
@@ -661,6 +637,7 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
     tituloMateria.innerHTML = `📖 Materia actual: <span style="color:#e65100;">${materiaActual.nombre.trim()}</span>`;
     colDer.appendChild(tituloMateria);
 
+    // Tabla actual
     const tablaActualDiv = document.createElement('div');
     tablaActualDiv.style.cssText = 'overflow-x:auto;';
     let htmlTabla = `<table style="width:100%;border-collapse:collapse;font-size:11px;font-family:'Times New Roman',Times,serif;"><thead><tr style="background:#1a3a6b;color:white;"><th style="padding:6px 4px;border:1px solid #0f2a52;text-align:center;">Competencia</th>`;
@@ -701,6 +678,7 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
         colDer.appendChild(recE);
     }
 
+    // Título todas las materias
     const tituloTodas = document.createElement('div');
     tituloTodas.style.cssText = 'font-size:12px;font-weight:700;color:#1a3a6b;text-transform:uppercase;letter-spacing:0.5px;padding:8px 12px;background:#e8f0f8;border-radius:8px;border-left:4px solid #1a3a6b;margin-top:6px;';
     tituloTodas.innerHTML = '🎓 Calificaciones de TODAS las materias';
@@ -743,6 +721,7 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
     body.appendChild(colDer);
     box.appendChild(body);
 
+    // Botones
     const barraBotones = document.createElement('div');
     barraBotones.style.cssText = 'display:flex;gap:12px;padding:0 24px 20px 24px;';
     const btnCerrar = document.createElement('button');
@@ -760,12 +739,17 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
 }
 
 // ============================================
-// LEER CALIFICACIONES (por UID)
+// 📚 LEER CALIFICACIONES (por UID con migración)
 // ============================================
 function leerCalificacionesMateria(uid, materiaIdx) {
     const resultado = { competencias: [], promedioCompetencias: [null,null,null], finalMateria: null, recuperacionFinal: null, recuperacionEspecial: null, aprobada: false, razon: 'incompleta' };
     if (!uid) return resultado;
     const periodsCount = getPeriodsCount();
+    // Buscar rowNum por uid (para fallback de claves viejas)
+    let rowNum = 0;
+    const estudiantes = obtenerEstudiantesDesdeRegistros();
+    const est = estudiantes.find(e => e.uid === uid);
+    if (est) rowNum = parseInt(est.orden) || 0;
 
     for (let c = 1; c <= 3; c++) {
         const comp = { numero: c, periodos: [], promedio: null };
@@ -819,7 +803,7 @@ function leerTodasLasMaterias(uid) {
 }
 
 // ============================================
-// BOTÓN GUARDAR EN NUBE + OCULTAR BOTONES
+// 🆕 INYECTAR BOTÓN DE GUARDADO EN NUBE
 // ============================================
 function inyectarBotonGuardarNube() {
     if (document.getElementById('btnGuardarNube')) return;
@@ -845,7 +829,7 @@ function ocultarBotonesInnecesarios() {
 }
 
 // ============================================
-// GENERAR TABLA PRINCIPAL (FORMATO POR GRADO)
+// GENERAR TABLA PRINCIPAL (FORMATO POR GRADO CORRECTO)
 // ============================================
 function generateEvaluationTable() {
     const container = document.getElementById('tabla-container');
@@ -858,8 +842,9 @@ function generateEvaluationTable() {
     const materiaActual = materias[currentMonth];
     const periodsCount = getPeriodsCount();
     const periodNames = getPeriodNames();
-    const columnasFinales = getColumnasFinalesPorGrado(currentGrade);
+    const columnasFinales = getColumnasFinalesPorGrado(currentGrade); // 2 o 3
 
+    // Estudiantes con orden normalizado
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     const mapaPorOrden = {};
     estudiantes.forEach(est => {
@@ -868,7 +853,9 @@ function generateEvaluationTable() {
     });
 
     let html = '<table><thead>';
+    // Fila 1: título de materia
     html += `<tr><th colspan="${1 + periodsCount * 2 * 3 + 3 + columnasFinales}" class="att-week-header-${(currentMonth % 6) + 1}" style="font-size:12px;text-align:center;">📖 ${materiaActual.nombre}</th></tr>`;
+    // Fila 2: competencias + promedios + columnas finales
     html += '<tr>';
     html += `<th rowspan="2" style="width:35px;">Nº</th>`;
     for (let c = 1; c <= 3; c++) {
@@ -880,6 +867,7 @@ function generateEvaluationTable() {
     html += `<th rowspan="2" class="att-day-header">Recuperación final</th>`;
     if (columnasFinales === 3) html += `<th rowspan="2" class="att-day-header">Recuperación especial</th>`;
     html += '</tr>';
+    // Fila 3: periodos + promedios C1/C2/C3
     html += '<tr>';
     for (let c = 1; c <= 3; c++) {
         for (let p = 1; p <= periodsCount; p++) {
@@ -913,6 +901,7 @@ function generateEvaluationTable() {
             }
         }
 
+        // Promedios por competencia + final + recuperaciones
         if (!tieneEstudiante) {
             html += `<td><input type="text" class="att-summary-input" id="avg-c1-r${row}-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
             html += `<td><input type="text" class="att-summary-input" id="avg-c2-r${row}-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
@@ -931,6 +920,7 @@ function generateEvaluationTable() {
         html += '</tr>';
     }
 
+    // Fila totales
     html += `<tr class="total-row"><td>Total</td>`;
     for (let c = 1; c <= 3; c++) {
         for (let p = 1; p <= periodsCount; p++) {
@@ -957,6 +947,7 @@ function generateEvaluationTable() {
     document.getElementById('rowCountDisplay').textContent = `Filas: ${totalRows}`;
     actualizarContadorEstudiantes();
 
+    // Llenar selector de materias
     const sel = document.getElementById('monthSelector');
     if (sel) {
         sel.innerHTML = '';
@@ -968,8 +959,10 @@ function generateEvaluationTable() {
         });
     }
 
+    // Adjuntar listeners de recuperaciones
     attachRecoveryListeners();
 
+    // Cargar datos y calcular
     cargarDatosEvaluacion();
     actualizarInfoSincronizada();
     for (let row = 1; row <= totalRows; row++) calculateRowEval(row, currentMonth);
@@ -981,7 +974,7 @@ function generateEvaluationTable() {
 }
 
 // ============================================
-// BLOQUEAR FILAS SIN ESTUDIANTES
+// 🔒 BLOQUEAR FILAS SIN ESTUDIANTES
 // ============================================
 function bloquearFilasSinEstudiantes() {
     const estudiantes = obtenerEstudiantesDesdeRegistros();
@@ -1021,7 +1014,7 @@ function bloquearFilasSinEstudiantes() {
 }
 
 // ============================================
-// VALIDACIÓN Y GUARDADO LOCAL
+// VALIDACIÓN Y GUARDADO LOCAL (POR UID) + AUTO-GUARDADO
 // ============================================
 function validateEval(input, row, month) {
     if (input.classList.contains('att-bloqueado')) { input.value = '-'; return; }
@@ -1126,10 +1119,12 @@ function guardarDatosEvaluacion(month) {
     });
 }
 
+// ✅ CARGAR DATOS CON MIGRACIÓN AUTOMÁTICA (orden → uid)
 function cargarDatosEvaluacion() {
     const cedula = obtenerCedulaDocenteActual();
     let datosCargadosDeFirebase = false;
 
+    // 1) Intentar Firebase
     if (window.__datosFirebase && window.__datosFirebase.listo && cedula) {
         const datosEval = window.__datosFirebase.evaluaciones && window.__datosFirebase.evaluaciones[cedula];
         if (datosEval && Array.isArray(datosEval.registros)) {
@@ -1159,6 +1154,7 @@ function cargarDatosEvaluacion() {
         }
     }
 
+    // 2) Fallback localStorage
     if (!datosCargadosDeFirebase) {
         document.querySelectorAll('.att-day-input[data-uid]').forEach(input => {
             const uid = input.dataset.uid;
@@ -1183,7 +1179,7 @@ function cargarDatosEvaluacion() {
 }
 
 // ============================================
-// LISTENERS RECUPERACIONES (VALIDACIÓN >= FINAL)
+// LISTENERS PARA RECUPERACIONES (validación >= Final)
 // ============================================
 function attachRecoveryListeners() {
     document.querySelectorAll('td.rec-final-input, td.rec-especial-input').forEach(cell => {
@@ -1228,7 +1224,9 @@ function validarRecuperacion(cell) {
         return;
     }
     let num = parseInt(val, 10); if (isNaN(num)) num = 0; if (num > 100) num = 100;
+
     if (finalNum !== null && num < finalNum) {
+        // Revertir
         const anterior = parseInt(cell.dataset.lastValidValue || '0', 10) || 0;
         cell.innerText = anterior >= finalNum ? String(anterior) : '';
         cell.dataset.lastValidValue = anterior >= finalNum ? String(anterior) : '0';
@@ -1264,7 +1262,7 @@ function cambiarMes() {
 }
 
 // ============================================
-// NAVEGACIÓN TECLADO
+// NAVEGACIÓN CON TECLADO
 // ============================================
 function handleEvalNav(e) {
     if (!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(e.key)) return;
@@ -1314,12 +1312,6 @@ function diagnosticarSincronizacion() {
     if (window.__datosFirebase && window.__datosFirebase.estudiantes && cedula) {
         const doc = window.__datosFirebase.estudiantes[cedula];
         console.log('📋 Estudiantes en Firebase:', doc ? (doc.lista ? doc.lista.length : 0) : 'NO EXISTE');
-        if (doc && doc.lista && doc.lista.length > 0) {
-            console.log('📋 Primeros 3 (Firebase):', doc.lista.slice(0, 3).map(e => ({
-                orden: e.orden, grado: e.grado, seccion: e.seccion, tanda: e.tanda,
-                nombre: `${e.nombre || ''} ${e.apellido || ''}`.trim()
-            })));
-        }
     }
     console.log('📋 Estudiantes filtrados (obtenerEstudiantesDesdeRegistros):', obtenerEstudiantesDesdeRegistros().length);
     console.log('========== FIN ==========');
@@ -1355,10 +1347,9 @@ window.obtenerNombreDocente = obtenerNombreDocente;
 window.leerCalificacionesMateria = leerCalificacionesMateria;
 window.leerTodasLasMaterias = leerTodasLasMaterias;
 window.mostrarModalEstudianteFila = mostrarModalEstudianteFila;
-window.normalizarGradoNumero = normalizarGradoNumero;
 
 // ============================================
-// INICIALIZACIÓN
+// 🛡️ INICIALIZACIÓN A PRUEBA DE BALAS
 // ============================================
 function iniciarSistemaEvaluacion() {
     console.log('🚀 [EVALUACIÓN] Iniciando sistema...');
@@ -1405,9 +1396,7 @@ function iniciarSistemaEvaluacion() {
             const lista = window.__datosFirebase.estudiantes[cedulaDocente]?.lista || [];
             const filtrados = lista.filter(est => {
                 const grupo = obtenerGrupoActual();
-                const gNum = normalizarGradoNumero(est.grado);
-                const gAct = normalizarGradoNumero(grupo.grado);
-                return gNum === gAct && normalizarTexto(est.seccion) === normalizarTexto(grupo.seccion) && (!normalizarTexto(est.tanda) || normalizarTexto(est.tanda) === normalizarTexto(grupo.tanda));
+                return normalizarTexto(est.grado) === normalizarTexto(grupo.grado) && normalizarTexto(est.seccion) === normalizarTexto(grupo.seccion) && (!normalizarTexto(est.tanda) || normalizarTexto(est.tanda) === normalizarTexto(grupo.tanda));
             });
             hashFirebase = filtrados.length + '|' + filtrados.map(r => (r.uid || r.orden || '')).join(',');
         }
@@ -1418,11 +1407,7 @@ function iniciarSistemaEvaluacion() {
                 const registros = JSON.parse(stored);
                 if (Array.isArray(registros)) {
                     const grupo = obtenerGrupoActual();
-                    const gAct = normalizarGradoNumero(grupo.grado);
-                    const filtrados = registros.filter(r => {
-                        const gNum = normalizarGradoNumero(r.grado);
-                        return gNum === gAct && normalizarTexto(r.seccion) === normalizarTexto(grupo.seccion) && (!normalizarTexto(r.tanda) || normalizarTexto(r.tanda) === normalizarTexto(grupo.tanda));
-                    });
+                    const filtrados = registros.filter(r => normalizarTexto(r.grado) === normalizarTexto(grupo.grado) && normalizarTexto(r.seccion) === normalizarTexto(grupo.seccion) && (!normalizarTexto(r.tanda) || normalizarTexto(r.tanda) === normalizarTexto(grupo.tanda)));
                     hashLocal = filtrados.length + '|' + filtrados.map(r => (r.uid || r.orden || '')).join(',');
                 }
             } catch (e) {}
@@ -1443,30 +1428,6 @@ function iniciarSistemaEvaluacion() {
     }, 3000);
 
     setTimeout(diagnosticarSincronizacion, 2000);
-
-    setTimeout(() => {
-        console.log('===== DIAGNÓSTICO ESTUDIANTES =====');
-        console.log('__datosFirebase.listo:', window.__datosFirebase?.listo);
-        console.log('Cédula:', obtenerCedulaDocenteActual());
-        const ced = obtenerCedulaDocenteActual();
-        if (ced && window.__datosFirebase?.estudiantes?.[ced]) {
-            const doc = window.__datosFirebase.estudiantes[ced];
-            console.log('Doc en Firebase:', {
-                grado: doc.grado, seccion: doc.seccion, tanda: doc.tanda,
-                totalLista: doc.lista?.length,
-                primeros3: doc.lista?.slice(0, 3).map(e => ({
-                    orden: e.orden, grado: e.grado, seccion: e.seccion, tanda: e.tanda,
-                    nombre: `${e.nombre || ''} ${e.apellido || ''}`.trim()
-                }))
-            });
-        } else {
-            console.log('❌ No hay doc de estudiantes en Firebase para la cédula');
-        }
-        console.log('Grupo actual:', obtenerGrupoActual());
-        console.log('Estudiantes filtrados:', obtenerEstudiantesDesdeRegistros().length);
-        console.log('===================================');
-    }, 3000);
-
     console.log('✅ [EVALUACIÓN] Inicialización completada.');
     console.log('🔄 [AUTO-GUARDADO] Activo: cada 15 segundos con cambios pendientes.');
 }
