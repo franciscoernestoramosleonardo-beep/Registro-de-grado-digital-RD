@@ -1,10 +1,10 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN FINAL CON AUTO-GUARDADO
-✅ GUARDADO AUTOMÁTICO EN FIREBASE CADA 15 SEGUNDOS (DEBOUNCE)
+ASISTENCIA.JS - VERSIÓN FINAL
+✅ NOMBRE DEL DOCENTE DENTRO DE LA HOJA CARTA
+✅ SIN BOTONES DE AGREGAR/ELIMINAR FILA
+✅ AUTO-GUARDADO EN FIREBASE CADA 15 SEGUNDOS
 ✅ GUARDADO AL CAMBIAR DE MES Y AL CERRAR PESTAÑA
-✅ NUNCA SE PIERDE EL TRABAJO DEL DOCENTE
-✅ BANNER SUPERIOR CON NOMBRE DEL DOCENTE
 ✅ MIGRACIÓN AUTOMÁTICA: orden → uid
 ✅ LA ASISTENCIA VIAJA CON EL ESTUDIANTE (usa UID)
 ============================================
@@ -21,8 +21,8 @@ let currentSection = 'A';
 let currentTanda = 'Matutina';
 let _grupoAnterior = '';
 let _ultimoHashRegistros = '';
-let _timerAutoGuardado = null; // ✅ Timer para debounce del auto-guardado
-let _datosModificados = false; // ✅ Flag para saber si hay cambios pendientes
+let _timerAutoGuardado = null;
+let _datosModificados = false;
 
 const MESES = [
     'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
@@ -61,7 +61,6 @@ function obtenerNombreDocente() {
         const cedula = obtenerCedulaDocenteActual();
         if (!cedula) return 'Docente';
         
-        // 1. Buscar en colección "codigos"
         if (window.__datosFirebase && window.__datosFirebase.codigos) {
             const cod = window.__datosFirebase.codigos.find(c => 
                 String(c.cedula || '').trim() === cedula
@@ -69,7 +68,6 @@ function obtenerNombreDocente() {
             if (cod && cod.nombre) return String(cod.nombre).trim().toUpperCase();
         }
         
-        // 2. Buscar en colección "contrasenas"
         if (window.__datosFirebase && window.__datosFirebase.contrasenas) {
             const con = window.__datosFirebase.contrasenas.find(c => 
                 String(c.cedula || '').trim() === cedula
@@ -77,7 +75,6 @@ function obtenerNombreDocente() {
             if (con && con.nombre) return String(con.nombre).trim().toUpperCase();
         }
         
-        // 3. Buscar en sesión activa
         const sesionRaw = sessionStorage.getItem('minerd_session_activa');
         if (sesionRaw) {
             const sesion = JSON.parse(sesionRaw);
@@ -91,89 +88,92 @@ function obtenerNombreDocente() {
 }
 
 // ============================================
-// 🆕 INYECTAR BANNER SUPERIOR CON NOMBRE DEL DOCENTE
+// 🆕 INYECTAR INFO DEL DOCENTE DENTRO DE LA HOJA
+// (Justo debajo del título, integrado en el diseño)
 // ============================================
-function inyectarBannerDocente() {
-    if (document.getElementById('bannerDocente')) return;
+function inyectarInfoDocenteEnHoja() {
+    if (document.getElementById('infoDocenteHoja')) return;
     
     const nombreDocente = obtenerNombreDocente();
     const cedula = obtenerCedulaDocenteActual() || '---';
     const grupo = obtenerGrupoActual();
     
-    const banner = document.createElement('div');
-    banner.id = 'bannerDocente';
-    banner.style.cssText = `
-        width: 100%;
-        max-width: 11.5in;
-        margin: 0 auto 10px auto;
-        padding: 12px 20px;
-        background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%);
-        border-radius: 10px;
+    const infoDocente = document.createElement('div');
+    infoDocente.id = 'infoDocenteHoja';
+    infoDocente.style.cssText = `
         display: flex;
         justify-content: space-between;
         align-items: center;
+        margin: 10px 0 12px 0;
+        padding: 10px 14px;
+        background: linear-gradient(135deg, #f0f4f8 0%, #e8edf5 100%);
+        border-radius: 8px;
+        border-left: 4px solid #1a3a6b;
+        border-right: 4px solid #ffd700;
         flex-wrap: wrap;
         gap: 10px;
-        box-shadow: 0 4px 15px rgba(26, 58, 107, 0.25);
         font-family: 'Times New Roman', Times, serif;
-        border: 2px solid #ffd700;
     `;
     
-    banner.innerHTML = `
-        <div style="display: flex; align-items: center; gap: 12px; flex: 1;">
-            <div style="width: 45px; height: 45px; background: #ffd700; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.2);">
+    infoDocente.innerHTML = `
+        <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 200px;">
+            <div style="width: 38px; height: 38px; background: #1a3a6b; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #ffd700; box-shadow: 0 2px 6px rgba(0,0,0,0.15); flex-shrink: 0;">
                 👨‍🏫
             </div>
             <div>
-                <div style="color: #ffd700; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;">Docente Asignado</div>
-                <div style="color: #ffffff; font-size: 16px; font-weight: 700; letter-spacing: 0.5px;">${nombreDocente}</div>
-                <div style="color: rgba(255,255,255,0.7); font-size: 11px; margin-top: 2px;">📋 ${cedula}</div>
+                <div style="color: #6c757d; font-size: 9px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;">Docente Asignado</div>
+                <div style="color: #1a2a4a; font-size: 14px; font-weight: 700; letter-spacing: 0.5px;">${nombreDocente}</div>
+                <div style="color: #4a6a8a; font-size: 10px; margin-top: 1px;">📋 Cédula: ${cedula}</div>
             </div>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <div style="background: rgba(255,255,255,0.15); padding: 6px 12px; border-radius: 6px; color: white; font-size: 11px; font-weight: 600; border: 1px solid rgba(255,255,255,0.2);">
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <div style="background: #1a3a6b; padding: 5px 10px; border-radius: 5px; color: white; font-size: 10px; font-weight: 600;">
                 📚 ${grupo.grado}
             </div>
-            <div style="background: rgba(255,255,255,0.15); padding: 6px 12px; border-radius: 6px; color: white; font-size: 11px; font-weight: 600; border: 1px solid rgba(255,255,255,0.2);">
+            <div style="background: #2a5a8b; padding: 5px 10px; border-radius: 5px; color: white; font-size: 10px; font-weight: 600;">
                 📝 Sec. ${grupo.seccion}
             </div>
-            <div style="background: rgba(255,255,255,0.15); padding: 6px 12px; border-radius: 6px; color: white; font-size: 11px; font-weight: 600; border: 1px solid rgba(255,255,255,0.2);">
+            <div style="background: #3a6a9b; padding: 5px 10px; border-radius: 5px; color: white; font-size: 10px; font-weight: 600;">
                 🕐 ${grupo.tanda}
             </div>
         </div>
     `;
     
-    // Insertar antes del .carta-page
+    // Insertar DENTRO del .carta-page, justo después del título
     const cartaPage = document.querySelector('.carta-page');
-    if (cartaPage && cartaPage.parentNode) {
-        cartaPage.parentNode.insertBefore(banner, cartaPage);
-    } else {
-        document.body.insertBefore(banner, document.body.firstChild);
+    const titulo = cartaPage ? cartaPage.querySelector('.page-title') : null;
+    
+    if (titulo && titulo.parentNode) {
+        titulo.parentNode.insertBefore(infoDocente, titulo.nextSibling);
+    } else if (cartaPage) {
+        cartaPage.insertBefore(infoDocente, cartaPage.firstChild);
     }
     
-    // Estilos responsive para el banner
-    if (!document.getElementById('bannerDocenteStyles')) {
+    // Estilos responsive y de impresión
+    if (!document.getElementById('infoDocenteHojaStyles')) {
         const style = document.createElement('style');
-        style.id = 'bannerDocenteStyles';
+        style.id = 'infoDocenteHojaStyles';
         style.textContent = `
             @media screen and (max-width: 768px) {
-                #bannerDocente { padding: 10px 14px; }
-                #bannerDocente > div:first-child > div:last-child > div:nth-child(2) { font-size: 14px !important; }
-                #bannerDocente > div:first-child > div:first-child { width: 38px !important; height: 38px !important; font-size: 18px !important; }
+                #infoDocenteHoja { padding: 8px 10px; }
+                #infoDocenteHoja > div:first-child > div:last-child > div:nth-child(2) { font-size: 12px !important; }
+                #infoDocenteHoja > div:first-child > div:first-child { width: 32px !important; height: 32px !important; font-size: 16px !important; }
             }
             @media screen and (max-width: 480px) {
-                #bannerDocente { flex-direction: column; align-items: flex-start; }
-                #bannerDocente > div:first-child > div:last-child > div:nth-child(2) { font-size: 13px !important; }
+                #infoDocenteHoja { flex-direction: column; align-items: flex-start; }
             }
             @media print {
-                #bannerDocente { 
-                    background: white !important; 
-                    color: black !important; 
-                    border: 2px solid #1a3a6b !important;
-                    box-shadow: none !important;
+                #infoDocenteHoja { 
+                    background: #f5f5f5 !important; 
+                    border-left: 3px solid #000 !important;
+                    border-right: 3px solid #000 !important;
+                    -webkit-print-color-adjust: exact !important;
+                    print-color-adjust: exact !important;
                 }
-                #bannerDocente * { color: black !important; }
-                #bannerDocente > div:first-child > div:first-child { background: #1a3a6b !important; }
+                #infoDocenteHoja > div:last-child > div {
+                    -webkit-print-color-adjust: exact !important;
+                    print-color-adjust: exact !important;
+                }
             }
         `;
         document.head.appendChild(style);
@@ -186,19 +186,17 @@ function inyectarBannerDocente() {
 function programarAutoGuardado() {
     _datosModificados = true;
     
-    // Limpiar timer anterior
     if (_timerAutoGuardado) {
         clearTimeout(_timerAutoGuardado);
     }
     
-    // Programar nuevo guardado en 15 segundos
     _timerAutoGuardado = setTimeout(() => {
         if (_datosModificados) {
-            console.log('⏰ [AUTO-GUARDADO] Ejecutando guardado automático en Firebase...');
+            console.log('⏰ [AUTO-GUARDADO] Ejecutando guardado automático...');
             ejecutarGuardadoSilencioso();
             _datosModificados = false;
         }
-    }, 15000); // 15 segundos de debounce
+    }, 15000);
 }
 
 async function ejecutarGuardadoSilencioso() {
@@ -243,10 +241,8 @@ async function ejecutarGuardadoSilencioso() {
             const resultado = await window.guardarAsistenciaFirebase(cedula, payload);
             if (resultado.exito) {
                 console.log(`✅ [AUTO-GUARDADO] ${registrosMesActual.length} registros guardados en Firebase a las ${new Date().toLocaleTimeString()}`);
-                // Actualizar indicador visual
                 actualizarIndicadorAutoGuardado(true);
             } else {
-                console.warn('⚠️ [AUTO-GUARDADO] Error:', resultado.mensaje);
                 actualizarIndicadorAutoGuardado(false);
             }
         }
@@ -256,9 +252,6 @@ async function ejecutarGuardadoSilencioso() {
     }
 }
 
-// ============================================
-// 🆕 INDICADOR VISUAL DE AUTO-GUARDADO
-// ============================================
 function actualizarIndicadorAutoGuardado(exito) {
     let indicador = document.getElementById('indicadorAutoGuardado');
     if (!indicador) {
@@ -282,7 +275,6 @@ function actualizarIndicadorAutoGuardado(exito) {
         indicador.style.color = '#c62828';
     }
     
-    // Desvanecer después de 5 segundos
     setTimeout(() => {
         if (indicador && indicador.parentNode) {
             indicador.style.opacity = '0.6';
@@ -490,6 +482,13 @@ function actualizarInfoSincronizada() {
     if (schoolYearText) schoolYearText.textContent = currentSchoolYear;
     
     actualizarContadorFeriados();
+    
+    // ✅ Actualizar también el info del docente en la hoja
+    const infoDocente = document.getElementById('infoDocenteHoja');
+    if (infoDocente) {
+        infoDocente.remove();
+        inyectarInfoDocenteEnHoja();
+    }
 }
 
 function syncData(grade, section, year, tanda) {
@@ -623,7 +622,7 @@ function getNoLaborablesStorageKey() {
 async function guardarAsistenciaEnFirebase() {
     const cedula = obtenerCedulaDocenteActual();
     if (!cedula) {
-        mostrarToast('⚠️ No se detectó la cédula del docente. Inicie sesión.');
+        mostrarToast('⚠️ No se detectó la cédula del docente.');
         return;
     }
 
@@ -632,7 +631,6 @@ async function guardarAsistenciaEnFirebase() {
     if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Guardando...'; }
 
     try {
-        // Cancelar auto-guardado pendiente
         if (_timerAutoGuardado) {
             clearTimeout(_timerAutoGuardado);
             _timerAutoGuardado = null;
@@ -646,7 +644,7 @@ async function guardarAsistenciaEnFirebase() {
         actualizarIndicadorAutoGuardado(true);
     } catch (error) {
         console.error('❌ Error guardando en Firebase:', error);
-        mostrarToast('❌ Error de conexión al guardar en la nube.');
+        mostrarToast('❌ Error de conexión al guardar.');
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = '☁️ Guardar en Nube'; }
     }
@@ -806,6 +804,7 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
 
 // ============================================
 // 🆕 INYECTAR BOTÓN DE GUARDADO EN NUBE
+// (Ya NO inyecta los botones de agregar/eliminar fila)
 // ============================================
 function inyectarBotonGuardarNube() {
     if (document.getElementById('btnGuardarNube')) return;
@@ -819,14 +818,19 @@ function inyectarBotonGuardarNube() {
         btn.onmouseover = () => { btn.style.transform = 'translateY(-2px)'; btn.style.boxShadow = '0 6px 20px rgba(111, 66, 193, 0.4)'; };
         btn.onmouseout = () => { btn.style.transform = 'translateY(0)'; btn.style.boxShadow = '0 2px 8px rgba(111, 66, 193, 0.3)'; };
         btn.onclick = guardarAsistenciaEnFirebase;
-        
-        const deleteBtn = document.getElementById('deleteRowBtn');
-        if (deleteBtn && deleteBtn.parentNode === rowControls) {
-            deleteBtn.parentNode.insertBefore(btn, deleteBtn.nextSibling);
-        } else {
-            rowControls.appendChild(btn);
-        }
+        rowControls.appendChild(btn);
     }
+}
+
+// ============================================
+// 🆕 OCULTAR BOTONES DE AGREGAR/ELIMINAR FILA
+// (Los ocultamos visualmente sin romper el HTML)
+// ============================================
+function ocultarBotonesInnecesarios() {
+    const addBtn = document.getElementById('addRowBtn');
+    const delBtn = document.getElementById('deleteRowBtn');
+    if (addBtn) addBtn.style.display = 'none';
+    if (delBtn) delBtn.style.display = 'none';
 }
 
 // ============================================
@@ -958,6 +962,7 @@ function generateAttendanceTable() {
     bloquearFilasSinEstudiantes();
     
     inyectarBotonGuardarNube();
+    ocultarBotonesInnecesarios(); // ✅ Ocultar botones de agregar/eliminar
 }
 
 // ============================================
@@ -1042,7 +1047,6 @@ function validateAtt(input, row, month) {
     calculateWorkedDays();
     guardarDatosAsistencia(month);
     
-    // ✅ NUEVO: Programar auto-guardado en Firebase
     programarAutoGuardado();
 }
 
@@ -1222,11 +1226,9 @@ function cargarDiasNoLaborablesGuardados() {
     } catch (e) { console.warn('⚠️ Error cargando días no laborables:', e); }
 }
 
-// ✅ CAMBIAR MES: Guardar antes de cambiar
 function cambiarMes() {
-    // ✅ Guardar en Firebase ANTES de cambiar de mes
     if (_datosModificados) {
-        console.log('💾 [CAMBIO MES] Guardando datos pendientes antes de cambiar...');
+        console.log('💾 [CAMBIO MES] Guardando datos pendientes...');
         ejecutarGuardadoSilencioso();
         _datosModificados = false;
         if (_timerAutoGuardado) {
@@ -1269,9 +1271,6 @@ function handleAttNav(e) {
         }
     }
 }
-
-function addRow() { mostrarToast('ℹ️ El sistema mantiene 45 filas fijas basadas en el orden.'); }
-function deleteRow() { mostrarToast('ℹ️ El sistema mantiene 45 filas fijas basadas en el orden.'); }
 
 function mostrarToast(mensaje) {
     const toastAnterior = document.querySelector('.toast-mensaje-asistencia');
@@ -1407,7 +1406,7 @@ function guardarDiasSeleccionados() {
             actualizarListaNoLaborables([]);
             cerrarModalCalendario();
             recalcularTodo();
-            programarAutoGuardado(); // ✅ Auto-guardar cambio
+            programarAutoGuardado();
         }
         return;
     }
@@ -1416,7 +1415,7 @@ function guardarDiasSeleccionados() {
     actualizarListaNoLaborables(diasSeleccionadosTemp);
     cerrarModalCalendario();
     alert(`✅ ${diasSeleccionadosTemp.length} días no laborables guardados.`);
-    programarAutoGuardado(); // ✅ Auto-guardar cambio
+    programarAutoGuardado();
 }
 
 function cerrarModalCalendario() {
@@ -1627,7 +1626,6 @@ function diagnosticarSincronizacion() {
 function forzarSincronizacion() {
     aplicarDatosSincronizados();
     generateAttendanceTable();
-    inyectarBannerDocente(); // ✅ Refrescar banner también
     mostrarToast('🔄 Sincronización forzada completada');
 }
 
@@ -1638,8 +1636,6 @@ window.syncData = syncData;
 window.aplicarDatosSincronizados = aplicarDatosSincronizados;
 window.actualizarInfoSincronizada = actualizarInfoSincronizada;
 window.cambiarMes = cambiarMes;
-window.addRow = addRow;
-window.deleteRow = deleteRow;
 window.seleccionarDiasNoLaborables = seleccionarDiasNoLaborables;
 window.limpiarDiasNoLaborables = limpiarDiasNoLaborables;
 window.forzarSincronizacion = forzarSincronizacion;
@@ -1672,35 +1668,24 @@ function iniciarSistemaAsistencia() {
     const monthSelector = document.getElementById('monthSelector');
     if (monthSelector) monthSelector.value = currentMonth;
     
-    const addBtn = document.getElementById('addRowBtn');
-    const delBtn = document.getElementById('deleteRowBtn');
+    // ✅ Ya NO se asignan eventos a addRowBtn y deleteRowBtn
     const selBtn = document.getElementById('seleccionarDiasBtn');
     const cleanBtn = document.getElementById('limpiarDiasBtn');
-    
-    if (addBtn) addBtn.addEventListener('click', addRow);
-    if (delBtn) delBtn.addEventListener('click', deleteRow);
     if (selBtn) selBtn.addEventListener('click', seleccionarDiasNoLaborables);
     if (cleanBtn) cleanBtn.addEventListener('click', limpiarDiasNoLaborables);
     
-    // ✅ NUEVO: Inyectar banner del docente
-    inyectarBannerDocente();
-    
     generateAttendanceTable();
     
-    // ✅ GUARDADO AL CERRAR PESTAÑA (Firebase + LocalStorage)
+    // ✅ Inyectar info del docente DENTRO de la hoja
+    inyectarInfoDocenteEnHoja();
+    
     window.addEventListener('beforeunload', () => {
         guardarDatosAsistencia(currentMonth);
         if (_datosModificados) {
-            // Usar sendBeacon para garantizar que se envíe aunque se cierre la pestaña
-            const cedula = obtenerCedulaDocenteActual();
-            if (cedula && navigator.sendBeacon) {
-                // Fallback: guardar localmente como último recurso
-                console.log('💾 [CIERRE] Guardando datos locales antes de cerrar...');
-            }
+            console.log('💾 [CIERRE] Guardando datos locales antes de cerrar...');
         }
     });
     
-    // ✅ GUARDADO AL CAMBIAR VISIBILIDAD (cambiar de pestaña)
     document.addEventListener('visibilitychange', () => { 
         if (document.visibilityState === 'hidden') {
             guardarDatosAsistencia(currentMonth);
@@ -1717,7 +1702,6 @@ function iniciarSistemaAsistencia() {
             console.log('🔄 [ASISTENCIA] Datos actualizados en Firebase en tiempo real.');
             aplicarDatosSincronizados();
             generateAttendanceTable();
-            inyectarBannerDocente(); // ✅ Refrescar banner si cambió el docente
         }
     });
 
@@ -1803,4 +1787,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - Auto-guardado cada 15s + Banner docente');
+console.log('📚 ASISTENCIA.js cargado - Info docente en hoja + Sin botones agregar/eliminar');
