@@ -51,13 +51,14 @@ async function inicializarFirebase() {
         const maxIntentos = 50;
         
         while (intentos < maxIntentos) {
-            if (window.__datosFirebase && window.__datosFirebase.listo) {
-                console.log('✅ Firebase centralizado ya está listo. Usando sus datos.');
-                
-                if (window.db) {
-                    db = window.db;
-                    console.log('✅ Instancia de Firestore reutilizada del módulo centralizado.');
-                }
+            // ✅ MOVEMOS LA ASIGNACIÓN DE db DENTRO DEL BUCLE
+            if (window.db) {
+                db = window.db;
+                console.log('✅ Instancia de Firestore reutilizada del módulo centralizado.');
+            }
+            
+            if (window.__datosFirebase && window.__datosFirebase.listo && db) {
+                console.log('✅ Firebase centralizado COMPLETAMENTE listo.');
                 return true;
             }
             
