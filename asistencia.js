@@ -1,13 +1,13 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN FINAL CON UID (IDENTIFICADOR ÚNICO)
+ASISTENCIA.JS - VERSIÓN FINAL CON UID + MIGRACIÓN AUTOMÁTICA
 ✅ LECTURA Y ESCRITURA DIRECTA EN FIRESTORE (Colección "asistencia")
 ✅ LA ASISTENCIA VIAJA CON EL ESTUDIANTE (usa UID, no orden)
+✅ MIGRACIÓN AUTOMÁTICA: Lee datos viejos con 'orden' y los mapea al UID actual
 ✅ DESBLOQUEO DE FILAS BASADO ESTRICTAMENTE EN 'orden'
 ✅ SINCRONIZACIÓN DUAL (FIREBASE + LOCALSTORAGE) CADA 3 SEGUNDOS
 ✅ BOTÓN DINÁMICO "☁️ GUARDAR EN NUBE" INYECTADO EN LA INTERFAZ
 ✅ INICIALIZACIÓN A PRUEBA DE BALAS (Espera a firebaseDatosListos)
-✅ COMPATIBLE CON MIGRACIÓN DE DATOS VIEJOS (formato orden → UID)
 ============================================
 */
 
@@ -150,7 +150,6 @@ function obtenerEstudiantesDesdeRegistros() {
         const seccionActual = normalizarTexto(grupo.seccion);
         const tandaActual = normalizarTexto(grupo.tanda);
 
-        // 1️⃣ PRIORIDAD: Leer desde Firebase en vivo
         if (window.__datosFirebase && window.__datosFirebase.listo && window.__datosFirebase.estudiantes) {
             if (cedulaDocente && window.__datosFirebase.estudiantes[cedulaDocente]) {
                 const lista = window.__datosFirebase.estudiantes[cedulaDocente].lista || [];
@@ -167,7 +166,6 @@ function obtenerEstudiantesDesdeRegistros() {
             }
         }
 
-        // 2️⃣ FALLBACK: Leer desde localStorage
         const stored = localStorage.getItem('registrosSigerd');
         if (stored) {
             const registros = JSON.parse(stored);
@@ -354,26 +352,22 @@ function actualizarContadorFeriados() {
 function getClaveAsistencia(uid, dia, mes) {
     if (!uid) return null;
     const tandaLimpia = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-    // ✅ Formato con UID: att|g3|sA|uidXXXXX|d5|m0|tMatutina
     return `att|g${currentGrade}|s${currentSection}|uid${uid}|d${dia}|m${mes}|t${tandaLimpia}`;
 }
 
 function parsearClaveAsistencia(key) {
     if (!key || !key.startsWith('att')) return null;
     
-    // NUEVO formato con UID: att|g3|sA|uidXXXXX|d5|m0|tMatutina
     let match = key.match(/^att\|g(\d+)\|s([A-F])\|uid(.+?)\|d(\d+)\|m(\d+)\|t(.+)$/);
     if (match) {
         return { formato: 'nuevo_uid', grado: parseInt(match[1]), seccion: match[2], uid: match[3], dia: parseInt(match[4]), mes: parseInt(match[5]), tanda: match[6] };
     }
     
-    // Formato viejo con orden (para migración): att|g3|sA|ord5|d5|m0|tMatutina
     match = key.match(/^att\|g(\d+)\|s([A-F])\|ord(\d+)\|d(\d+)\|m(\d+)\|t(.+)$/);
     if (match) {
         return { formato: 'viejo_orden', grado: parseInt(match[1]), seccion: match[2], orden: parseInt(match[3]), dia: parseInt(match[4]), mes: parseInt(match[5]), tanda: match[6] };
     }
     
-    // Formato muy viejo (legacy): att_uid123_d5_m0
     match = key.match(/^att_(.+)_d(\d+)_m(\d+)$/);
     if (match) {
         return { formato: 'legacy', uid: match[1], dia: parseInt(match[2]), mes: parseInt(match[3]) };
@@ -403,13 +397,13 @@ async function guardarAsistenciaEnFirebase() {
         const registrosMesActual = [];
         const inputs = document.querySelectorAll('.att-day-input[data-uid]');
         inputs.forEach(input => {
-            const uid = input.dataset.uid; // ✅ UID único
+            const uid = input.dataset.uid;
             const dia = parseInt(input.dataset.dia);
             const mes = parseInt(input.dataset.mes);
             const valor = input.value.toUpperCase().trim();
             
             if (uid && dia && mes !== undefined && valor && valor !== '-' && !input.classList.contains('att-bloqueado')) {
-                registrosMesActual.push({ uid, dia, mes, valor }); // ✅ Guarda UID
+                registrosMesActual.push({ uid, dia, mes, valor });
             }
         });
 
@@ -467,7 +461,6 @@ function contarAsistenciasMes(uid, mes) {
             const info = parsearClaveAsistencia(key);
             if (!info) continue;
             
-            // Comparar por UID (nuevo formato) o por orden (migración)
             if (info.formato === 'nuevo_uid' || info.formato === 'legacy') {
                 if (info.uid !== uid) continue;
             } else if (info.formato === 'viejo_orden') {
@@ -550,7 +543,6 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
     const nombreCompleto = estudiante ? `${estudiante.nombre || ''} ${estudiante.apellido || ''}`.trim() : (nombre || 'Sin nombre');
     const fotoBase64 = estudiante && estudiante.fotoBase64 ? estudiante.fotoBase64 : null;
     
-    // ✅ Contar asistencias por UID (viaja con el estudiante)
     const asistMes = contarAsistenciasMes(uid, currentMonth);
     const { totales: asistTotal, porMes } = contarAsistenciasTodosLosMeses(uid);
 
@@ -647,7 +639,6 @@ function generateAttendanceTable() {
     
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     
-    // Mapa por orden (para saber qué fila desbloquear)
     const mapaPorOrden = {};
     estudiantes.forEach(est => {
         const ord = parseInt(est.orden);
@@ -685,7 +676,7 @@ function generateAttendanceTable() {
         const tieneEstudiante = !!mapaPorOrden[row];
         const est = tieneEstudiante ? mapaPorOrden[row] : null;
         const rowClass = tieneEstudiante ? '' : ' row-bloqueada';
-        const uidEstudiante = est ? (est.uid || '') : ''; // ✅ UID único del estudiante
+        const uidEstudiante = est ? (est.uid || '') : '';
         
         html += `<tr class="${rowClass}" data-uid="${uidEstudiante}" data-orden="${tieneEstudiante ? row : ''}" data-row="${row}">`;
         
@@ -707,7 +698,6 @@ function generateAttendanceTable() {
                     html += `<td class="bloqueado-cell"><input type="text" maxlength="1" class="att-day-input att-bloqueado" id="${id}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;cursor:not-allowed!important;" title="Sin estudiante"></td>`;
                 } else {
                     const feriadoClass = isFeriado ? ' att-feriado' : '';
-                    // ✅ data-uid es el identificador real que viaja con el estudiante
                     html += `<td class="${isFeriado ? 'feriado-cell' : ''}"><input type="text" maxlength="1" class="att-day-input${feriadoClass}" id="${id}" data-uid="${uidEstudiante}" data-orden="${row}" data-dia="${date}" data-mes="${currentMonth}" ${isFeriado ? 'readonly value="F"' : ''} style="${isFeriado ? 'background:#fce4ec!important;color:#c62828!important;font-weight:bold!important;' : ''}" title="${isFeriado ? '🔴 FERIADO: ' + obtenerNombreFeriado(date) : ''}" oninput="validateAtt(this, ${row}, ${currentMonth})" onkeydown="handleAttNav(event)" placeholder="-"></td>`;
                 }
             }
@@ -737,7 +727,6 @@ function generateAttendanceTable() {
     
     container.innerHTML = html;
     
-    // ✅ Event listener para modal (ahora pasa el UID)
     container._numColHandler = function(e) {
         const celdaNum = e.target.closest('.num-col-clickeable');
         if (celdaNum) {
@@ -828,7 +817,6 @@ function validateAtt(input, row, month) {
     let val = input.value.toUpperCase().replace(/[^PATE-]/g, '');
     input.value = val;
     
-    // ✅ Si el usuario BORRÓ el valor, eliminar usando UID
     if (valorAnterior && !val) {
         const uid = input.dataset.uid;
         const dia = input.dataset.dia;
@@ -898,12 +886,11 @@ function calculateWorkedDays() {
     if (daysWorked) daysWorked.value = maxMarks;
 }
 
-// ✅ GUARDAR DATOS POR UID (no por orden)
 function guardarDatosAsistencia(month) {
     const inputs = document.querySelectorAll('.att-day-input[data-uid]');
     let guardadas = 0;
     inputs.forEach(input => {
-        const uid = input.dataset.uid; // ✅ UID único
+        const uid = input.dataset.uid;
         const dia = input.dataset.dia;
         const mes = input.dataset.mes;
         if (!uid || !dia || mes === undefined || input.classList.contains('att-bloqueado') || input.classList.contains('att-feriado') || input.classList.contains('att-no-laborable')) return;
@@ -922,34 +909,52 @@ function guardarDatosAsistencia(month) {
     console.log(`💾 Asistencias ${MESES[month]}: ${guardadas} guardadas por UID`);
 }
 
-// ✅ CARGAR DATOS (Firebase primero, luego localStorage, ambos por UID)
+// ✅ CARGAR DATOS CON MIGRACIÓN AUTOMÁTICA (orden → uid)
 function cargarDatosAsistencia() {
     const cedula = obtenerCedulaDocenteActual();
     let datosCargadosDeFirebase = false;
 
-    // 1️⃣ PRIORIDAD: Firebase (registros guardados con UID)
+    // 1️⃣ PRIORIDAD: Firebase (con migración automática orden → uid)
     if (window.__datosFirebase && window.__datosFirebase.listo && cedula) {
         const datosAsistencia = window.__datosFirebase.asistencia && window.__datosFirebase.asistencia[cedula];
         if (datosAsistencia && Array.isArray(datosAsistencia.registros)) {
             const registrosMes = datosAsistencia.registros.filter(r => r.mes === currentMonth);
             
             if (registrosMes.length > 0) {
+                const estudiantes = obtenerEstudiantesDesdeRegistros();
+                let cargados = 0;
+                
                 registrosMes.forEach(reg => {
-                    // ✅ Buscar el input que tenga este UID (viaja con el estudiante)
-                    const input = document.querySelector(`.att-day-input[data-uid="${reg.uid}"][data-dia="${reg.dia}"][data-mes="${reg.mes}"]`);
-                    if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
-                        input.value = reg.valor;
-                        input.dataset.valorAnterior = reg.valor;
-                        input.classList.toggle('att-hyphen', reg.valor === '-');
-                        datosCargadosDeFirebase = true;
+                    let uidBuscado = reg.uid;
+                    
+                    // ✅ MIGRACIÓN: Si el registro tiene ORDEN en lugar de UID
+                    if (!uidBuscado && reg.orden) {
+                        const est = estudiantes.find(e => parseInt(e.orden) === parseInt(reg.orden));
+                        if (est) {
+                            uidBuscado = est.uid;
+                        }
+                    }
+                    
+                    if (uidBuscado) {
+                        const input = document.querySelector(`.att-day-input[data-uid="${uidBuscado}"][data-dia="${reg.dia}"][data-mes="${reg.mes}"]`);
+                        if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
+                            input.value = reg.valor;
+                            input.dataset.valorAnterior = reg.valor;
+                            input.classList.toggle('att-hyphen', reg.valor === '-');
+                            datosCargadosDeFirebase = true;
+                            cargados++;
+                        }
                     }
                 });
-                console.log(`☁️ [ASISTENCIA] ${registrosMes.length} registros cargados desde FIREBASE (por UID).`);
+                
+                if (datosCargadosDeFirebase) {
+                    console.log(`☁️ [ASISTENCIA] ${cargados} registros cargados desde FIREBASE (con migración orden→uid).`);
+                }
             }
         }
     }
 
-    // 2️⃣ FALLBACK: LocalStorage (también por UID)
+    // 2️⃣ FALLBACK: LocalStorage (por UID)
     if (!datosCargadosDeFirebase) {
         const inputs = document.querySelectorAll('.att-day-input[data-uid]');
         let cargadas = 0;
@@ -1553,7 +1558,6 @@ function iniciarSistemaAsistencia() {
     console.log('✅ [ASISTENCIA] Inicialización completada.');
 }
 
-// 🛡️ LÓGICA DE ESPERA INTELIGENTE
 if (window.__datosFirebase && window.__datosFirebase.listo) {
     iniciarSistemaAsistencia();
 } else {
@@ -1566,7 +1570,6 @@ if (window.__datosFirebase && window.__datosFirebase.listo) {
     }, 4000);
 }
 
-// Botón flotante de sincronización
 setTimeout(function() {
     if (!document.getElementById('btnSyncFlotante')) {
         const btn = document.createElement('button');
@@ -1578,4 +1581,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - Modo UID (la asistencia viaja con el estudiante)');
+console.log('📚 ASISTENCIA.js cargado - Modo UID + Migración automática orden→uid');
