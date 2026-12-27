@@ -503,31 +503,49 @@ function contarAsistenciasTodosLosMeses(orden) {
 }
 
 // ============================================
-// 👤 MODAL DE ESTUDIANTE
+// 👤 MODAL DE ESTUDIANTE (CORREGIDO PARA TODOS LOS ÓRDENES)
 // ============================================
 function mostrarModalEstudianteFila(row, nombre, orden) {
     const previo = document.getElementById('modalNombreEstudiante');
     if (previo) previo.remove();
 
     let estudiante = null;
+    const ordenNum = parseInt(orden); // Aseguramos que sea número
+
     try {
         const cedula = obtenerCedulaDocenteActual();
+        
+        // 1. Buscar en Firebase
         if (window.__datosFirebase && window.__datosFirebase.listo && cedula && window.__datosFirebase.estudiantes[cedula]) {
-            estudiante = window.__datosFirebase.estudiantes[cedula].lista.find(r => parseInt(r.orden) === orden);
+            const lista = window.__datosFirebase.estudiantes[cedula].lista || [];
+            // Buscamos comparando números estrictamente
+            estudiante = lista.find(r => parseInt(r.orden) === ordenNum);
         }
+        
+        // 2. Fallback a localStorage si no se encontró en Firebase
         if (!estudiante) {
             const stored = localStorage.getItem('registrosSigerd');
             if (stored) {
                 const registros = JSON.parse(stored);
-                if (Array.isArray(registros)) estudiante = registros.find(r => parseInt(r.orden) === orden);
+                if (Array.isArray(registros)) {
+                    estudiante = registros.find(r => parseInt(r.orden) === ordenNum);
+                }
             }
         }
-    } catch (e) {}
+    } catch (e) {
+        console.error('❌ Error buscando estudiante para modal:', e);
+    }
 
-    const nombreCompleto = estudiante ? `${estudiante.nombre || ''} ${estudiante.apellido || ''}`.trim() : (nombre || 'Sin nombre');
+    // Si aún así no hay estudiante, usamos los datos básicos pasados por la tabla
+    const nombreCompleto = estudiante 
+        ? `${estudiante.nombre || ''} ${estudiante.apellido || ''}`.trim() 
+        : (nombre || `Estudiante Orden #${orden}`);
+        
     const fotoBase64 = estudiante && estudiante.fotoBase64 ? estudiante.fotoBase64 : null;
-    const asistMes = contarAsistenciasMes(orden, currentMonth);
-    const { totales: asistTotal, porMes } = contarAsistenciasTodosLosMeses(orden);
+    
+    // Calculamos asistencias basándonos en el ORDEN numérico
+    const asistMes = contarAsistenciasMes(ordenNum, currentMonth);
+    const { totales: asistTotal, porMes } = contarAsistenciasTodosLosMeses(ordenNum);
 
     const overlay = document.createElement('div');
     overlay.id = 'modalNombreEstudiante';
@@ -536,16 +554,24 @@ function mostrarModalEstudianteFila(row, nombre, orden) {
     const box = document.createElement('div');
     box.style.cssText = 'background: #ffffff; border-radius: 16px; max-width: 900px; width: 100%; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.4); font-family: "Times New Roman", Times, serif;';
 
+    // Contenido del Modal
     box.innerHTML = `
         <div style="background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%); padding: 14px 24px; display: flex; align-items: center; gap: 14px; border-bottom: 4px solid #ffd700;">
             <span style="font-size: 26px;">👤</span>
-            <div style="flex: 1; color: #ffffff; font-size: 17px; font-weight: 700;">${nombreCompleto} (Orden: ${orden})</div>
+            <div style="flex: 1; color: #ffffff; font-size: 17px; font-weight: 700;">${nombreCompleto} <span style="font-size: 14px; opacity: 0.8;">(Orden: ${orden})</span></div>
         </div>
         <div style="padding: 20px 24px; display: grid; grid-template-columns: 260px 1fr; gap: 22px;">
             <div style="display: flex; flex-direction: column; gap: 12px;">
                 <div style="width: 140px; height: 140px; margin: 0 auto; border: 3px solid #1a3a6b; border-radius: 14px; background: #f0f4fa; display: flex; align-items: center; justify-content: center;">
                     ${fotoBase64 ? `<img src="${fotoBase64}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 11px;">` : '<span style="font-size: 52px; color: #aabac8;">📷</span>'}
                 </div>
+                <!-- Datos adicionales si existen -->
+                ${estudiante ? `
+                    <div style="font-size: 12px; color: #555; text-align: center;">
+                        ${estudiante.id ? `<div>ID: ${estudiante.id}</div>` : ''}
+                        ${estudiante.edad ? `<div>Edad: ${estudiante.edad} años</div>` : ''}
+                    </div>
+                ` : ''}
             </div>
             <div style="display: flex; flex-direction: column; gap: 14px;">
                 <div style="font-size: 12px; font-weight: 700; color: #1a3a6b; margin-bottom: 8px;">📊 Asistencia del mes: ${MESES[currentMonth]}</div>
@@ -555,6 +581,17 @@ function mostrarModalEstudianteFila(row, nombre, orden) {
                         return `<div style="padding: 10px; background: ${colores[letra][0]}; color: ${colores[letra][1]}; border-radius: 10px; text-align: center; font-weight: 700; border: 2px solid ${colores[letra][1]}33;"><div style="font-size: 24px;">${asistMes[letra]}</div><div style="font-size: 10px;">${letra === 'P' ? 'Presente' : letra === 'T' ? 'Tardanza' : letra === 'A' ? 'Ausente' : 'Excusa'}</div></div>`;
                     }).join('')}
                     <div style="padding: 10px; background: #e8f0f8; color: #1a3a6b; border-radius: 10px; text-align: center; font-weight: 700; border: 2px solid #1a3a6b55;"><div style="font-size: 24px;">${asistMes.total}</div><div style="font-size: 10px;">TOTAL MES</div></div>
+                </div>
+                
+                <!-- Resumen General -->
+                <div style="margin-top: 10px; border-top: 1px solid #eee; padding-top: 10px;">
+                    <div style="font-size: 12px; font-weight: 700; color: #1a3a6b; margin-bottom: 8px;">🗓️ Total Año Escolar</div>
+                    <div style="display: flex; gap: 10px; justify-content: space-around;">
+                         <div style="text-align: center;"><strong style="color:#137333">${asistTotal.P}</strong><br><small>P</small></div>
+                         <div style="text-align: center;"><strong style="color:#e65100">${asistTotal.T}</strong><br><small>T</small></div>
+                         <div style="text-align: center;"><strong style="color:#c5221f">${asistTotal.A}</strong><br><small>A</small></div>
+                         <div style="text-align: center;"><strong style="color:#3949ab">${asistTotal.E}</strong><br><small>E</small></div>
+                    </div>
                 </div>
             </div>
         </div>
