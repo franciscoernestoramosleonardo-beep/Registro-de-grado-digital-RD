@@ -200,10 +200,11 @@ function obtenerGrupoActual() {
 
 // ============================================
 // 📊 LEER ESTUDIANTES DIRECTAMENTE DESDE FIREBASE
+// ✅ CORREGIDO: Filtra por datos REALES de cada estudiante, no del documento
 // ============================================
 function obtenerEstudiantesDesdeRegistros() {
     try {
-        // ✅ REGLA 1: Leer DIRECTAMENTE desde Firebase, NO desde localStorage
+        // ✅ Verificar que Firebase esté listo
         if (!window.__datosFirebase || !window.__datosFirebase.estudiantes) {
             console.warn('⚠️ Firebase no está listo o no hay datos de estudiantes.');
             return [];
@@ -216,26 +217,50 @@ function obtenerEstudiantesDesdeRegistros() {
         
         let estudiantesFiltrados = [];
 
-        // Iterar sobre todos los documentos de docentes en Firebase
+        // ✅ CORRECCIÓN: Recorrer cada documento de docente
         Object.values(window.__datosFirebase.estudiantes).forEach(doc => {
-            const gradoDoc = normalizarTexto(doc.grado);
-            const seccionDoc = normalizarTexto(doc.seccion);
-            const tandaDoc = normalizarTexto(doc.tanda);
-            
-            // Filtrar por coincidencia exacta de Grado, Sección y Tanda
-            if (gradoDoc === gradoActual && seccionDoc === seccionActual && (!tandaActual || tandaDoc === tandaActual)) {
-                if (Array.isArray(doc.lista)) {
-                    // Inyectar datos del docente por si se necesitan en el modal
-                    const listaConDocente = doc.lista.map(est => ({
+            // Verificar que tenga lista de estudiantes
+            if (!Array.isArray(doc.lista) || doc.lista.length === 0) return;
+
+            // ✅ CORRECCIÓN CLAVE: Filtrar por los datos REALES de cada estudiante
+            // NO por doc.grado/doc.seccion/doc.tanda (que pueden estar vacíos o desactualizados)
+            doc.lista.forEach(est => {
+                const gradoEst = normalizarTexto(est.grado);
+                const seccionEst = normalizarTexto(est.seccion);
+                const tandaEst = normalizarTexto(est.tanda);
+                
+                // Coincidencia exacta de grado, sección y tanda
+                const coincideGrado = gradoEst === gradoActual;
+                const coincideSeccion = seccionEst === seccionActual;
+                const coincideTanda = !tandaActual || tandaEst === tandaActual;
+                
+                if (coincideGrado && coincideSeccion && coincideTanda) {
+                    // Inyectar datos del docente para el modal
+                    estudiantesFiltrados.push({
                         ...est,
-                        cedulaDocente: doc.cedula,
-                        nombreDocente: doc.nombreDocente
-                    }));
-                    estudiantesFiltrados = estudiantesFiltrados.concat(listaConDocente);
+                        cedulaDocente: doc.cedula || doc.cedulaDocente || '',
+                        nombreDocente: doc.nombreDocente || ''
+                    });
                 }
-            }
+            });
         });
 
+        // ✅ Ordenar EXACTAMENTE por el campo "orden" o "numero"
+        // para garantizar que la fila de asistencia coincida 1:1 con la lista principal
+        estudiantesFiltrados.sort((a, b) => {
+            const ordenA = parseInt(a.orden || a.numero || 0, 10);
+            const ordenB = parseInt(b.orden || b.numero || 0, 10);
+            return ordenA - ordenB;
+        });
+
+        console.log(`✅ Estudiantes filtrados desde Firebase: ${estudiantesFiltrados.length} para ${gradoActual} - ${seccionActual} - ${tandaActual}`);
+        return estudiantesFiltrados;
+        
+    } catch (error) {
+        console.error('❌ Error al leer estudiantes desde Firebase:', error);
+        return [];
+    }
+}
         // ✅ REGLA 2 y 3: Ordenar EXACTAMENTE por el campo "orden" o "numero" 
         // para garantizar que la fila de asistencia coincida 1:1 con la lista principal.
         estudiantesFiltrados.sort((a, b) => {
@@ -2421,37 +2446,42 @@ async function cargarAsistenciaDesdeFirebase() {
 function diagnosticarSincronizacion() {
     console.log('========== DIAGNÓSTICO ==========');
     
+    // 1. Claves de asistencia en localStorage
     const att = Object.keys(localStorage).filter(k => k.startsWith('att'));
     console.log('📊 Total claves att:', att.length);
-    console.log('📋 Primeras 10:', att.slice(0, 10));
     
-    const porFormato = { nuevo_pipe: 0, intermedio: 0, viejo: 0 };
-    const porGrupo = {};
-    
-    att.forEach(k => {
-        const info = parsearClaveAsistencia(k);
-        if (!info) return;
-        porFormato[info.formato]++;
-        
-        if (info.formato !== 'viejo') {
-            const grupoKey = `g${info.grado}_s${info.seccion}_t${info.tanda}`;
-            porGrupo[grupoKey] = (porGrupo[grupoKey] || 0) + 1;
-        }
-    });
-    
-    console.log('📋 Por formato:', porFormato);
-    console.log('📋 Por grupo:', porGrupo);
-    
-    const grupo = obtenerGrupoActual();
-    console.log(`📌 Grupo actual: Grado="${grupo.grado}", Sección="${grupo.seccion}", Tanda="${grupo.tanda}"`);
-    console.log('📌 Variables: currentGrade=' + currentGrade + ', currentSection=' + currentSection + ', currentTanda=' + currentTanda);
+    // 2. Estado de Firebase
+    console.log('☁️ Firebase listo:', window.__datosFirebase?.listo || false);
     console.log('☁️ Firebase db:', db ? '✅ Conectado' : '❌ No inicializado');
     
-    // ✅ Diagnóstico de estudiantes desde Firebase
+    // 3. Total de documentos de docentes en Firebase
+    const totalDocs = Object.keys(window.__datosFirebase?.estudiantes || {}).length;
+    console.log(`👨‍🏫 Total documentos de docentes en Firebase: ${totalDocs}`);
+    
+    // 4. Grupo actual detectado
+    const grupo = obtenerGrupoActual();
+    console.log(`📌 Grupo actual detectado: Grado="${grupo.grado}", Sección="${grupo.seccion}", Tanda="${grupo.tanda}"`);
+    console.log(`📌 Variables normalizadas: currentGrade=${currentGrade}, currentSection=${currentSection}, currentTanda=${currentTanda}`);
+    
+    // 5. Estudiantes filtrados (la corrección clave)
     const estudiantes = obtenerEstudiantesDesdeRegistros();
-    console.log(`👨‍🎓 Estudiantes cargados desde Firebase: ${estudiantes.length}`);
+    console.log(`👨‍🎓 Estudiantes filtrados para este grupo: ${estudiantes.length}`);
+    
     if (estudiantes.length > 0) {
-        console.log('📋 Primeros 3 estudiantes:', estudiantes.slice(0, 3).map(e => `${e.orden || e.numero}. ${e.nombre} ${e.apellido}`));
+        console.log('📋 Primeros 5 estudiantes (con su orden real):');
+        estudiantes.slice(0, 5).forEach((e, i) => {
+            console.log(`   ${i + 1}. Orden=${e.orden || e.numero || '?'} | ${e.nombre} ${e.apellido} | Grado=${e.grado} | Sección=${e.seccion} | Tanda=${e.tanda}`);
+        });
+    } else {
+        console.warn('⚠️ NO se encontraron estudiantes para este grupo.');
+        console.warn('💡 Verifica que los estudiantes tengan los campos "grado", "seccion" y "tanda" guardados correctamente en Firebase.');
+        
+        // Mostrar un ejemplo de cómo están guardados realmente
+        const primerDoc = Object.values(window.__datosFirebase?.estudiantes || {})[0];
+        if (primerDoc && primerDoc.lista && primerDoc.lista[0]) {
+            console.log('🔍 Ejemplo del PRIMER estudiante guardado en Firebase:');
+            console.log(primerDoc.lista[0]);
+        }
     }
     
     console.log('========== FIN ==========');
