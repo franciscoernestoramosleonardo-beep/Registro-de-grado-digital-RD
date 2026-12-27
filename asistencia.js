@@ -1,13 +1,13 @@
 /**
 ============================================
-ASISTENCIA.JS - VERSIÓN DEFINITIVA CON FIREBASE
+ASISTENCIA.JS - VERSIÓN FINAL CON UID (IDENTIFICADOR ÚNICO)
 ✅ LECTURA Y ESCRITURA DIRECTA EN FIRESTORE (Colección "asistencia")
+✅ LA ASISTENCIA VIAJA CON EL ESTUDIANTE (usa UID, no orden)
 ✅ DESBLOQUEO DE FILAS BASADO ESTRICTAMENTE EN 'orden'
-✅ GUARDADO DE ASISTENCIA SOLO POR NÚMERO DE ORDEN (SIN NOMBRES/UID)
 ✅ SINCRONIZACIÓN DUAL (FIREBASE + LOCALSTORAGE) CADA 3 SEGUNDOS
 ✅ BOTÓN DINÁMICO "☁️ GUARDAR EN NUBE" INYECTADO EN LA INTERFAZ
 ✅ INICIALIZACIÓN A PRUEBA DE BALAS (Espera a firebaseDatosListos)
-✅ MANTENIMIENTO DE TODAS LAS FUNCIONES ORIGINALES
+✅ COMPATIBLE CON MIGRACIÓN DE DATOS VIEJOS (formato orden → UID)
 ============================================
 */
 
@@ -33,7 +33,7 @@ let feriadosNombresGlobal = {};
 let feriadosDiasGlobal = [];
 
 // ============================================
-// 🆕 HELPER: OBTENER CÉDULA DEL DOCENTE ACTUAL (CENTRALIZADO)
+// 🆕 HELPER: OBTENER CÉDULA DEL DOCENTE ACTUAL
 // ============================================
 function obtenerCedulaDocenteActual() {
     try {
@@ -163,12 +163,11 @@ function obtenerEstudiantesDesdeRegistros() {
                     return g === gradoActual && s === seccionActual && coincideTanda;
                 });
                 
-                console.log(`✅ [ASISTENCIA] ${filtrados.length} estudiantes cargados desde FIREBASE para ${cedulaDocente}`);
                 return filtrados;
             }
         }
 
-        // 2️⃣ FALLBACK: Leer desde localStorage (compatibilidad)
+        // 2️⃣ FALLBACK: Leer desde localStorage
         const stored = localStorage.getItem('registrosSigerd');
         if (stored) {
             const registros = JSON.parse(stored);
@@ -180,7 +179,6 @@ function obtenerEstudiantesDesdeRegistros() {
                     const coincideTanda = !t || t === tandaActual;
                     return g === gradoActual && s === seccionActual && coincideTanda;
                 });
-                console.log(`⚠️ [ASISTENCIA] ${filtrados.length} estudiantes cargados desde LOCALSTORAGE (Fallback)`);
                 return filtrados;
             }
         }
@@ -351,30 +349,34 @@ function actualizarContadorFeriados() {
 }
 
 // ============================================
-// 💾 CLAVES PARA LOCALSTORAGE (SOLO POR ORDEN)
+// 💾 CLAVES PARA LOCALSTORAGE (USA UID ÚNICO)
 // ============================================
-function getClaveAsistencia(orden, dia, mes) {
-    if (!orden) return null;
+function getClaveAsistencia(uid, dia, mes) {
+    if (!uid) return null;
     const tandaLimpia = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-    return `att|g${currentGrade}|s${currentSection}|ord${orden}|d${dia}|m${mes}|t${tandaLimpia}`;
+    // ✅ Formato con UID: att|g3|sA|uidXXXXX|d5|m0|tMatutina
+    return `att|g${currentGrade}|s${currentSection}|uid${uid}|d${dia}|m${mes}|t${tandaLimpia}`;
 }
 
 function parsearClaveAsistencia(key) {
     if (!key || !key.startsWith('att')) return null;
     
-    let match = key.match(/^att\|g(\d+)\|s([A-F])\|ord(\d+)\|d(\d+)\|m(\d+)\|t(.+)$/);
+    // NUEVO formato con UID: att|g3|sA|uidXXXXX|d5|m0|tMatutina
+    let match = key.match(/^att\|g(\d+)\|s([A-F])\|uid(.+?)\|d(\d+)\|m(\d+)\|t(.+)$/);
     if (match) {
-        return { formato: 'nuevo_orden', grado: parseInt(match[1]), seccion: match[2], orden: parseInt(match[3]), dia: parseInt(match[4]), mes: parseInt(match[5]), tanda: match[6] };
+        return { formato: 'nuevo_uid', grado: parseInt(match[1]), seccion: match[2], uid: match[3], dia: parseInt(match[4]), mes: parseInt(match[5]), tanda: match[6] };
     }
     
-    match = key.match(/^att_g(\d+)_s([A-F])_t(.+?)_ord(\d+)_d(\d+)_m(\d+)$/);
+    // Formato viejo con orden (para migración): att|g3|sA|ord5|d5|m0|tMatutina
+    match = key.match(/^att\|g(\d+)\|s([A-F])\|ord(\d+)\|d(\d+)\|m(\d+)\|t(.+)$/);
     if (match) {
-        return { formato: 'intermedio', grado: parseInt(match[1]), seccion: match[2], tanda: match[3], orden: parseInt(match[4]), dia: parseInt(match[5]), mes: parseInt(match[6]) };
+        return { formato: 'viejo_orden', grado: parseInt(match[1]), seccion: match[2], orden: parseInt(match[3]), dia: parseInt(match[4]), mes: parseInt(match[5]), tanda: match[6] };
     }
     
+    // Formato muy viejo (legacy): att_uid123_d5_m0
     match = key.match(/^att_(.+)_d(\d+)_m(\d+)$/);
     if (match) {
-        return { formato: 'viejo', orden: null, dia: parseInt(match[2]), mes: parseInt(match[3]) };
+        return { formato: 'legacy', uid: match[1], dia: parseInt(match[2]), mes: parseInt(match[3]) };
     }
     return null;
 }
@@ -384,7 +386,7 @@ function getNoLaborablesStorageKey() {
 }
 
 // ============================================
-// ☁️ GUARDAR ASISTENCIA EN FIREBASE
+// ☁️ GUARDAR ASISTENCIA EN FIREBASE (POR UID)
 // ============================================
 async function guardarAsistenciaEnFirebase() {
     const cedula = obtenerCedulaDocenteActual();
@@ -399,15 +401,15 @@ async function guardarAsistenciaEnFirebase() {
 
     try {
         const registrosMesActual = [];
-        const inputs = document.querySelectorAll('.att-day-input[data-orden]');
+        const inputs = document.querySelectorAll('.att-day-input[data-uid]');
         inputs.forEach(input => {
-            const orden = parseInt(input.dataset.orden);
+            const uid = input.dataset.uid; // ✅ UID único
             const dia = parseInt(input.dataset.dia);
             const mes = parseInt(input.dataset.mes);
             const valor = input.value.toUpperCase().trim();
             
-            if (orden && dia && mes !== undefined && valor && valor !== '-' && !input.classList.contains('att-bloqueado')) {
-                registrosMesActual.push({ orden, dia, mes, valor });
+            if (uid && dia && mes !== undefined && valor && valor !== '-' && !input.classList.contains('att-bloqueado')) {
+                registrosMesActual.push({ uid, dia, mes, valor }); // ✅ Guarda UID
             }
         });
 
@@ -440,7 +442,7 @@ async function guardarAsistenciaEnFirebase() {
                 mostrarToast('❌ Error al guardar: ' + resultado.mensaje);
             }
         } else {
-            mostrarToast('❌ Función de Firebase no disponible. Verifique firebase-config.js');
+            mostrarToast('❌ Función de Firebase no disponible.');
         }
     } catch (error) {
         console.error('❌ Error guardando en Firebase:', error);
@@ -451,11 +453,11 @@ async function guardarAsistenciaEnFirebase() {
 }
 
 // ============================================
-// 📊 CONTEO DE ASISTENCIAS
+// 📊 CONTEO DE ASISTENCIAS (POR UID CON MIGRACIÓN)
 // ============================================
-function contarAsistenciasMes(orden, mes) {
+function contarAsistenciasMes(uid, mes) {
     const totales = { P: 0, T: 0, A: 0, E: 0, total: 0 };
-    if (!orden) return totales;
+    if (!uid) return totales;
     const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
     
     try {
@@ -463,8 +465,19 @@ function contarAsistenciasMes(orden, mes) {
             const key = localStorage.key(i);
             if (!key || !key.startsWith('att')) continue;
             const info = parsearClaveAsistencia(key);
-            if (!info || info.orden !== orden || info.mes !== mes) continue;
-            if (info.formato !== 'viejo' && (info.grado !== currentGrade || info.seccion !== currentSection || info.tanda !== tandaActualNorm)) continue;
+            if (!info) continue;
+            
+            // Comparar por UID (nuevo formato) o por orden (migración)
+            if (info.formato === 'nuevo_uid' || info.formato === 'legacy') {
+                if (info.uid !== uid) continue;
+            } else if (info.formato === 'viejo_orden') {
+                const estudiantes = obtenerEstudiantesDesdeRegistros();
+                const est = estudiantes.find(e => parseInt(e.orden) === info.orden);
+                if (!est || est.uid !== uid) continue;
+            }
+            
+            if (info.mes !== mes) continue;
+            if (info.formato !== 'legacy' && (info.grado !== currentGrade || info.seccion !== currentSection || info.tanda !== tandaActualNorm)) continue;
             
             const val = (localStorage.getItem(key) || '').toUpperCase();
             if (totales[val] !== undefined) totales[val]++;
@@ -474,10 +487,10 @@ function contarAsistenciasMes(orden, mes) {
     return totales;
 }
 
-function contarAsistenciasTodosLosMeses(orden) {
+function contarAsistenciasTodosLosMeses(uid) {
     const totales = { P: 0, T: 0, A: 0, E: 0, total: 0 };
     const porMes = {};
-    if (!orden) return { totales, porMes };
+    if (!uid) return { totales, porMes };
     const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
     
     try {
@@ -485,8 +498,17 @@ function contarAsistenciasTodosLosMeses(orden) {
             const key = localStorage.key(i);
             if (!key || !key.startsWith('att')) continue;
             const info = parsearClaveAsistencia(key);
-            if (!info || info.orden !== orden) continue;
-            if (info.formato !== 'viejo' && (info.grado !== currentGrade || info.seccion !== currentSection || info.tanda !== tandaActualNorm)) continue;
+            if (!info) continue;
+            
+            if (info.formato === 'nuevo_uid' || info.formato === 'legacy') {
+                if (info.uid !== uid) continue;
+            } else if (info.formato === 'viejo_orden') {
+                const estudiantes = obtenerEstudiantesDesdeRegistros();
+                const est = estudiantes.find(e => parseInt(e.orden) === info.orden);
+                if (!est || est.uid !== uid) continue;
+            }
+            
+            if (info.formato !== 'legacy' && (info.grado !== currentGrade || info.seccion !== currentSection || info.tanda !== tandaActualNorm)) continue;
             
             const mes = info.mes;
             const val = (localStorage.getItem(key) || '').toUpperCase();
@@ -503,49 +525,34 @@ function contarAsistenciasTodosLosMeses(orden) {
 }
 
 // ============================================
-// 👤 MODAL DE ESTUDIANTE (CORREGIDO PARA TODOS LOS ÓRDENES)
+// 👤 MODAL DE ESTUDIANTE (RECIBE UID)
 // ============================================
-function mostrarModalEstudianteFila(row, nombre, orden) {
+function mostrarModalEstudianteFila(row, nombre, uid) {
     const previo = document.getElementById('modalNombreEstudiante');
     if (previo) previo.remove();
 
     let estudiante = null;
-    const ordenNum = parseInt(orden); // Aseguramos que sea número
-
     try {
         const cedula = obtenerCedulaDocenteActual();
-        
-        // 1. Buscar en Firebase
         if (window.__datosFirebase && window.__datosFirebase.listo && cedula && window.__datosFirebase.estudiantes[cedula]) {
             const lista = window.__datosFirebase.estudiantes[cedula].lista || [];
-            // Buscamos comparando números estrictamente
-            estudiante = lista.find(r => parseInt(r.orden) === ordenNum);
+            estudiante = lista.find(r => r.uid === uid);
         }
-        
-        // 2. Fallback a localStorage si no se encontró en Firebase
         if (!estudiante) {
             const stored = localStorage.getItem('registrosSigerd');
             if (stored) {
                 const registros = JSON.parse(stored);
-                if (Array.isArray(registros)) {
-                    estudiante = registros.find(r => parseInt(r.orden) === ordenNum);
-                }
+                if (Array.isArray(registros)) estudiante = registros.find(r => r.uid === uid);
             }
         }
-    } catch (e) {
-        console.error('❌ Error buscando estudiante para modal:', e);
-    }
+    } catch (e) {}
 
-    // Si aún así no hay estudiante, usamos los datos básicos pasados por la tabla
-    const nombreCompleto = estudiante 
-        ? `${estudiante.nombre || ''} ${estudiante.apellido || ''}`.trim() 
-        : (nombre || `Estudiante Orden #${orden}`);
-        
+    const nombreCompleto = estudiante ? `${estudiante.nombre || ''} ${estudiante.apellido || ''}`.trim() : (nombre || 'Sin nombre');
     const fotoBase64 = estudiante && estudiante.fotoBase64 ? estudiante.fotoBase64 : null;
     
-    // Calculamos asistencias basándonos en el ORDEN numérico
-    const asistMes = contarAsistenciasMes(ordenNum, currentMonth);
-    const { totales: asistTotal, porMes } = contarAsistenciasTodosLosMeses(ordenNum);
+    // ✅ Contar asistencias por UID (viaja con el estudiante)
+    const asistMes = contarAsistenciasMes(uid, currentMonth);
+    const { totales: asistTotal, porMes } = contarAsistenciasTodosLosMeses(uid);
 
     const overlay = document.createElement('div');
     overlay.id = 'modalNombreEstudiante';
@@ -554,18 +561,16 @@ function mostrarModalEstudianteFila(row, nombre, orden) {
     const box = document.createElement('div');
     box.style.cssText = 'background: #ffffff; border-radius: 16px; max-width: 900px; width: 100%; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.4); font-family: "Times New Roman", Times, serif;';
 
-    // Contenido del Modal
     box.innerHTML = `
         <div style="background: linear-gradient(135deg, #1a3a6b 0%, #2a5a8b 100%); padding: 14px 24px; display: flex; align-items: center; gap: 14px; border-bottom: 4px solid #ffd700;">
             <span style="font-size: 26px;">👤</span>
-            <div style="flex: 1; color: #ffffff; font-size: 17px; font-weight: 700;">${nombreCompleto} <span style="font-size: 14px; opacity: 0.8;">(Orden: ${orden})</span></div>
+            <div style="flex: 1; color: #ffffff; font-size: 17px; font-weight: 700;">${nombreCompleto} <span style="font-size: 14px; opacity: 0.8;">(Fila: ${row})</span></div>
         </div>
         <div style="padding: 20px 24px; display: grid; grid-template-columns: 260px 1fr; gap: 22px;">
             <div style="display: flex; flex-direction: column; gap: 12px;">
                 <div style="width: 140px; height: 140px; margin: 0 auto; border: 3px solid #1a3a6b; border-radius: 14px; background: #f0f4fa; display: flex; align-items: center; justify-content: center;">
                     ${fotoBase64 ? `<img src="${fotoBase64}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 11px;">` : '<span style="font-size: 52px; color: #aabac8;">📷</span>'}
                 </div>
-                <!-- Datos adicionales si existen -->
                 ${estudiante ? `
                     <div style="font-size: 12px; color: #555; text-align: center;">
                         ${estudiante.id ? `<div>ID: ${estudiante.id}</div>` : ''}
@@ -582,8 +587,6 @@ function mostrarModalEstudianteFila(row, nombre, orden) {
                     }).join('')}
                     <div style="padding: 10px; background: #e8f0f8; color: #1a3a6b; border-radius: 10px; text-align: center; font-weight: 700; border: 2px solid #1a3a6b55;"><div style="font-size: 24px;">${asistMes.total}</div><div style="font-size: 10px;">TOTAL MES</div></div>
                 </div>
-                
-                <!-- Resumen General -->
                 <div style="margin-top: 10px; border-top: 1px solid #eee; padding-top: 10px;">
                     <div style="font-size: 12px; font-weight: 700; color: #1a3a6b; margin-bottom: 8px;">🗓️ Total Año Escolar</div>
                     <div style="display: flex; gap: 10px; justify-content: space-around;">
@@ -628,7 +631,7 @@ function inyectarBotonGuardarNube() {
 }
 
 // ============================================
-// GENERAR TABLA PRINCIPAL (DESBLOQUEO POR ORDEN)
+// GENERAR TABLA PRINCIPAL (CON data-uid)
 // ============================================
 function generateAttendanceTable() {
     const container = document.getElementById('tabla-container');
@@ -644,6 +647,7 @@ function generateAttendanceTable() {
     
     const estudiantes = obtenerEstudiantesDesdeRegistros();
     
+    // Mapa por orden (para saber qué fila desbloquear)
     const mapaPorOrden = {};
     estudiantes.forEach(est => {
         const ord = parseInt(est.orden);
@@ -681,11 +685,17 @@ function generateAttendanceTable() {
         const tieneEstudiante = !!mapaPorOrden[row];
         const est = tieneEstudiante ? mapaPorOrden[row] : null;
         const rowClass = tieneEstudiante ? '' : ' row-bloqueada';
+        const uidEstudiante = est ? (est.uid || '') : ''; // ✅ UID único del estudiante
         
-        html += `<tr class="${rowClass}" data-orden="${tieneEstudiante ? row : ''}" data-row="${row}">`;
+        html += `<tr class="${rowClass}" data-uid="${uidEstudiante}" data-orden="${tieneEstudiante ? row : ''}" data-row="${row}">`;
         
         const nombreEstudiante = est ? `${est.nombre || ''} ${est.apellido || ''}`.trim() : '';
-        html += `<td class="num-col ${tieneEstudiante ? 'num-col-clickeable' : 'num-col-bloqueado'}" data-nombre="${nombreEstudiante.replace(/"/g, '&quot;')}" data-row="${row}" data-orden="${tieneEstudiante ? row : ''}" title="${tieneEstudiante ? '👤 ' + nombreEstudiante : 'Sin estudiante registrado'}">${row}</td>`;
+        html += `<td class="num-col ${tieneEstudiante ? 'num-col-clickeable' : 'num-col-bloqueado'}" 
+            data-nombre="${nombreEstudiante.replace(/"/g, '&quot;')}" 
+            data-row="${row}" 
+            data-uid="${uidEstudiante}"
+            data-orden="${tieneEstudiante ? row : ''}" 
+            title="${tieneEstudiante ? '👤 ' + nombreEstudiante : 'Sin estudiante registrado'}">${row}</td>`;
         
         for (let i = 0; i < weeks.length; i++) {
             for (let j = 0; j < weeks[i].length; j++) {
@@ -697,7 +707,8 @@ function generateAttendanceTable() {
                     html += `<td class="bloqueado-cell"><input type="text" maxlength="1" class="att-day-input att-bloqueado" id="${id}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;cursor:not-allowed!important;" title="Sin estudiante"></td>`;
                 } else {
                     const feriadoClass = isFeriado ? ' att-feriado' : '';
-                    html += `<td class="${isFeriado ? 'feriado-cell' : ''}"><input type="text" maxlength="1" class="att-day-input${feriadoClass}" id="${id}" data-orden="${row}" data-dia="${date}" data-mes="${currentMonth}" ${isFeriado ? 'readonly value="F"' : ''} style="${isFeriado ? 'background:#fce4ec!important;color:#c62828!important;font-weight:bold!important;' : ''}" title="${isFeriado ? '🔴 FERIADO: ' + obtenerNombreFeriado(date) : ''}" oninput="validateAtt(this, ${row}, ${currentMonth})" onkeydown="handleAttNav(event)" placeholder="-"></td>`;
+                    // ✅ data-uid es el identificador real que viaja con el estudiante
+                    html += `<td class="${isFeriado ? 'feriado-cell' : ''}"><input type="text" maxlength="1" class="att-day-input${feriadoClass}" id="${id}" data-uid="${uidEstudiante}" data-orden="${row}" data-dia="${date}" data-mes="${currentMonth}" ${isFeriado ? 'readonly value="F"' : ''} style="${isFeriado ? 'background:#fce4ec!important;color:#c62828!important;font-weight:bold!important;' : ''}" title="${isFeriado ? '🔴 FERIADO: ' + obtenerNombreFeriado(date) : ''}" oninput="validateAtt(this, ${row}, ${currentMonth})" onkeydown="handleAttNav(event)" placeholder="-"></td>`;
                 }
             }
         }
@@ -726,11 +737,12 @@ function generateAttendanceTable() {
     
     container.innerHTML = html;
     
+    // ✅ Event listener para modal (ahora pasa el UID)
     container._numColHandler = function(e) {
         const celdaNum = e.target.closest('.num-col-clickeable');
         if (celdaNum) {
             e.stopPropagation();
-            mostrarModalEstudianteFila(celdaNum.dataset.row, celdaNum.dataset.nombre, parseInt(celdaNum.dataset.orden));
+            mostrarModalEstudianteFila(celdaNum.dataset.row, celdaNum.dataset.nombre, celdaNum.dataset.uid);
         }
     };
     container.removeEventListener('click', container._numColHandler);
@@ -805,7 +817,7 @@ function bloquearFilasSinEstudiantes() {
 }
 
 // ============================================
-// VALIDACIÓN Y GUARDADO LOCAL DE ASISTENCIA
+// VALIDACIÓN Y GUARDADO LOCAL (POR UID)
 // ============================================
 function validateAtt(input, row, month) {
     if (input.classList.contains('att-bloqueado')) {
@@ -816,12 +828,13 @@ function validateAtt(input, row, month) {
     let val = input.value.toUpperCase().replace(/[^PATE-]/g, '');
     input.value = val;
     
+    // ✅ Si el usuario BORRÓ el valor, eliminar usando UID
     if (valorAnterior && !val) {
-        const orden = input.dataset.orden;
+        const uid = input.dataset.uid;
         const dia = input.dataset.dia;
         const mes = input.dataset.mes;
-        if (orden && dia && mes !== undefined) {
-            const key = getClaveAsistencia(orden, dia, mes);
+        if (uid && dia && mes !== undefined) {
+            const key = getClaveAsistencia(uid, dia, mes);
             if (key) localStorage.removeItem(key);
         }
     }
@@ -885,16 +898,17 @@ function calculateWorkedDays() {
     if (daysWorked) daysWorked.value = maxMarks;
 }
 
+// ✅ GUARDAR DATOS POR UID (no por orden)
 function guardarDatosAsistencia(month) {
-    const inputs = document.querySelectorAll('.att-day-input[data-orden]');
+    const inputs = document.querySelectorAll('.att-day-input[data-uid]');
     let guardadas = 0;
     inputs.forEach(input => {
-        const orden = input.dataset.orden;
+        const uid = input.dataset.uid; // ✅ UID único
         const dia = input.dataset.dia;
         const mes = input.dataset.mes;
-        if (!orden || !dia || mes === undefined || input.classList.contains('att-bloqueado') || input.classList.contains('att-feriado') || input.classList.contains('att-no-laborable')) return;
+        if (!uid || !dia || mes === undefined || input.classList.contains('att-bloqueado') || input.classList.contains('att-feriado') || input.classList.contains('att-no-laborable')) return;
         
-        const key = getClaveAsistencia(orden, dia, mes);
+        const key = getClaveAsistencia(uid, dia, mes);
         if (!key) return;
         
         const val = input.value ? input.value.toUpperCase().trim() : '';
@@ -905,16 +919,15 @@ function guardarDatosAsistencia(month) {
             localStorage.removeItem(key);
         }
     });
-    console.log(`💾 Asistencias ${MESES[month]}: ${guardadas} guardadas en LocalStorage (Respaldo)`);
+    console.log(`💾 Asistencias ${MESES[month]}: ${guardadas} guardadas por UID`);
 }
 
-// ============================================
-// 📥 CARGAR DATOS DE ASISTENCIA (FIREBASE + LOCAL)
-// ============================================
+// ✅ CARGAR DATOS (Firebase primero, luego localStorage, ambos por UID)
 function cargarDatosAsistencia() {
     const cedula = obtenerCedulaDocenteActual();
     let datosCargadosDeFirebase = false;
 
+    // 1️⃣ PRIORIDAD: Firebase (registros guardados con UID)
     if (window.__datosFirebase && window.__datosFirebase.listo && cedula) {
         const datosAsistencia = window.__datosFirebase.asistencia && window.__datosFirebase.asistencia[cedula];
         if (datosAsistencia && Array.isArray(datosAsistencia.registros)) {
@@ -922,7 +935,8 @@ function cargarDatosAsistencia() {
             
             if (registrosMes.length > 0) {
                 registrosMes.forEach(reg => {
-                    const input = document.getElementById(`att-r${reg.orden}-d${reg.dia}-m${reg.mes}`);
+                    // ✅ Buscar el input que tenga este UID (viaja con el estudiante)
+                    const input = document.querySelector(`.att-day-input[data-uid="${reg.uid}"][data-dia="${reg.dia}"][data-mes="${reg.mes}"]`);
                     if (input && !input.classList.contains('att-bloqueado') && !input.classList.contains('att-feriado')) {
                         input.value = reg.valor;
                         input.dataset.valorAnterior = reg.valor;
@@ -930,21 +944,22 @@ function cargarDatosAsistencia() {
                         datosCargadosDeFirebase = true;
                     }
                 });
-                console.log(`☁️ [ASISTENCIA] ${registrosMes.length} registros cargados desde FIREBASE.`);
+                console.log(`☁️ [ASISTENCIA] ${registrosMes.length} registros cargados desde FIREBASE (por UID).`);
             }
         }
     }
 
+    // 2️⃣ FALLBACK: LocalStorage (también por UID)
     if (!datosCargadosDeFirebase) {
-        const inputs = document.querySelectorAll('.att-day-input[data-orden]');
+        const inputs = document.querySelectorAll('.att-day-input[data-uid]');
         let cargadas = 0;
         inputs.forEach(input => {
-            const orden = input.dataset.orden;
+            const uid = input.dataset.uid;
             const dia = input.dataset.dia;
             const mes = input.dataset.mes;
-            if (!orden || !dia || mes === undefined || input.classList.contains('att-bloqueado') || input.classList.contains('att-feriado') || input.classList.contains('att-no-laborable')) return;
+            if (!uid || !dia || mes === undefined || input.classList.contains('att-bloqueado') || input.classList.contains('att-feriado') || input.classList.contains('att-no-laborable')) return;
             
-            const key = getClaveAsistencia(orden, dia, mes);
+            const key = getClaveAsistencia(uid, dia, mes);
             if (!key) return;
             
             const val = localStorage.getItem(key);
@@ -957,7 +972,7 @@ function cargarDatosAsistencia() {
                 input.dataset.valorAnterior = '';
             }
         });
-        console.log(`💾 [ASISTENCIA] ${cargadas} registros cargados desde LOCALSTORAGE (Fallback).`);
+        console.log(`💾 [ASISTENCIA] ${cargadas} registros cargados desde LOCALSTORAGE (por UID).`);
     }
 }
 
@@ -1277,20 +1292,26 @@ function limpiarDiasNoLaborables() {
     } else if (opcion === '2') {
         if (!confirm('⚠️ ¿Eliminar TODA la asistencia del mes?')) return;
         const estudiantes = obtenerEstudiantesDesdeRegistros();
-        const mapaPorOrden = {};
-        estudiantes.forEach(est => { const o = parseInt(est.orden); if(o) mapaPorOrden[o] = est; });
         const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
         
-        Object.keys(mapaPorOrden).forEach(orden => {
+        estudiantes.forEach(est => {
+            if (!est.uid) return;
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
                 if (!key || !key.startsWith('att')) continue;
                 const info = parsearClaveAsistencia(key);
-                if (info && info.orden === parseInt(orden) && info.mes === currentMonth && info.grado === currentGrade && info.seccion === currentSection && info.tanda === tandaActualNorm) {
-                    localStorage.removeItem(key);
+                if (!info) continue;
+                if (info.formato === 'nuevo_uid' || info.formato === 'legacy') {
+                    if (info.uid !== est.uid) continue;
+                } else if (info.formato === 'viejo_orden') {
+                    if (info.orden !== parseInt(est.orden)) continue;
                 }
+                if (info.mes !== currentMonth) continue;
+                if (info.formato !== 'legacy' && (info.grado !== currentGrade || info.seccion !== currentSection || info.tanda !== tandaActualNorm)) continue;
+                localStorage.removeItem(key);
             }
         });
+        
         document.querySelectorAll('#tabla-container .att-day-input:not(.att-feriado):not(.att-no-laborable):not(.att-bloqueado)').forEach(input => {
             input.value = ''; input.dataset.valorAnterior = ''; input.className = 'att-day-input'; input.readOnly = false; input.style.cssText = '';
         });
@@ -1300,17 +1321,22 @@ function limpiarDiasNoLaborables() {
         localStorage.removeItem(getNoLaborablesStorageKey());
         limpiarSoloNoLaborables();
         const estudiantes = obtenerEstudiantesDesdeRegistros();
-        const mapaPorOrden = {};
-        estudiantes.forEach(est => { const o = parseInt(est.orden); if(o) mapaPorOrden[o] = est; });
         const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-        Object.keys(mapaPorOrden).forEach(orden => {
+        estudiantes.forEach(est => {
+            if (!est.uid) return;
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
                 if (!key || !key.startsWith('att')) continue;
                 const info = parsearClaveAsistencia(key);
-                if (info && info.orden === parseInt(orden) && info.mes === currentMonth && info.grado === currentGrade && info.seccion === currentSection && info.tanda === tandaActualNorm) {
-                    localStorage.removeItem(key);
+                if (!info) continue;
+                if (info.formato === 'nuevo_uid' || info.formato === 'legacy') {
+                    if (info.uid !== est.uid) continue;
+                } else if (info.formato === 'viejo_orden') {
+                    if (info.orden !== parseInt(est.orden)) continue;
                 }
+                if (info.mes !== currentMonth) continue;
+                if (info.formato !== 'legacy' && (info.grado !== currentGrade || info.seccion !== currentSection || info.tanda !== tandaActualNorm)) continue;
+                localStorage.removeItem(key);
             }
         });
         document.querySelectorAll('#tabla-container .att-day-input:not(.att-feriado):not(.att-bloqueado)').forEach(input => {
@@ -1484,7 +1510,7 @@ function iniciarSistemaAsistencia() {
                        normalizarTexto(est.seccion) === normalizarTexto(grupo.seccion) && 
                        (!normalizarTexto(est.tanda) || normalizarTexto(est.tanda) === normalizarTexto(grupo.tanda));
             });
-            hashFirebase = filtrados.length + '|' + filtrados.map(r => r.orden || '').join(',');
+            hashFirebase = filtrados.length + '|' + filtrados.map(r => (r.uid || r.orden || '')).join(',');
         }
 
         let hashLocal = '';
@@ -1499,7 +1525,7 @@ function iniciarSistemaAsistencia() {
                                normalizarTexto(r.seccion) === normalizarTexto(grupo.seccion) && 
                                (!normalizarTexto(r.tanda) || normalizarTexto(r.tanda) === normalizarTexto(grupo.tanda));
                     });
-                    hashLocal = filtrados.length + '|' + filtrados.map(r => r.orden || '').join(',');
+                    hashLocal = filtrados.length + '|' + filtrados.map(r => (r.uid || r.orden || '')).join(',');
                 }
             } catch (e) {}
         }
@@ -1552,4 +1578,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 ASISTENCIA.js cargado - Esperando señal de Firebase...');
+console.log('📚 ASISTENCIA.js cargado - Modo UID (la asistencia viaja con el estudiante)');
