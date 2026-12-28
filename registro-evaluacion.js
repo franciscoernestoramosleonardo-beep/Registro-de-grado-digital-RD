@@ -18,6 +18,7 @@ REGISTRO-EVALUACION.JS - VERSIÓN FINAL CORREGIDA
 ✅ NOTAS ATADAS AL UID
 ✅ MODAL COMPLETO DE CALIFICACIONES
 ✅ VALIDACIÓN: Rec Final / Rec Especial >= Final del Área
+✅ ARRANQUE GARANTIZADO (con o sin Firebase)
 ============================================
 */
 
@@ -350,7 +351,6 @@ function obtenerEstudiantesDesdeRegistros() {
         let listaBase = [];
         let fuente = 'ninguna';
 
-        // 1) Firebase: recorrer TODOS los docs y quedarnos con el del docente
         if (window.__datosFirebase && window.__datosFirebase.listo && window.__datosFirebase.estudiantes && cedulaDocente) {
             const todosDocs = window.__datosFirebase.estudiantes;
             const cedulaNorm = normalizarTexto(cedulaDocente);
@@ -403,7 +403,6 @@ function obtenerEstudiantesDesdeRegistros() {
             console.log('⚠️ [EVAL] Firebase no listo, sin cédula o sin colección estudiantes');
         }
 
-        // 2) Fallback localStorage
         if (listaBase.length === 0) {
             const stored = localStorage.getItem('registrosSigerd');
             if (stored) {
@@ -423,7 +422,6 @@ function obtenerEstudiantesDesdeRegistros() {
             return [];
         }
 
-        // 3) Filtrar por grado (número), sección y tanda
         const filtrados = listaBase.filter(est => {
             const gNum = normalizarGradoNumero(est.grado);
             const s = normalizarTexto(est.seccion);
@@ -443,7 +441,6 @@ function obtenerEstudiantesDesdeRegistros() {
             })));
         }
 
-        // 4) Normalizar orden (fallback por índice) y ordenar
         const normalizados = filtrados.map((est, idx) => {
             const ord = parseInt(est.orden);
             return { ...est, orden: (!isNaN(ord) && ord > 0) ? ord : (idx + 1) };
@@ -618,7 +615,6 @@ function mostrarModalEstudianteFila(row, nombre, uid) {
 
     let estudiante = null;
     try {
-        const cedula = obtenerCedulaDocenteActual();
         if (window.__datosFirebase && window.__datosFirebase.listo && window.__datosFirebase.estudiantes) {
             const todosDocs = window.__datosFirebase.estudiantes;
             for (const clave in todosDocs) {
@@ -904,7 +900,7 @@ function ocultarBotonesInnecesarios() {
 // ============================================
 function generateEvaluationTable() {
     const container = document.getElementById('tabla-container');
-    if (!container) return;
+    if (!container) { console.error('❌ No existe #tabla-container'); return; }
 
     const materias = getMateriasForGrade(currentGrade);
     if (materias.length === 0) { container.innerHTML = '<p style="text-align:center;padding:20px;">No hay materias configuradas.</p>'; return; }
@@ -1009,7 +1005,8 @@ function generateEvaluationTable() {
     container.removeEventListener('click', container._numColHandler);
     container.addEventListener('click', container._numColHandler);
 
-    document.getElementById('rowCountDisplay').textContent = `Filas: ${totalRows}`;
+    const rc = document.getElementById('rowCountDisplay');
+    if (rc) rc.textContent = `Filas: ${totalRows}`;
     actualizarContadorEstudiantes();
 
     const sel = document.getElementById('monthSelector');
@@ -1409,9 +1406,15 @@ window.mostrarModalEstudianteFila = mostrarModalEstudianteFila;
 window.normalizarGradoNumero = normalizarGradoNumero;
 
 // ============================================
-// INICIALIZACIÓN
+// INICIALIZACIÓN (CON ARRANQUE GARANTIZADO)
 // ============================================
 function iniciarSistemaEvaluacion() {
+    if (window.__evaluacionYaIniciada) {
+        console.log('ℹ️ Evaluación ya iniciada, evitando doble arranque');
+        return;
+    }
+    window.__evaluacionYaIniciada = true;
+
     console.log('🚀 [EVALUACIÓN] Iniciando sistema...');
     aplicarDatosSincronizados();
     currentMonth = 0;
@@ -1538,16 +1541,44 @@ function iniciarSistemaEvaluacion() {
     console.log('🔄 [AUTO-GUARDADO] Activo: cada 15 segundos con cambios pendientes.');
 }
 
+// Arranque garantizado: siempre pinta la tabla, con o sin Firebase
+function arrancarEvaluacion() {
+    try {
+        console.log('🚀 [EVALUACIÓN] Arrancando...');
+        if (!document.getElementById('tabla-container')) {
+            console.error('❌ No existe #tabla-container en el HTML');
+            return;
+        }
+        iniciarSistemaEvaluacion();
+    } catch (e) {
+        console.error('❌ Error en arrancarEvaluacion:', e);
+    }
+}
+
 if (window.__datosFirebase && window.__datosFirebase.listo) {
-    iniciarSistemaEvaluacion();
+    console.log('✅ Firebase ya listo al cargar el JS');
+    arrancarEvaluacion();
 } else {
-    window.addEventListener('firebaseDatosListos', iniciarSistemaEvaluacion, { once: true });
+    window.addEventListener('firebaseDatosListos', arrancarEvaluacion, { once: true });
     setTimeout(() => {
-        if (!window.__datosFirebase || !window.__datosFirebase.listo) {
-            console.warn('⚠️ [EVALUACIÓN] Timeout de Firebase. Iniciando con fallback.');
-            iniciarSistemaEvaluacion();
+        if (!window.__evaluacionYaIniciada) {
+            console.warn('⚠️ Timeout de Firebase. Arrancando con fallback (localStorage).');
+            arrancarEvaluacion();
         }
     }, 4000);
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+        if (!window.__evaluacionYaIniciada) {
+            console.log('📄 DOMContentLoaded: arrancando evaluación');
+            arrancarEvaluacion();
+        }
+    });
+} else {
+    if (!window.__evaluacionYaIniciada) {
+        arrancarEvaluacion();
+    }
 }
 
 setTimeout(function() {
@@ -1561,4 +1592,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 REGISTRO-EVALUACION.js cargado - 45 filas fijas + bloqueo + formato por grado + Firebase por cédula + auto-guardado 15s');
+console.log('📚 REGISTRO-EVALUACION.js cargado - 45 filas fijas + bloqueo + formato por grado + Firebase por cédula + auto-guardado 15s + arranque garantizado');

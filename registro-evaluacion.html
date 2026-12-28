@@ -9,15 +9,12 @@
 <body>
     <div class="carta-page">
 
-        <!-- TÍTULO -->
         <div class="page-title">REGISTRO DE EVALUACIÓN</div>
 
-        <!-- AÑO ESCOLAR -->
         <div class="school-year-display">
             Año Escolar: <strong id="schoolYearText">2026-2027</strong>
         </div>
 
-        <!-- ENCABEZADO DE CONTROLES -->
         <div class="header-controls">
             <div>
                 <label for="monthSelector">📚 Materia:</label>
@@ -29,7 +26,6 @@
             </div>
         </div>
 
-        <!-- LEYENDA -->
         <div class="legend">
             <span class="legend-item"><strong>P</strong> = Periodo</span>
             <span class="legend-item"><strong>RP</strong> = Recuperación</span>
@@ -39,7 +35,6 @@
             <span class="legend-item"><strong>—</strong> = Sin nota</span>
         </div>
 
-        <!-- BARRA DE CONTROLES -->
         <div class="row-controls">
             <span class="row-count-display" id="rowCountDisplay">Filas: 45</span>
             <span class="sync-info" id="syncGradeInfo">📚 Tercer Grado</span>
@@ -50,10 +45,8 @@
             <span class="sync-info" id="feriadosInfo">📚 0 materias</span>
         </div>
 
-        <!-- CONTENEDOR DE LA TABLA -->
         <div id="tabla-container"></div>
 
-        <!-- PIE -->
         <div class="footer">
             <span class="watermark">Ministerio de Educación • República Dominicana</span>
             <span class="page-number">Página 1</span>
@@ -61,17 +54,43 @@
 
     </div>
 
-    <!-- ============================================ -->
-    <!-- FIREBASE: igual que asistencia               -->
-    <!-- 1) Cargar firebase-config.js como MÓDULO     -->
-    <!--    (así se llena window.__datosFirebase y    -->
-    <!--     se exponen las funciones de guardado)    -->
-    <!-- ============================================ -->
+    <!-- 1) JS de evaluación PRIMERO (registra listeners y arranca con fallback) -->
+    <script src="registro-evaluacion.js"></script>
+
+    <!-- 2) Firebase como módulo DESPUÉS (cuando cargue, dispara eventos) -->
     <script type="module" src="firebase-config.js"></script>
 
-    <!-- 2) Cargar el JS de evaluación DESPUÉS        -->
-    <!--    (no necesita type=module porque usa       -->
-    <!--     window.__datosFirebase y window.guardar) -->
-    <script src="registro-evaluacion.js"></script>
+    <!-- 3) Iniciar carga de Firebase cuando el módulo esté listo -->
+    <script type="module">
+        function iniciarFirebase() {
+            try {
+                if (typeof window.cargarDatosInicialesFirebase === 'function') {
+                    window.cargarDatosInicialesFirebase().then(() => {
+                        if (typeof window.escucharCambiosFirebase === 'function') {
+                            window.escucharCambiosFirebase();
+                        }
+                    });
+                } else {
+                    console.warn('⚠️ cargarDatosInicialesFirebase no está definida aún');
+                }
+            } catch (e) {
+                console.error('❌ Error iniciando Firebase:', e);
+            }
+        }
+
+        // Si el módulo ya disparó firebaseListo, iniciar ya
+        if (window.__datosFirebase) {
+            iniciarFirebase();
+        } else {
+            window.addEventListener('firebaseListo', iniciarFirebase, { once: true });
+            // Fallback por si el evento no se dispara
+            setTimeout(() => {
+                if (!window.__datosFirebase || !window.__datosFirebase.listo) {
+                    console.warn('⚠️ Timeout esperando firebaseListo, iniciando de todos modos');
+                    iniciarFirebase();
+                }
+            }, 3000);
+        }
+    </script>
 </body>
 </html>
