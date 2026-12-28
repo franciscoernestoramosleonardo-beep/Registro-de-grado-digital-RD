@@ -1036,7 +1036,8 @@ document.addEventListener('DOMContentLoaded', function() {
 //     b) pulsa "💾 Guardar en la Nube"
 // - 🗑️ Limpiar también BORRA el documento datosCentro/{cedula} (solo esta hoja)
 //   y vuelve a habilitar el formulario para que el docente pueda re-capturar.
-// - Auto-guardado cada 15 s (solo crea si el doc no existe; no sobrescribe).
+// - Auto-guardado cada 15 s (solo crea si el doc no existe y el formulario está completo; no sobrescribe).
+// - 💾 Guardar en la Nube: si el doc ya existe, FUSIONA los datos viejos con los nuevos y actualiza.
 // - Guarda en beforeunload / visibilitychange si hay cambios pendientes.
 // ========================================================================
 (function () {
@@ -1253,6 +1254,11 @@ document.addEventListener('DOMContentLoaded', function() {
     //  - esManual = true  → crea si no existe; si existe, NO sobrescribe (informa)
     //  - esManual = false → autoguardado/cierre: SOLO crea si no existe, nunca sobrescribe
     // Regla original "solo se crea una vez": se respeta; para editar el docente usa Limpiar (borra) y vuelve a guardar.
+    // ---------- Guardar en Firebase ----------
+    // Modos:
+    //  - esManual = true  → crea si no existe; si existe, FUSIONA (viejos + nuevos) y ACTUALIZA
+    //  - esManual = false → autoguardado/cierre: solo crea si no existe Y el formulario
+    //    está completo y válido; nunca sobrescribe un documento existente.
     async function guardarEnFirebase(esManual) {
         if (!_cedulaDocente) {
             if (esManual && typeof mostrarMensaje === 'function') {
@@ -1267,47 +1273,67 @@ document.addEventListener('DOMContentLoaded', function() {
             return { exito: false, mensaje: 'Firebase no listo' };
         }
 
-        const datos = recolectarDatosFormulario();
-        const estado = (window.DatosCentro && typeof window.DatosCentro.getEstadoActual === 'function')
-            ? window.DatosCentro.getEstadoActual()
-            : { grado: null, seccion: null, anioEscolar: null };
-        const payload = {
-            cedulaDocente: _cedulaDocente,
-            nombreDocente: _nombreDocente,
-            grado: estado.grado,
-            seccion: estado.seccion,
-            anioEscolar: estado.anioEscolar,
-            datos: datos,
-            fechaCreacion: new Date().toISOString()
-        };
-
         try {
+            // 🔴 LEER PRIMERO LO QUE YA ESTÁ GUARDADO EN FIREBASE
             const ref = window.doc(window.db, COLECCION, _cedulaDocente);
             const snap = await window.getDoc(ref);
+            const datosViejos = snap.exists() ? (snap.data().datos || {}) : {};
+
+            // 🟢 RECOLECTAR LOS DATOS NUEVOS DEL FORMULARIO
+            const datosNuevos = {};
+            document.querySelectorAll('.value-input-dc, .value-input-full-dc, .value-select-dc').forEach(function (el) {
+                if (el.id) datosNuevos[el.id] = el.value;
+            });
+            const zonaSel = document.querySelector('#zonaGroupDC input[type="radio"]:checked');
+            datosNuevos.zona = zonaSel ? zonaSel.value : '';
+            const sectorSel = document.querySelector('#sectorGroupDC input[type="radio"]:checked');
+            datosNuevos.sector = sectorSel ? sectorSel.value : '';
+
+            // 🟡 FUSIONAR: los datos nuevos sobreescriben, pero los viejos que no se tocaron SE MANTIENEN
+            const datosFinales = { ...datosViejos, ...datosNuevos };
+
+            const estado = (window.DatosCentro && typeof window.DatosCentro.getEstadoActual === 'function')
+                ? window.DatosCentro.getEstadoActual()
+                : { grado: null, seccion: null, anioEscolar: null };
+            const payload = {
+                cedulaDocente: _cedulaDocente,
+                nombreDocente: _nombreDocente,
+                grado: estado.grado,
+                seccion: estado.seccion,
+                anioEscolar: estado.anioEscolar,
+                datos: datosFinales,
+                fechaCreacion: (snap.exists() && snap.data().fechaCreacion) ? snap.data().fechaCreacion : new Date().toISOString()
+            };
+
             if (snap.exists() && !esManual) {
-                // Autoguardado: si ya existe, NO sobrescribimos
+                // Autoguardado: nunca sobrescribe un documento existente
                 _documentoYaExiste = true;
                 return { exito: false, mensaje: 'Ya existía (no se sobrescribe en autoguardado)' };
             }
-            if (snap.exists() && esManual) {
-                // Manual con doc existente: tampoco sobrescribimos (regla "solo una vez").
-                _documentoYaExiste = true;
-                if (typeof mostrarMensaje === 'function') {
-                    mostrarMensaje('🔒 El documento ya existe. Para editar use 🗑️ Limpiar y vuelva a guardar.', 'info');
-                }
-                return { exito: false, mensaje: 'Ya existía' };
+            if (!snap.exists() && !esManual && !formularioCompleto()) {
+                // Evita crear en la nube un documento parcial (p. ej. justo después de Limpiar)
+                console.log('⏸️ Autoguardado omitido: formulario incompleto.');
+                return { exito: false, mensaje: 'Formulario incompleto (autoguardado omitido)' };
             }
-            // No existe: crear
+            if (snap.exists()) {
+                payload.fechaActualizacion = new Date().toISOString();
+            }
+
             await window.setDoc(ref, payload);
             _documentoYaExiste = true;
             _datosModificados = false;
             if (esManual) {
                 bloquearFormulario(true);
                 if (typeof mostrarMensaje === 'function') {
-                    mostrarMensaje('✅ Datos del centro guardados en la nube (documento creado).', 'success');
+                    mostrarMensaje(
+                        snap.exists()
+                            ? '✅ Datos del centro actualizados en la nube (fusión completa, nada se perdió).'
+                            : '✅ Datos del centro guardados en la nube (documento creado).',
+                        'success'
+                    );
                 }
             }
-            console.log('✅ datosCentro creado en Firebase para', _cedulaDocente, esManual ? '(manual)' : '(auto)');
+            console.log('✅ datosCentro', snap.exists() ? 'actualizado' : 'creado', 'en Firebase para', _cedulaDocente, esManual ? '(manual)' : '(auto)');
             return { exito: true };
         } catch (e) {
             console.error('❌ Error guardando datosCentro:', e);
