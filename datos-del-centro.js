@@ -874,6 +874,13 @@ function printPage() {
 }
 
 // ============================================
+// ESTADO ACTUAL (para la integración Firebase)
+// ============================================
+function getEstadoActual() {
+    return { grado: currentGrade, seccion: currentSection, anioEscolar: currentSchoolYear };
+}
+
+// ============================================
 // MENSAJES
 // ============================================
 function mostrarMensaje(mensaje, tipo) {
@@ -940,15 +947,24 @@ return {
     validarDatosCentro,
     limpiarDatosCentro,
     printPage,
-    init
+    init,
+    validarCorreo,
+    validarTelefono,
+    mostrarMensaje,
+    getEstadoActual
 };
 })();
 
+window.DatosCentro = DatosCentro;
 window.syncData = DatosCentro.syncData;
 window.aplicarDatosSincronizados = DatosCentro.aplicarDatosSincronizados;
 window.validarDatosCentro = DatosCentro.validarDatosCentro;
 window.limpiarDatosCentro = DatosCentro.limpiarDatosCentro;
 window.printPage = DatosCentro.printPage;
+// Helpers expuestos para que la IIFE de Firebase pueda usarlos
+window.validarCorreo = DatosCentro.validarCorreo;
+window.validarTelefono = DatosCentro.validarTelefono;
+window.mostrarMensaje = DatosCentro.mostrarMensaje;
 
 document.addEventListener('DOMContentLoaded', function() {
     DatosCentro.init();
@@ -1121,8 +1137,26 @@ document.addEventListener('DOMContentLoaded', function() {
                 const el = document.getElementById(id);
                 if (el) {
                     el.value = datos[id] || '';
-                    if (el.type === 'email' && typeof validarCorreo === 'function') validarCorreo(el);
-                    else if (el.type === 'tel' && typeof validarTelefono === 'function') validarTelefono(el);
+                    
+                    // ✅ CORREOS
+                    if (el.type === 'email' && typeof validarCorreo === 'function') {
+                        validarCorreo(el);
+                    }
+                    // ✅ TELÉFONOS
+                    else if (el.type === 'tel' && typeof validarTelefono === 'function') {
+                        validarTelefono(el);
+                    }
+                    // ✅ SELECTS (regional y distrito) - ¡ESTA ERA LA LÍNEA QUE FALTA!
+                    else if (el.tagName === 'SELECT' && el.value) {
+                        el.style.borderBottomColor = '#28a745';
+                        el.style.borderBottomWidth = '2px';
+                    }
+                    // ✅ INPUTS DE TEXTO NORMALES (director, apoyo, dirección, etc.)
+                    else {
+                        if (el.value.trim()) {
+                            el.style.borderBottomColor = '#f39c12';
+                        }
+                    }
                 }
             });
             if (datos.zona) {
@@ -1234,12 +1268,15 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const datos = recolectarDatosFormulario();
+        const estado = (window.DatosCentro && typeof window.DatosCentro.getEstadoActual === 'function')
+            ? window.DatosCentro.getEstadoActual()
+            : { grado: null, seccion: null, anioEscolar: null };
         const payload = {
             cedulaDocente: _cedulaDocente,
             nombreDocente: _nombreDocente,
-            grado: (typeof currentGrade !== 'undefined') ? currentGrade : null,
-            seccion: (typeof currentSection !== 'undefined') ? currentSection : null,
-            anioEscolar: (typeof currentSchoolYear !== 'undefined') ? currentSchoolYear : null,
+            grado: estado.grado,
+            seccion: estado.seccion,
+            anioEscolar: estado.anioEscolar,
             datos: datos,
             fechaCreacion: new Date().toISOString()
         };
