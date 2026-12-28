@@ -1455,4 +1455,69 @@ setTimeout(function() {
     }
 }, 1000);
 
+
+// ============================================
+// ✅ VALIDAR REGLAS POR GRADO
+// ============================================
+function puedeTenerRecuperacionEspecial(grado) {
+    return grado >= 3; // Solo 3ro a 6to tienen Rec. Especial
+}
+
+function validarRecuperacion(cell) {
+    const val = (cell.innerText || '').replace(/[^0-9]/g, '');
+    const row = cell.closest('tr');
+    if (!row) return;
+    
+    // 🚫 Regla: 1ro y 2do NO pueden tener Recuperación Especial
+    if (cell.classList.contains('rec-especial-input') && !puedeTenerRecuperacionEspecial(currentGrade)) {
+        cell.innerText = '';
+        cell.dataset.lastValidValue = '0';
+        cell.style.transition = 'background-color 0.3s';
+        cell.style.backgroundColor = '#ffcdd2';
+        setTimeout(() => { cell.style.backgroundColor = ''; }, 500);
+        mostrarToast(`⚠️ ${getGradeTextAS(currentGrade)} NO tiene Recuperación Especial.`);
+        guardarDatosEvaluacion(currentMonth);
+        calculateRowEval(parseInt(row.dataset.row || 0), currentMonth);
+        programarAutoGuardado();
+        return;
+    }
+    
+    const idx = Array.from(row.parentNode.querySelectorAll('tr')).indexOf(row) + 1;
+    const finalEl = document.getElementById(`final-r${idx}-m${currentMonth}`);
+    const finalNum = finalEl && finalEl.value !== '' && finalEl.value !== '-' ? parseFloat(finalEl.value) : null;
+
+    if (val === '') {
+        cell.innerText = '';
+        cell.dataset.lastValidValue = '0';
+        guardarDatosEvaluacion(currentMonth);
+        calculateRowEval(idx, currentMonth);
+        programarAutoGuardado();
+        return;
+    }
+    let num = parseInt(val, 10); if (isNaN(num)) num = 0; if (num > 100) num = 100;
+
+    if (finalNum !== null && num < finalNum) {
+        const anterior = parseInt(cell.dataset.lastValidValue || '0', 10) || 0;
+        cell.innerText = anterior >= finalNum ? String(anterior) : '';
+        cell.dataset.lastValidValue = anterior >= finalNum ? String(anterior) : '0';
+        cell.style.transition = 'background-color 0.3s';
+        cell.style.backgroundColor = '#ffcdd2';
+        setTimeout(() => { cell.style.backgroundColor = ''; }, 500);
+        mostrarToast(`⚠️ La recuperación no puede ser menor al Final del Área (${finalNum}).`);
+        guardarDatosEvaluacion(currentMonth);
+        calculateRowEval(idx, currentMonth);
+        programarAutoGuardado();
+        return;
+    }
+    cell.innerText = String(num);
+    cell.dataset.lastValidValue = String(num);
+    guardarDatosEvaluacion(currentMonth);
+    calculateRowEval(idx, currentMonth);
+    programarAutoGuardado();
+}
+
+
+
+
+
 console.log('📚 REGISTRO-EVALUACION.js cargado - 45 filas fijas + bloqueo + formato por grado + Firebase por cédula + auto-guardado 15s');
