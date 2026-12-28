@@ -5,10 +5,11 @@ DATOS DEL CENTRO EDUCATIVO - SCRIPT COMPLETO
 ✅ PERMITE ESCRITURA MANUAL EN TODOS LOS CAMPOS
 ✅ SIN LÍNEA VERDE EN ZONA/SECTOR
 ✅ TELÉFONO OBLIGATORIO
-✅ NUEVO: FIREBASE (colección "datosCentro", doc = cédula del docente, solo se crea una vez)
+✅ NUEVO: FIREBASE (colección "datosCentro", doc = cédula del docente)
+✅ NUEVO: NO BLOQUEA AL ABRIR; BLOQUEA AL COMPLETAR EL ÚLTIMO TELÉFONO O AL GUARDAR EN LA NUBE
 ✅ NUEVO: AUTO-GUARDADO cada 15 s + beforeunload + visibilitychange
 ✅ NUEVO: BOTÓN "💾 Guardar en la Nube"
-✅ NUEVO: SI YA EXISTE → carga y bloquea (solo lectura)
+✅ NUEVO: BOTÓN "🗑️ Limpiar" TAMBIÉN BORRA EL DOCUMENTO EN FIREBASE (solo esta hoja)
 */
 const DatosCentro = (() => {
 'use strict';
@@ -337,7 +338,6 @@ function configurarCamposUbicacion() {
 
     if (!inputParaje || !inputMunicipio || !inputProvincia) return;
 
-    // --- PROVINCIA ---
     inputProvincia.addEventListener('focus', function() {
         const todasLasProvincias = obtenerTodasLasProvincias();
         mostrarSugerencias(
@@ -393,7 +393,6 @@ function configurarCamposUbicacion() {
         guardarDatosCentro();
     });
 
-    // --- MUNICIPIO ---
     inputMunicipio.addEventListener('focus', function() {
         const provincia = inputProvincia.value.trim();
         if (provincia) {
@@ -469,7 +468,6 @@ function configurarCamposUbicacion() {
         guardarDatosCentro();
     });
 
-    // --- PARAJE ---
     inputParaje.addEventListener('focus', function() {
         const municipio = inputMunicipio.value.trim();
         const provincia = inputProvincia.value.trim();
@@ -532,7 +530,6 @@ function configurarCamposUbicacion() {
         guardarDatosCentro();
     });
 
-    // --- BLUR, CLICK FUERA, ESCAPE ---
     [inputParaje, inputMunicipio, inputProvincia].forEach(input => {
         input.addEventListener('blur', function() {
             if (this.value.trim()) {
@@ -768,7 +765,6 @@ function validarDatosCentro() {
     
     guardarDatosCentro();
     
-    // TELÉFONO OBLIGATORIO
     const inputTelefono = document.getElementById('telefono');
     if (inputTelefono) {
         const telefonoValor = inputTelefono.value.trim();
@@ -786,7 +782,6 @@ function validarDatosCentro() {
         }
     }
     
-    // Correos
     document.querySelectorAll('input[type="email"]').forEach(function(input) {
         if (input.value.trim() !== '' && !validarCorreo(input)) {
             todoValido = false;
@@ -794,7 +789,6 @@ function validarDatosCentro() {
         }
     });
     
-    // Otros teléfonos
     document.querySelectorAll('input[type="tel"]').forEach(function(input) {
         if (input.id !== 'telefono' && input.value.trim() !== '' && !validarTelefono(input)) {
             todoValido = false;
@@ -802,7 +796,6 @@ function validarDatosCentro() {
         }
     });
     
-    // Selects
     document.querySelectorAll('.value-select-dc').forEach(function(select) {
         if (select.value === '') {
             select.style.borderBottomColor = '#dc3545';
@@ -1019,12 +1012,16 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 
 // ========================================================================
-// 🆕 INTEGRACIÓN CON FIREBASE (datosCentro) - SOLO AGREGA, NO MODIFICA
-// - Lee cédula y nombre del docente logueado
-// - Consulta datosCentro/{cedula}
-// - Si ya existe: carga y bloquea (solo lectura)
-// - Si no existe: habilita y al guardar CReA por única vez
-// - Auto-guardado cada 15 s + beforeunload + visibilitychange
+// 🆕 INTEGRACIÓN CON FIREBASE (datosCentro)
+// - NO bloquea al abrir (si existe: carga los datos, deja editable)
+// - BLOQUEA (solo lectura) cuando:
+//     a) el docente termina de llenar el ÚLTIMO teléfono (#telefonoDirector)
+//        y todos los campos requeridos están completos; o
+//     b) pulsa "💾 Guardar en la Nube"
+// - 🗑️ Limpiar también BORRA el documento datosCentro/{cedula} (solo esta hoja)
+//   y vuelve a habilitar el formulario para que el docente pueda re-capturar.
+// - Auto-guardado cada 15 s (solo crea si el doc no existe; no sobrescribe).
+// - Guarda en beforeunload / visibilitychange si hay cambios pendientes.
 // ========================================================================
 (function () {
     'use strict';
@@ -1033,6 +1030,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let _cedulaDocente = null;
     let _nombreDocente = 'DOCENTE';
     let _documentoYaExiste = false;
+    let _bloqueadoPorGuardado = false;   // true cuando ya se bloqueó (solo lectura)
     let _timerAutoGuardado = null;
     let _datosModificados = false;
     let _cargandoDesdeFirebase = false;
@@ -1152,11 +1150,40 @@ document.addEventListener('DOMContentLoaded', function() {
         if (btn) {
             btn.disabled = !!bloquear;
             btn.innerHTML = bloquear ? '🔒 Guardado en la Nube' : '💾 Guardar en la Nube';
-            btn.title = bloquear ? 'Este documento ya fue creado y no se puede modificar.' : 'Guardar datos del centro en Firebase (solo se crea una vez).';
+            btn.title = bloquear ? 'Datos guardados en la nube (solo lectura). Use 🗑️ Limpiar para editar.' : 'Guardar datos del centro en Firebase.';
         }
+        _bloqueadoPorGuardado = !!bloquear;
     }
 
-    // ---------- Leer de Firebase: ¿existe? ----------
+    // ---------- ¿Están todos los campos requeridos completos? ----------
+    function formularioCompleto() {
+        // Requeridos: teléfono (obligatorio), email, dirección, paraje, municipio, provincia,
+        // zona, sector, regional, distrito, apoyo, director, correoDirector, telefonoDirector
+        const getVal = id => {
+            const el = document.getElementById(id);
+            return el ? String(el.value || '').trim() : '';
+        };
+        const zona = document.querySelector('#zonaGroupDC input[type="radio"]:checked');
+        const sector = document.querySelector('#sectorGroupDC input[type="radio"]:checked');
+        const requeridos = [
+            'correo','telefono','direccion','paraje','municipio','provincia',
+            'regional','distrito','apoyo','director','correoDirector','telefonoDirector'
+        ];
+        for (const id of requeridos) {
+            if (getVal(id) === '') return false;
+        }
+        if (!zona || !sector) return false;
+        // Validar formato correos y teléfonos
+        const correos = ['correo', 'correoDirector'].map(getVal);
+        const telRe = /^(809|829|849)-[0-9]{3}-[0-9]{4}$/;
+        const correoRe = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+        for (const c of correos) { if (!correoRe.test(c)) return false; }
+        if (!telRe.test(getVal('telefono'))) return false;
+        if (!telRe.test(getVal('telefonoDirector'))) return false;
+        return true;
+    }
+
+    // ---------- Leer de Firebase: ¿existe? (NO bloquea al abrir) ----------
     async function cargarDesdeFirebase() {
         if (!window.db || !window.getDoc || !window.doc) {
             console.warn('⚠️ Firebase no disponible aún.');
@@ -1174,11 +1201,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 const data = snap.data() || {};
                 const datosCentro = data.datos || data;
                 aplicarDatosFormulario(datosCentro);
-                bloquearFormulario(true);
-                console.log('✅ datosCentro ya existe para', _cedulaDocente, '→ cargado y bloqueado (solo lectura).');
-                if (typeof mostrarMensaje === 'function') {
-                    mostrarMensaje('🔒 Datos del centro ya guardados en la nube (solo lectura).', 'info');
-                }
+                // NO bloqueamos al abrir: dejamos editable para que el docente pueda ver/editar
+                bloquearFormulario(false);
+                console.log('✅ datosCentro ya existe para', _cedulaDocente, '→ cargado (editable).');
             } else {
                 _documentoYaExiste = false;
                 bloquearFormulario(false);
@@ -1189,19 +1214,17 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    // ---------- Guardar en Firebase (SOLO CREA UNA VEZ) ----------
+    // ---------- Guardar en Firebase ----------
+    // Modos:
+    //  - esManual = true  → crea si no existe; si existe, NO sobrescribe (informa)
+    //  - esManual = false → autoguardado/cierre: SOLO crea si no existe, nunca sobrescribe
+    // Regla original "solo se crea una vez": se respeta; para editar el docente usa Limpiar (borra) y vuelve a guardar.
     async function guardarEnFirebase(esManual) {
         if (!_cedulaDocente) {
             if (esManual && typeof mostrarMensaje === 'function') {
                 mostrarMensaje('⚠️ No se detectó la cédula del docente.', 'error');
             }
             return { exito: false, mensaje: 'Sin cédula' };
-        }
-        if (_documentoYaExiste) {
-            if (esManual && typeof mostrarMensaje === 'function') {
-                mostrarMensaje('🔒 Este documento ya fue creado y no se puede modificar.', 'info');
-            }
-            return { exito: false, mensaje: 'Ya existe (solo lectura)' };
         }
         if (!window.setDoc || !window.doc || !window.db) {
             if (esManual && typeof mostrarMensaje === 'function') {
@@ -1224,25 +1247,30 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const ref = window.doc(window.db, COLECCION, _cedulaDocente);
             const snap = await window.getDoc(ref);
-            if (snap.exists()) {
+            if (snap.exists() && !esManual) {
+                // Autoguardado: si ya existe, NO sobrescribimos
                 _documentoYaExiste = true;
-                bloquearFormulario(true);
-                if (esManual && typeof mostrarMensaje === 'function') {
-                    mostrarMensaje('🔒 El documento ya existía. Se cargó en modo solo lectura.', 'info');
+                return { exito: false, mensaje: 'Ya existía (no se sobrescribe en autoguardado)' };
+            }
+            if (snap.exists() && esManual) {
+                // Manual con doc existente: tampoco sobrescribimos (regla "solo una vez").
+                _documentoYaExiste = true;
+                if (typeof mostrarMensaje === 'function') {
+                    mostrarMensaje('🔒 El documento ya existe. Para editar use 🗑️ Limpiar y vuelva a guardar.', 'info');
                 }
-                const existente = snap.data() || {};
-                aplicarDatosFormulario(existente.datos || existente);
                 return { exito: false, mensaje: 'Ya existía' };
             }
-
+            // No existe: crear
             await window.setDoc(ref, payload);
             _documentoYaExiste = true;
             _datosModificados = false;
-            bloquearFormulario(true);
-            console.log('✅ datosCentro creado en Firebase para', _cedulaDocente);
-            if (typeof mostrarMensaje === 'function') {
-                mostrarMensaje('✅ Datos del centro guardados en la nube (documento creado).', 'success');
+            if (esManual) {
+                bloquearFormulario(true);
+                if (typeof mostrarMensaje === 'function') {
+                    mostrarMensaje('✅ Datos del centro guardados en la nube (documento creado).', 'success');
+                }
             }
+            console.log('✅ datosCentro creado en Firebase para', _cedulaDocente, esManual ? '(manual)' : '(auto)');
             return { exito: true };
         } catch (e) {
             console.error('❌ Error guardando datosCentro:', e);
@@ -1253,18 +1281,55 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    // ---------- Auto-guardado (15s) ----------
+    // ---------- Eliminar doc en Firebase (para el botón Limpiar) ----------
+    async function eliminarEnFirebase() {
+        if (!_cedulaDocente) return { exito: false };
+        if (!window.deleteDoc || !window.doc || !window.db) return { exito: false };
+        try {
+            const ref = window.doc(window.db, COLECCION, _cedulaDocente);
+            await window.deleteDoc(ref);
+            _documentoYaExiste = false;
+            _datosModificados = false;
+            console.log('🗑️ datosCentro eliminado en Firebase para', _cedulaDocente);
+            return { exito: true };
+        } catch (e) {
+            console.error('❌ Error eliminando datosCentro:', e);
+            return { exito: false, mensaje: e.message };
+        }
+    }
+
+    // ---------- Auto-guardado (15 s) ----------
     function programarAutoGuardado() {
-        if (_documentoYaExiste) return;
+        if (_bloqueadoPorGuardado) return;
         _datosModificados = true;
         if (_timerAutoGuardado) clearTimeout(_timerAutoGuardado);
         _timerAutoGuardado = setTimeout(async function () {
-            if (_datosModificados && !_documentoYaExiste) {
+            if (_datosModificados && !_bloqueadoPorGuardado) {
                 console.log('⏰ [AUTO-GUARDADO datosCentro] Intentando guardar...');
                 await guardarEnFirebase(false);
                 _datosModificados = false;
             }
         }, 15000);
+    }
+
+    // ---------- Bloqueo al completar el ÚLTIMO teléfono ----------
+    function verificarBloqueoPorUltimoTelefono() {
+        if (_bloqueadoPorGuardado) return;
+        if (!formularioCompleto()) return;
+        // Bloqueamos cuando todos los campos requeridos están completos y el último teléfono
+        // (#telefonoDirector) está lleno y válido.
+        const ultimoTel = document.getElementById('telefonoDirector');
+        if (!ultimoTel) return;
+        const telVal = String(ultimoTel.value || '').trim();
+        if (!telVal) return;
+        // Guardar en Firebase si no existe; luego bloquear.
+        (async () => {
+            await guardarEnFirebase(true);
+            bloquearFormulario(true);
+            if (typeof mostrarMensaje === 'function') {
+                mostrarMensaje('🔒 Datos completos. Formulario bloqueado. Use 🗑️ Limpiar para editar.', 'info');
+            }
+        })();
     }
 
     // ---------- Enlazar cambios ----------
@@ -1273,16 +1338,24 @@ document.addEventListener('DOMContentLoaded', function() {
             el.addEventListener('input', function () {
                 if (_cargandoDesdeFirebase) return;
                 programarAutoGuardado();
+                // Si es el último teléfono, verificar bloqueo
+                if (el.id === 'telefonoDirector') {
+                    verificarBloqueoPorUltimoTelefono();
+                }
             });
             el.addEventListener('change', function () {
                 if (_cargandoDesdeFirebase) return;
                 programarAutoGuardado();
+                if (el.id === 'telefonoDirector') {
+                    verificarBloqueoPorUltimoTelefono();
+                }
             });
         });
         document.querySelectorAll('#zonaGroupDC input[type="radio"], #sectorGroupDC input[type="radio"]').forEach(function (r) {
             r.addEventListener('change', function () {
                 if (_cargandoDesdeFirebase) return;
                 programarAutoGuardado();
+                if (formularioCompleto()) verificarBloqueoPorUltimoTelefono();
             });
         });
     }
@@ -1290,12 +1363,12 @@ document.addEventListener('DOMContentLoaded', function() {
     // ---------- Guardar al cerrar / cambiar pestaña ----------
     function enlazarCierre() {
         window.addEventListener('beforeunload', function () {
-            if (_datosModificados && !_documentoYaExiste) {
+            if (_datosModificados && !_bloqueadoPorGuardado) {
                 guardarEnFirebase(false);
             }
         });
         document.addEventListener('visibilitychange', function () {
-            if (document.visibilityState === 'hidden' && _datosModificados && !_documentoYaExiste) {
+            if (document.visibilityState === 'hidden' && _datosModificados && !_bloqueadoPorGuardado) {
                 guardarEnFirebase(false);
                 _datosModificados = false;
             }
@@ -1306,9 +1379,38 @@ document.addEventListener('DOMContentLoaded', function() {
     window.guardarDatosCentroEnNube = async function () {
         const btn = document.getElementById('btnGuardarNubeCentro');
         if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Guardando...'; }
-        await guardarEnFirebase(true);
-        if (btn && !_documentoYaExiste) { btn.disabled = false; btn.innerHTML = '💾 Guardar en la Nube'; }
+        const r = await guardarEnFirebase(true);
+        if (btn && !_bloqueadoPorGuardado) {
+            btn.disabled = false;
+            btn.innerHTML = '💾 Guardar en la Nube';
+        }
+        return r;
     };
+
+    // ---------- Interceptar el botón 🗑️ Limpiar existente ----------
+    // El HTML llama limpiarDatosCentro(). Queremos que además borre en Firebase
+    // y desbloquee el formulario.
+    const _limpiarOriginal = window.limpiarDatosCentro;
+    window.limpiarDatosCentro = async function () {
+        // Confirmación y limpieza del formulario/local (función original)
+        if (typeof _limpiarOriginal === 'function') {
+            _limpiarOriginal();
+        }
+        // Borrar documento en Firebase (solo esta hoja)
+        await eliminarEnFirebase();
+        // Desbloquear formulario para que el docente pueda re-capturar
+        bloquearFormulario(false);
+        if (typeof mostrarMensaje === 'function') {
+            mostrarMensaje('🗑️ Datos limpiados también en la nube. Puede capturar de nuevo.', 'info');
+        }
+    };
+    // Reconectar el onclick del botón para que llame a la nueva versión
+    document.addEventListener('DOMContentLoaded', function () {
+        const btnLimpiar = document.querySelector('.controls-dc .btn-danger');
+        if (btnLimpiar) {
+            btnLimpiar.onclick = window.limpiarDatosCentro;
+        }
+    });
 
     // ---------- Arranque cuando Firebase esté listo ----------
     async function iniciarIntegracion() {
