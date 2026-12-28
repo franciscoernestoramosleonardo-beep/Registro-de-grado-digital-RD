@@ -8,10 +8,11 @@ REGISTRO-EVALUACION.JS - VERSIÓN FINAL CORREGIDA
 ✅ FORMATO DE TABLA POR GRADO:
    - 1RO Y 2DO: SIN RP por periodo, SIN Rec. Especial
    - 3RO A 6TO: CON RP por periodo, CON Rec. Especial
+✅ COLUMNAS FINALES SIEMPRE CON BORDE Y ALTURA (no se cortan líneas)
 ✅ CARGA ROBUSTA DESDE FIREBASE + LOCALSTORAGE (con migración orden→uid)
 ✅ GUARDADO EN FIREBASE POR CÉDULA (COLECCIÓN "evaluaciones")
 ✅ BOTÓN "💾 GUARDAR EN LA NUBE" + AUTO-GUARDADO CADA 15 SEGUNDOS
-✅ NOTAS ATADAS AL UID
+✅ NOTAS ATADAS AL UID (SE MUEVEN CON EL ESTUDIANTE)
 ✅ MODAL COMPLETO DE CALIFICACIONES
 ✅ VALIDACIÓN: Rec Final / Rec Especial >= Final del Área
 ============================================
@@ -285,7 +286,6 @@ function getGradeFullText(grade) {
     return texts[grade] || 'Tercer Grado';
 }
 
-// 🆕 REGLAS POR GRADO
 function getGradoNum() {
     const n = Number(currentGrade);
     return (!isNaN(n) && n >= 1 && n <= 6) ? n : 3;
@@ -874,7 +874,6 @@ function generateEvaluationTable() {
     const container = document.getElementById('tabla-container');
     if (!container) { console.error('❌ No existe #tabla-container'); return; }
 
-    // Asegurar grado numérico actualizado
     currentGrade = getGradoNum();
 
     const materias = getMateriasForGrade(currentGrade);
@@ -951,38 +950,68 @@ function generateEvaluationTable() {
             }
         }
 
-        if (!tieneEstudiante) {
-            html += `<td><input type="text" class="att-summary-input" id="avg-c1-r${row}-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
-            html += `<td><input type="text" class="att-summary-input" id="avg-c2-r${row}-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
-            html += `<td><input type="text" class="att-summary-input" id="avg-c3-r${row}-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
-            html += `<td><input type="text" class="att-summary-input" id="final-r${row}-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
-            html += `<td><input type="text" class="att-summary-input" id="recfinal-r${row}-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
-            if (conRecEsp) html += `<td><input type="text" class="att-summary-input" id="recesp-r${row}-m${currentMonth}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`;
-        } else {
-            html += `<td><input type="text" class="att-summary-input presente" id="avg-c1-r${row}-m${currentMonth}" readonly></td>`;
-            html += `<td><input type="text" class="att-summary-input" id="avg-c2-r${row}-m${currentMonth}" readonly></td>`;
-            html += `<td><input type="text" class="att-summary-input" id="avg-c3-r${row}-m${currentMonth}" readonly></td>`;
-            html += `<td><input type="text" class="att-summary-input" id="final-r${row}-m${currentMonth}" readonly></td>`;
-            html += `<td contenteditable="true" class="att-summary-input rec-final-input" id="recfinal-r${row}-m${currentMonth}" data-uid="${uidEstudiante}" data-orden="${row}" data-mes="${currentMonth}" data-last-valid-value="0"></td>`;
-            if (conRecEsp) html += `<td contenteditable="true" class="att-summary-input rec-especial-input" id="recesp-r${row}-m${currentMonth}" data-uid="${uidEstudiante}" data-orden="${row}" data-mes="${currentMonth}" data-last-valid-value="0"></td>`;
+        // ===== COLUMNAS DE RESUMEN (siempre alineadas) =====
+        const celdasResumen = [];
+
+        // Promedios C1, C2, C3
+        ['avg-c1', 'avg-c2', 'avg-c3'].forEach((prefix, idx) => {
+            const id = `${prefix}-r${row}-m${currentMonth}`;
+            if (!tieneEstudiante) {
+                celdasResumen.push(`<td style="border:1px solid #000;height:22px;min-height:22px;"><input type="text" class="att-summary-input" id="${id}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`);
+            } else {
+                const cls = idx === 0 ? 'att-summary-input presente' : 'att-summary-input';
+                celdasResumen.push(`<td style="border:1px solid #000;height:22px;min-height:22px;"><input type="text" class="${cls}" id="${id}" readonly></td>`);
+            }
+        });
+
+        // Final del área
+        {
+            const id = `final-r${row}-m${currentMonth}`;
+            if (!tieneEstudiante) {
+                celdasResumen.push(`<td style="border:1px solid #000;height:22px;min-height:22px;"><input type="text" class="att-summary-input" id="${id}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`);
+            } else {
+                celdasResumen.push(`<td style="border:1px solid #000;height:22px;min-height:22px;"><input type="text" class="att-summary-input" id="${id}" readonly></td>`);
+            }
         }
+
+        // Recuperación final (SIEMPRE se genera, en 1ro-2do también existe Rec. Final)
+        {
+            const id = `recfinal-r${row}-m${currentMonth}`;
+            if (!tieneEstudiante) {
+                celdasResumen.push(`<td style="border:1px solid #000;height:22px;min-height:22px;"><input type="text" class="att-summary-input" id="${id}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`);
+            } else {
+                celdasResumen.push(`<td contenteditable="true" class="att-summary-input rec-final-input" id="${id}" data-uid="${uidEstudiante}" data-orden="${row}" data-mes="${currentMonth}" data-last-valid-value="0" style="border:1px solid #000;height:22px;min-height:22px;"></td>`);
+            }
+        }
+
+        // Recuperación especial (SOLO 3ro-6to)
+        if (columnasFinales === 3) {
+            const id = `recesp-r${row}-m${currentMonth}`;
+            if (!tieneEstudiante) {
+                celdasResumen.push(`<td style="border:1px solid #000;height:22px;min-height:22px;"><input type="text" class="att-summary-input" id="${id}" readonly value="-" style="background:#f0f0f0!important;color:#999!important;"></td>`);
+            } else {
+                celdasResumen.push(`<td contenteditable="true" class="att-summary-input rec-especial-input" id="${id}" data-uid="${uidEstudiante}" data-orden="${row}" data-mes="${currentMonth}" data-last-valid-value="0" style="border:1px solid #000;height:22px;min-height:22px;"></td>`);
+            }
+        }
+
+        html += celdasResumen.join('');
         html += '</tr>';
     }
 
     html += `<tr class="total-row"><td>Total</td>`;
     for (let c = 1; c <= 3; c++) {
         for (let p = 1; p <= periodsCount; p++) {
-            html += `<td><span class="total-col" id="total-p-r${p}-c${c}-m${currentMonth}">0</span></td>`;
-            if (conRP) html += `<td><span class="total-col" id="total-rp-r${p}-c${c}-m${currentMonth}">0</span></td>`;
+            html += `<td style="border:1px solid #000;"><span class="total-col" id="total-p-r${p}-c${c}-m${currentMonth}">0</span></td>`;
+            if (conRP) html += `<td style="border:1px solid #000;"><span class="total-col" id="total-rp-r${p}-c${c}-m${currentMonth}">0</span></td>`;
         }
     }
-    html += `<td></td><td></td><td></td><td></td><td></td>`;
-    if (conRecEsp) html += `<td></td>`;
+    html += `<td style="border:1px solid #000;"></td><td style="border:1px solid #000;"></td><td style="border:1px solid #000;"></td><td style="border:1px solid #000;"></td><td style="border:1px solid #000;"></td>`;
+    if (conRecEsp) html += `<td style="border:1px solid #000;"></td>`;
     html += `</tr></tbody></table>`;
 
     container.innerHTML = html;
 
-    // Reforzar borde derecho
+    // Reforzar borde derecho y bordes de celdas
     container.style.paddingRight = '4px';
     const table = container.querySelector('table');
     if (table) {
@@ -1547,4 +1576,4 @@ setTimeout(function() {
     }
 }, 1000);
 
-console.log('📚 REGISTRO-EVALUACION.js cargado - 45 filas + bloqueo + 1ro-2do SIN RP / 3ro-6to CON RP + borde derecho reforzado');
+console.log('📚 REGISTRO-EVALUACION.js cargado - 45 filas + bloqueo + 1ro-2do SIN RP / 3ro-6to CON RP + columnas finales con borde y altura');
