@@ -10,12 +10,17 @@
     <div class="container-datos-centro">
         <!-- Controles -->
         <div class="controls-dc">
+            <!-- NUEVO: info del docente logueado -->
+            <span class="badge-dc badge-docente-dc" id="docenteInfoDC" title="Docente logueado">👨‍🏫 —</span>
+
             <span class="badge-dc" id="gradeDisplayDC">3er Grado</span>
             <span class="badge-dc badge-section-dc" id="sectionDisplayDC">Sección A</span>
             <span class="badge-dc" id="schoolYearDisplayDC">2025-2026</span>
             <button class="btn btn-success" onclick="validarDatosCentro()" aria-label="Validar datos">✅ Validar</button>
             <button class="btn btn-danger" onclick="limpiarDatosCentro()" aria-label="Limpiar formulario">🗑️ Limpiar</button>
             <button class="btn btn-primary" onclick="printPage()" aria-label="Imprimir documento">🖨️ Imprimir</button>
+            <!-- NUEVO: botón guardar en la nube -->
+            <button class="btn btn-cloud" id="btnGuardarNubeCentro" onclick="guardarDatosCentroEnNube()" aria-label="Guardar en la nube">💾 Guardar en la Nube</button>
         </div>
 
         <!-- Página tipo carta -->
@@ -235,5 +240,25 @@
     <script src="paraje-barrio.js"></script>
     <!-- Luego el script principal -->
     <script src="datos-del-centro.js"></script>
+
+    <!-- NUEVO: Firebase como módulo -->
+    <script type="module" src="firebase-config.js"></script>
+
+    <!-- NUEVO: iniciar carga inicial y listeners cuando el módulo esté listo -->
+    <script type="module">
+        window.addEventListener('firebaseListo', async () => {
+            try {
+                if (typeof window.cargarDatosInicialesFirebase === 'function') {
+                    await window.cargarDatosInicialesFirebase();
+                }
+                if (typeof window.escucharCambiosFirebase === 'function') {
+                    window.escucharCambiosFirebase();
+                }
+                window.dispatchEvent(new CustomEvent('firebaseDatosListos'));
+            } catch (e) {
+                console.error('❌ Error iniciando Firebase en datos del centro:', e);
+            }
+        }, { once: true });
+    </script>
 </body>
 </html>

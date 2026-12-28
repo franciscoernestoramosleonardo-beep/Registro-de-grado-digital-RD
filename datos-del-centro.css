@@ -763,3 +763,56 @@ AUTOCOMPLETADO - SUGERENCIAS
 }
 
 .sugerencias-container.active { animation: slideDown 0.2s ease; }
+
+/* ============================================
+🆕 NUEVO: BOTÓN "GUARDAR EN LA NUBE"
+============================================ */
+.controls-dc .btn-cloud {
+    background: linear-gradient(135deg, #6f42c1 0%, #5a32a3 100%);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(111, 66, 193, 0.3);
+}
+.controls-dc .btn-cloud:hover {
+    background: linear-gradient(135deg, #7e52d1 0%, #6539b3 100%);
+    transform: scale(1.02);
+    box-shadow: 0 4px 14px rgba(111, 66, 193, 0.45);
+}
+.controls-dc .btn-cloud:disabled {
+    background: #b0a8c9 !important;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+/* ============================================
+🆕 NUEVO: CHIP INFO DOCENTE
+============================================ */
+.badge-docente-dc {
+    background: #6c757d;
+    color: #fff;
+}
+
+/* ============================================
+🆕 NUEVO: MODO SOLO LECTURA (documento ya existe en Firebase)
+============================================ */
+.value-input-dc:disabled,
+.value-input-full-dc:disabled,
+.value-select-dc:disabled {
+    background: #f8f9fa !important;
+    color: #555 !important;
+    border-bottom-color: #999 !important;
+    cursor: not-allowed;
+    opacity: 1;
+}
+.value-input-dc:disabled::placeholder,
+.value-input-full-dc:disabled::placeholder {
+    color: #bbb;
+}
+.radio-option-dc input[type="radio"]:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+.radio-option-dc input[type="radio"]:disabled + label {
+    color: #999;
+    cursor: not-allowed;
+}

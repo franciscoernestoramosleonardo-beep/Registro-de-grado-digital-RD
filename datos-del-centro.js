@@ -5,6 +5,10 @@ DATOS DEL CENTRO EDUCATIVO - SCRIPT COMPLETO
 ✅ PERMITE ESCRITURA MANUAL EN TODOS LOS CAMPOS
 ✅ SIN LÍNEA VERDE EN ZONA/SECTOR
 ✅ TELÉFONO OBLIGATORIO
+✅ NUEVO: FIREBASE (colección "datosCentro", doc = cédula del docente, solo se crea una vez)
+✅ NUEVO: AUTO-GUARDADO cada 15 s + beforeunload + visibilitychange
+✅ NUEVO: BOTÓN "💾 Guardar en la Nube"
+✅ NUEVO: SI YA EXISTE → carga y bloquea (solo lectura)
 */
 const DatosCentro = (() => {
 'use strict';
@@ -144,7 +148,6 @@ function cargarDatosParajes() {
         if (typeof window.parajebarrio !== 'undefined' && Array.isArray(window.parajebarrio)) {
             parajeData = window.parajebarrio;
             
-            // Eliminar duplicados
             const vistaUnica = new Map();
             parajeData.forEach(item => {
                 const key = `${item["Barrio/Paraje"]}|${item.Provincia}|${item.Municipio}`;
@@ -152,7 +155,6 @@ function cargarDatosParajes() {
             });
             parajeData = Array.from(vistaUnica.values());
             
-            // Normalizar para búsquedas
             parajeDataNormalized = parajeData.map(item => ({
                 ...item,
                 _parajeNorm: normalizar(item["Barrio/Paraje"]),
@@ -218,10 +220,8 @@ function actualizarPlaceholderParaje() {
 }
 
 // ============================================
-// 🆕 SISTEMA DE BÚSQUEDA EN CASCADA
+// SISTEMA DE BÚSQUEDA EN CASCADA
 // ============================================
-
-// Obtener todas las provincias únicas
 function obtenerTodasLasProvincias() {
     const provincias = new Set();
     parajeDataNormalized.forEach(item => {
@@ -230,7 +230,6 @@ function obtenerTodasLasProvincias() {
     return Array.from(provincias).sort();
 }
 
-// Obtener municipios de una provincia específica
 function obtenerMunicipiosDeProvincia(provincia) {
     if (!provincia) return [];
     const provinciaNorm = normalizar(provincia);
@@ -243,7 +242,6 @@ function obtenerMunicipiosDeProvincia(provincia) {
     return Array.from(municipios).sort();
 }
 
-// Obtener parajes de un municipio específico (y provincia si se especifica)
 function obtenerParajesDeMunicipio(municipio, provincia) {
     if (!municipio) return [];
     const municipioNorm = normalizar(municipio);
@@ -276,7 +274,6 @@ function mostrarSugerencias(contenedorId, items, tipo, input, permitirManual, ca
 
     let html = '';
 
-    // Mostrar los items de la lista
     items.forEach(item => {
         html += `
             <div class="sugerencia-item" data-valor="${escapeHTML(item)}" role="option">
@@ -286,7 +283,6 @@ function mostrarSugerencias(contenedorId, items, tipo, input, permitirManual, ca
         `;
     });
     
-    // Opción manual siempre disponible si se permite
     if (permitirManual) {
         html += `
             <div class="sugerencia-item sugerencia-manual" data-manual="true" role="option">
@@ -300,7 +296,6 @@ function mostrarSugerencias(contenedorId, items, tipo, input, permitirManual, ca
     contenedor.classList.add('active');
     if (input) input.setAttribute('aria-expanded', 'true');
     
-    // Manejar clics en las sugerencias
     contenedor.querySelectorAll('.sugerencia-item').forEach(item => {
         item.addEventListener('click', function() {
             if (this.dataset.manual === 'true') {
@@ -342,7 +337,7 @@ function configurarCamposUbicacion() {
 
     if (!inputParaje || !inputMunicipio || !inputProvincia) return;
 
-    // --- PROVINCIA: Lista completa ---
+    // --- PROVINCIA ---
     inputProvincia.addEventListener('focus', function() {
         const todasLasProvincias = obtenerTodasLasProvincias();
         mostrarSugerencias(
@@ -352,7 +347,6 @@ function configurarCamposUbicacion() {
             inputProvincia, 
             true,
             (provinciaSeleccionada) => {
-                // Al seleccionar provincia, limpiar municipio y paraje si no coinciden
                 if (inputMunicipio.value) {
                     const municipiosValidos = obtenerMunicipiosDeProvincia(provinciaSeleccionada);
                     if (!municipiosValidos.includes(inputMunicipio.value)) {
@@ -399,7 +393,7 @@ function configurarCamposUbicacion() {
         guardarDatosCentro();
     });
 
-    // --- MUNICIPIO: Depende de Provincia ---
+    // --- MUNICIPIO ---
     inputMunicipio.addEventListener('focus', function() {
         const provincia = inputProvincia.value.trim();
         if (provincia) {
@@ -411,7 +405,6 @@ function configurarCamposUbicacion() {
                 inputMunicipio, 
                 true,
                 (municipioSeleccionado) => {
-                    // Al seleccionar municipio, limpiar paraje si no coincide
                     if (inputParaje.value) {
                         const parajesValidos = obtenerParajesDeMunicipio(municipioSeleccionado, provincia);
                         if (!parajesValidos.includes(inputParaje.value)) {
@@ -422,7 +415,6 @@ function configurarCamposUbicacion() {
                 }
             );
         } else {
-            // Si no hay provincia, mostrar todos los municipios (pero con manual)
             const todosLosMunicipios = [...new Set(parajeDataNormalized.map(item => item.Municipio))].sort();
             mostrarSugerencias(
                 'sugerenciasMunicipio', 
@@ -477,7 +469,7 @@ function configurarCamposUbicacion() {
         guardarDatosCentro();
     });
 
-    // --- PARAJE: Depende de Municipio (y Provincia) ---
+    // --- PARAJE ---
     inputParaje.addEventListener('focus', function() {
         const municipio = inputMunicipio.value.trim();
         const provincia = inputProvincia.value.trim();
@@ -493,7 +485,6 @@ function configurarCamposUbicacion() {
                 () => {}
             );
         } else {
-            // Si no hay municipio, mostrar todos los parajes
             const todosLosParajes = [...new Set(parajeDataNormalized.map(item => item["Barrio/Paraje"]))].sort();
             mostrarSugerencias(
                 'sugerenciasParaje', 
@@ -541,7 +532,7 @@ function configurarCamposUbicacion() {
         guardarDatosCentro();
     });
 
-    // --- MANEJO DE BLUR (MAYÚSCULAS) Y CIERRE DE LISTAS ---
+    // --- BLUR, CLICK FUERA, ESCAPE ---
     [inputParaje, inputMunicipio, inputProvincia].forEach(input => {
         input.addEventListener('blur', function() {
             if (this.value.trim()) {
@@ -675,7 +666,6 @@ function validarTelefono(input) {
 // RADIO BUTTONS Y SELECTS
 // ============================================
 function configurarRadioButtons() {
-    // ✅ Se eliminó el borde verde al seleccionar zona/sector
     document.querySelectorAll('#zonaGroupDC input[type="radio"], #sectorGroupDC input[type="radio"]').forEach(function(radio) {
         radio.addEventListener('change', function() {
             if (this.checked) {
@@ -701,7 +691,7 @@ function configurarSelects() {
 }
 
 // ============================================
-// GUARDAR Y CARGAR
+// GUARDAR Y CARGAR (LOCAL)
 // ============================================
 function guardarDatosCentro() {
     const datos = {};
@@ -751,7 +741,6 @@ function cargarDatosCentro() {
             }
         }
         
-        // ✅ Se eliminó la aplicación del borde verde al cargar zona/sector
         if (datos.zona) {
             const radioZona = document.querySelector('#zonaGroupDC input[type="radio"][value="' + datos.zona + '"]');
             if (radioZona) {
@@ -779,7 +768,7 @@ function validarDatosCentro() {
     
     guardarDatosCentro();
     
-    // ✅ VALIDAR TELÉFONO OBLIGATORIO
+    // TELÉFONO OBLIGATORIO
     const inputTelefono = document.getElementById('telefono');
     if (inputTelefono) {
         const telefonoValor = inputTelefono.value.trim();
@@ -797,7 +786,7 @@ function validarDatosCentro() {
         }
     }
     
-    // Validar correos
+    // Correos
     document.querySelectorAll('input[type="email"]').forEach(function(input) {
         if (input.value.trim() !== '' && !validarCorreo(input)) {
             todoValido = false;
@@ -805,7 +794,7 @@ function validarDatosCentro() {
         }
     });
     
-    // Validar otros teléfonos (director)
+    // Otros teléfonos
     document.querySelectorAll('input[type="tel"]').forEach(function(input) {
         if (input.id !== 'telefono' && input.value.trim() !== '' && !validarTelefono(input)) {
             todoValido = false;
@@ -813,7 +802,7 @@ function validarDatosCentro() {
         }
     });
     
-    // Validar selects
+    // Selects
     document.querySelectorAll('.value-select-dc').forEach(function(select) {
         if (select.value === '') {
             select.style.borderBottomColor = '#dc3545';
@@ -823,31 +812,22 @@ function validarDatosCentro() {
         }
     });
     
-    // Validar paraje
     if (!document.getElementById('paraje')?.value.trim()) {
         todoValido = false;
         errores.push('Escriba un paraje/barrio');
     }
-    
-    // Validar municipio
     if (!document.getElementById('municipio')?.value.trim()) {
         todoValido = false;
         errores.push('Escriba o seleccione un municipio');
     }
-    
-    // Validar provincia
     if (!document.getElementById('provincia')?.value.trim()) {
         todoValido = false;
         errores.push('Escriba o seleccione una provincia');
     }
-    
-    // Validar zona
     if (!document.querySelector('#zonaGroupDC input[type="radio"]:checked')) {
         todoValido = false;
         errores.push('Seleccione una Zona');
     }
-    
-    // Validar sector
     if (!document.querySelector('#sectorGroupDC input[type="radio"]:checked')) {
         todoValido = false;
         errores.push('Seleccione un Sector');
@@ -934,10 +914,7 @@ function mostrarMensaje(mensaje, tipo) {
 // ============================================
 function init() {
     cargarDatosParajes();
-    
-    // ✅ CONFIGURAR CAMPOS EN CASCADA
     configurarCamposUbicacion(); 
-    
     configurarMayusculas();
     configurarValidacionCorreo();
     configurarValidacionTelefono();
@@ -1039,4 +1016,338 @@ document.addEventListener('DOMContentLoaded', function() {
     } else {
         initSyncBoletin();
     }
+})();
+
+// ========================================================================
+// 🆕 INTEGRACIÓN CON FIREBASE (datosCentro) - SOLO AGREGA, NO MODIFICA
+// - Lee cédula y nombre del docente logueado
+// - Consulta datosCentro/{cedula}
+// - Si ya existe: carga y bloquea (solo lectura)
+// - Si no existe: habilita y al guardar CReA por única vez
+// - Auto-guardado cada 15 s + beforeunload + visibilitychange
+// ========================================================================
+(function () {
+    'use strict';
+
+    const COLECCION = 'datosCentro';
+    let _cedulaDocente = null;
+    let _nombreDocente = 'DOCENTE';
+    let _documentoYaExiste = false;
+    let _timerAutoGuardado = null;
+    let _datosModificados = false;
+    let _cargandoDesdeFirebase = false;
+
+    // ---------- Leer cédula del docente logueado ----------
+    function obtenerCedulaDocente() {
+        try {
+            const raw = localStorage.getItem('minerd_usuario_activo');
+            if (raw) {
+                const u = JSON.parse(raw);
+                if (u && u.cedula) return String(u.cedula).trim();
+            }
+            const syncRaw = localStorage.getItem('datosSincronizados');
+            if (syncRaw) {
+                const d = JSON.parse(syncRaw);
+                if (d && d.cedula) return String(d.cedula).trim();
+            }
+            const ss = sessionStorage.getItem('minerd_session_activa');
+            if (ss) {
+                const s = JSON.parse(ss);
+                if (s && s.cedula) return String(s.cedula).trim();
+            }
+        } catch (e) { console.warn('⚠️ Error leyendo cédula docente:', e); }
+        return null;
+    }
+
+    // ---------- Leer nombre del docente ----------
+    function obtenerNombreDocente() {
+        try {
+            const raw = localStorage.getItem('minerd_usuario_activo');
+            if (raw) {
+                const u = JSON.parse(raw);
+                if (u && u.nombre) return String(u.nombre).trim().toUpperCase();
+            }
+            const syncRaw = localStorage.getItem('datosSincronizados');
+            if (syncRaw) {
+                const d = JSON.parse(syncRaw);
+                if (d && d.nombreDocente) return String(d.nombreDocente).trim().toUpperCase();
+                if (d && d.nombre) return String(d.nombre).trim().toUpperCase();
+            }
+            const ss = sessionStorage.getItem('minerd_session_activa');
+            if (ss) {
+                const s = JSON.parse(ss);
+                if (s && s.nombre) return String(s.nombre).trim().toUpperCase();
+            }
+            const cedula = obtenerCedulaDocente();
+            if (cedula && window.__datosFirebase) {
+                const cod = (window.__datosFirebase.codigos || []).find(c => String(c.cedula || '').trim() === cedula);
+                if (cod && cod.nombre) return String(cod.nombre).trim().toUpperCase();
+                const con = (window.__datosFirebase.contrasenas || []).find(c => String(c.cedula || '').trim() === cedula);
+                if (con && con.nombre) return String(con.nombre).trim().toUpperCase();
+            }
+        } catch (e) {}
+        return 'DOCENTE';
+    }
+
+    function pintarInfoDocente() {
+        const el = document.getElementById('docenteInfoDC');
+        if (!el) return;
+        if (_cedulaDocente) {
+            el.textContent = `👨‍🏫 ${_nombreDocente} · ${_cedulaDocente}`;
+            el.title = `Docente: ${_nombreDocente} — Cédula: ${_cedulaDocente}`;
+        } else {
+            el.textContent = '👨‍🏫 Sesión no detectada';
+        }
+    }
+
+    // ---------- Recolectar datos del formulario ----------
+    function recolectarDatosFormulario() {
+        const datos = {};
+        document.querySelectorAll('.value-input-dc, .value-input-full-dc, .value-select-dc').forEach(function (el) {
+            if (el.id) datos[el.id] = el.value;
+        });
+        const zonaSel = document.querySelector('#zonaGroupDC input[type="radio"]:checked');
+        datos.zona = zonaSel ? zonaSel.value : '';
+        const sectorSel = document.querySelector('#sectorGroupDC input[type="radio"]:checked');
+        datos.sector = sectorSel ? sectorSel.value : '';
+        return datos;
+    }
+
+    // ---------- Aplicar datos de Firebase al formulario ----------
+    function aplicarDatosFormulario(datos) {
+        if (!datos) return;
+        _cargandoDesdeFirebase = true;
+        try {
+            Object.keys(datos).forEach(function (id) {
+                if (id === 'zona' || id === 'sector') return;
+                const el = document.getElementById(id);
+                if (el) {
+                    el.value = datos[id] || '';
+                    if (el.type === 'email' && typeof validarCorreo === 'function') validarCorreo(el);
+                    else if (el.type === 'tel' && typeof validarTelefono === 'function') validarTelefono(el);
+                }
+            });
+            if (datos.zona) {
+                const r = document.querySelector('#zonaGroupDC input[type="radio"][value="' + datos.zona + '"]');
+                if (r) r.checked = true;
+            }
+            if (datos.sector) {
+                const r = document.querySelector('#sectorGroupDC input[type="radio"][value="' + datos.sector + '"]');
+                if (r) r.checked = true;
+            }
+        } finally {
+            setTimeout(function () { _cargandoDesdeFirebase = false; }, 100);
+        }
+    }
+
+    // ---------- Bloquear / desbloquear formulario ----------
+    function bloquearFormulario(bloquear) {
+        document.querySelectorAll('.value-input-dc, .value-input-full-dc, .value-select-dc').forEach(function (el) {
+            el.disabled = !!bloquear;
+        });
+        document.querySelectorAll('#zonaGroupDC input[type="radio"], #sectorGroupDC input[type="radio"]').forEach(function (r) {
+            r.disabled = !!bloquear;
+        });
+        const btn = document.getElementById('btnGuardarNubeCentro');
+        if (btn) {
+            btn.disabled = !!bloquear;
+            btn.innerHTML = bloquear ? '🔒 Guardado en la Nube' : '💾 Guardar en la Nube';
+            btn.title = bloquear ? 'Este documento ya fue creado y no se puede modificar.' : 'Guardar datos del centro en Firebase (solo se crea una vez).';
+        }
+    }
+
+    // ---------- Leer de Firebase: ¿existe? ----------
+    async function cargarDesdeFirebase() {
+        if (!window.db || !window.getDoc || !window.doc) {
+            console.warn('⚠️ Firebase no disponible aún.');
+            return;
+        }
+        if (!_cedulaDocente) {
+            console.warn('⚠️ No hay cédula de docente para consultar datosCentro.');
+            return;
+        }
+        try {
+            const ref = window.doc(window.db, COLECCION, _cedulaDocente);
+            const snap = await window.getDoc(ref);
+            if (snap.exists()) {
+                _documentoYaExiste = true;
+                const data = snap.data() || {};
+                const datosCentro = data.datos || data;
+                aplicarDatosFormulario(datosCentro);
+                bloquearFormulario(true);
+                console.log('✅ datosCentro ya existe para', _cedulaDocente, '→ cargado y bloqueado (solo lectura).');
+                if (typeof mostrarMensaje === 'function') {
+                    mostrarMensaje('🔒 Datos del centro ya guardados en la nube (solo lectura).', 'info');
+                }
+            } else {
+                _documentoYaExiste = false;
+                bloquearFormulario(false);
+                console.log('📭 datosCentro no existe para', _cedulaDocente, '→ formulario habilitado.');
+            }
+        } catch (e) {
+            console.error('❌ Error leyendo datosCentro:', e);
+        }
+    }
+
+    // ---------- Guardar en Firebase (SOLO CREA UNA VEZ) ----------
+    async function guardarEnFirebase(esManual) {
+        if (!_cedulaDocente) {
+            if (esManual && typeof mostrarMensaje === 'function') {
+                mostrarMensaje('⚠️ No se detectó la cédula del docente.', 'error');
+            }
+            return { exito: false, mensaje: 'Sin cédula' };
+        }
+        if (_documentoYaExiste) {
+            if (esManual && typeof mostrarMensaje === 'function') {
+                mostrarMensaje('🔒 Este documento ya fue creado y no se puede modificar.', 'info');
+            }
+            return { exito: false, mensaje: 'Ya existe (solo lectura)' };
+        }
+        if (!window.setDoc || !window.doc || !window.db) {
+            if (esManual && typeof mostrarMensaje === 'function') {
+                mostrarMensaje('⚠️ Firebase no está listo.', 'error');
+            }
+            return { exito: false, mensaje: 'Firebase no listo' };
+        }
+
+        const datos = recolectarDatosFormulario();
+        const payload = {
+            cedulaDocente: _cedulaDocente,
+            nombreDocente: _nombreDocente,
+            grado: (typeof currentGrade !== 'undefined') ? currentGrade : null,
+            seccion: (typeof currentSection !== 'undefined') ? currentSection : null,
+            anioEscolar: (typeof currentSchoolYear !== 'undefined') ? currentSchoolYear : null,
+            datos: datos,
+            fechaCreacion: new Date().toISOString()
+        };
+
+        try {
+            const ref = window.doc(window.db, COLECCION, _cedulaDocente);
+            const snap = await window.getDoc(ref);
+            if (snap.exists()) {
+                _documentoYaExiste = true;
+                bloquearFormulario(true);
+                if (esManual && typeof mostrarMensaje === 'function') {
+                    mostrarMensaje('🔒 El documento ya existía. Se cargó en modo solo lectura.', 'info');
+                }
+                const existente = snap.data() || {};
+                aplicarDatosFormulario(existente.datos || existente);
+                return { exito: false, mensaje: 'Ya existía' };
+            }
+
+            await window.setDoc(ref, payload);
+            _documentoYaExiste = true;
+            _datosModificados = false;
+            bloquearFormulario(true);
+            console.log('✅ datosCentro creado en Firebase para', _cedulaDocente);
+            if (typeof mostrarMensaje === 'function') {
+                mostrarMensaje('✅ Datos del centro guardados en la nube (documento creado).', 'success');
+            }
+            return { exito: true };
+        } catch (e) {
+            console.error('❌ Error guardando datosCentro:', e);
+            if (esManual && typeof mostrarMensaje === 'function') {
+                mostrarMensaje('❌ Error al guardar en la nube.', 'error');
+            }
+            return { exito: false, mensaje: e.message };
+        }
+    }
+
+    // ---------- Auto-guardado (15s) ----------
+    function programarAutoGuardado() {
+        if (_documentoYaExiste) return;
+        _datosModificados = true;
+        if (_timerAutoGuardado) clearTimeout(_timerAutoGuardado);
+        _timerAutoGuardado = setTimeout(async function () {
+            if (_datosModificados && !_documentoYaExiste) {
+                console.log('⏰ [AUTO-GUARDADO datosCentro] Intentando guardar...');
+                await guardarEnFirebase(false);
+                _datosModificados = false;
+            }
+        }, 15000);
+    }
+
+    // ---------- Enlazar cambios ----------
+    function enlazarCambios() {
+        document.querySelectorAll('.value-input-dc, .value-input-full-dc, .value-select-dc').forEach(function (el) {
+            el.addEventListener('input', function () {
+                if (_cargandoDesdeFirebase) return;
+                programarAutoGuardado();
+            });
+            el.addEventListener('change', function () {
+                if (_cargandoDesdeFirebase) return;
+                programarAutoGuardado();
+            });
+        });
+        document.querySelectorAll('#zonaGroupDC input[type="radio"], #sectorGroupDC input[type="radio"]').forEach(function (r) {
+            r.addEventListener('change', function () {
+                if (_cargandoDesdeFirebase) return;
+                programarAutoGuardado();
+            });
+        });
+    }
+
+    // ---------- Guardar al cerrar / cambiar pestaña ----------
+    function enlazarCierre() {
+        window.addEventListener('beforeunload', function () {
+            if (_datosModificados && !_documentoYaExiste) {
+                guardarEnFirebase(false);
+            }
+        });
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden' && _datosModificados && !_documentoYaExiste) {
+                guardarEnFirebase(false);
+                _datosModificados = false;
+            }
+        });
+    }
+
+    // ---------- Botón "Guardar en la Nube" ----------
+    window.guardarDatosCentroEnNube = async function () {
+        const btn = document.getElementById('btnGuardarNubeCentro');
+        if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Guardando...'; }
+        await guardarEnFirebase(true);
+        if (btn && !_documentoYaExiste) { btn.disabled = false; btn.innerHTML = '💾 Guardar en la Nube'; }
+    };
+
+    // ---------- Arranque cuando Firebase esté listo ----------
+    async function iniciarIntegracion() {
+        _cedulaDocente = obtenerCedulaDocente();
+        _nombreDocente = obtenerNombreDocente();
+        pintarInfoDocente();
+
+        if (!_cedulaDocente) {
+            console.warn('⚠️ No se detectó cédula del docente logueado. No se consultará Firebase.');
+            bloquearFormulario(false);
+            enlazarCambios();
+            enlazarCierre();
+            return;
+        }
+
+        await cargarDesdeFirebase();
+        enlazarCambios();
+        enlazarCierre();
+        console.log('🔗 Integración Firebase datosCentro lista para', _cedulaDocente, '| Existe:', _documentoYaExiste);
+    }
+
+    function esperarFirebase() {
+        if (window.__datosFirebase && window.__datosFirebase.listo) {
+            iniciarIntegracion();
+        } else {
+            window.addEventListener('firebaseDatosListos', iniciarIntegracion, { once: true });
+            setTimeout(function () {
+                if (!window.__datosFirebase || !window.__datosFirebase.listo) {
+                    console.warn('⚠️ Timeout esperando Firebase en datosCentro. Arrancando igual.');
+                    iniciarIntegracion();
+                }
+            }, 4000);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', esperarFirebase);
+    } else {
+        esperarFirebase();
+    }
+
 })();
