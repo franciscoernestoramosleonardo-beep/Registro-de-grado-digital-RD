@@ -1070,6 +1070,30 @@ document.addEventListener('DOMContentLoaded', function() {
                 const s = JSON.parse(ss);
                 if (s && s.cedula) return String(s.cedula).trim();
             }
+
+            // 🔥 Fallback: datos ya cargados desde Firebase (window.__datosFirebase).
+            // Solo se usa si hay UNA única cédula en toda la lista: con varios docentes
+            // no se puede saber quién está logueado, y adivinar la primera cédula
+            // guardaría/borraría en la nube el documento de otro docente.
+            if (window.__datosFirebase) {
+                const candidatas = new Set();
+                ['codigos', 'contrasenas'].forEach(function (clave) {
+                    const lista = window.__datosFirebase[clave];
+                    if (Array.isArray(lista)) {
+                        lista.forEach(function (c) {
+                            if (c && c.cedula) candidatas.add(String(c.cedula).trim());
+                        });
+                    }
+                });
+                if (candidatas.size === 1) {
+                    const unica = Array.from(candidatas)[0];
+                    console.log('🪪 Cédula tomada de __datosFirebase (único docente registrado):', unica);
+                    return unica;
+                }
+                if (candidatas.size > 1) {
+                    console.warn('⚠️ Hay varios docentes en __datosFirebase y no hay sesión local; no se puede determinar la cédula del usuario actual.');
+                }
+            }
         } catch (e) { console.warn('⚠️ Error leyendo cédula docente:', e); }
         return null;
     }
@@ -1147,10 +1171,13 @@ document.addEventListener('DOMContentLoaded', function() {
                     else if (el.type === 'tel' && typeof validarTelefono === 'function') {
                         validarTelefono(el);
                     }
-                    // ✅ SELECTS (regional y distrito) - ¡ESTA ERA LA LÍNEA QUE FALTA!
-                    else if (el.tagName === 'SELECT' && el.value) {
-                        el.style.borderBottomColor = '#28a745';
-                        el.style.borderBottomWidth = '2px';
+                    // ✅ SELECTS (regional y distrito)
+                    else if (el.tagName === 'SELECT') {
+                        el.value = datos[id] || '';
+                        if (el.value) {
+                            el.style.borderBottomColor = '#28a745';
+                            el.style.borderBottomWidth = '2px';
+                        }
                     }
                     // ✅ INPUTS DE TEXTO NORMALES (director, apoyo, dirección, etc.)
                     else {
@@ -1218,6 +1245,49 @@ document.addEventListener('DOMContentLoaded', function() {
         return true;
     }
 
+    // ---------- LEER AUTOMÁTICAMENTE DESDE LA PORTADA ----------
+    function aplicarDatosDePortada() {
+        try {
+            // 📖 Leer los datos de la portada desde window.__datosFirebase
+            if (!window.__datosFirebase || !window.__datosFirebase.portadas) return;
+            
+            const portadas = window.__datosFirebase.portadas;
+            if (!Array.isArray(portadas)) return;
+            
+            // Buscar la portada del docente actual
+            const miPortada = portadas.find(p => {
+                return String(p.cedulaDocente || '').trim() === String(_cedulaDocente || '').trim();
+            });
+            
+            if (!miPortada) return;
+            
+            // ✅ Si encuentra, poner la REGIONAL automáticamente
+            if (miPortada.regional) {
+                const elRegional = document.getElementById('regional');
+                if (elRegional && !elRegional.value.trim()) {
+                    elRegional.value = miPortada.regional;
+                    elRegional.style.borderBottomColor = '#28a745';
+                    elRegional.style.borderBottomWidth = '2px';
+                }
+            }
+            
+            // ✅ Poner el DISTRITO automáticamente
+            if (miPortada.distrito) {
+                const elDistrito = document.getElementById('distrito');
+                if (elDistrito && !elDistrito.value.trim()) {
+                    elDistrito.value = miPortada.distrito;
+                    elDistrito.style.borderBottomColor = '#28a745';
+                    elDistrito.style.borderBottomWidth = '2px';
+                }
+            }
+            
+            console.log('📋 Datos de portada aplicados automáticamente:', miPortada.regional, miPortada.distrito);
+            
+        } catch (e) {
+            console.warn('⚠️ Error aplicando datos de portada:', e);
+        }
+    }
+
     // ---------- Leer de Firebase: ¿existe? (NO bloquea al abrir) ----------
     async function cargarDesdeFirebase() {
         if (!window.db || !window.getDoc || !window.doc) {
@@ -1242,6 +1312,10 @@ document.addEventListener('DOMContentLoaded', function() {
             } else {
                 _documentoYaExiste = false;
                 bloquearFormulario(false);
+                
+                // 🆕 AQUÍ LLAMAMOS A LA PORTADA (SOLO SI NO EXISTE datosCentro)
+                aplicarDatosDePortada();
+                
                 console.log('📭 datosCentro no existe para', _cedulaDocente, '→ formulario habilitado.');
             }
         } catch (e) {
