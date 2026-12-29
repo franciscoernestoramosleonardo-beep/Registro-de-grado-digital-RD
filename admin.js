@@ -10,7 +10,7 @@ ADMIN.JS - PANEL DE ADMINISTRACIÓN MINERD
 ============================================ */
 
 // ============================================
-// CONFIGURACIÓN DE APARIENCIA (SE MANTIENE EN LOCALSTORAGE)
+// CONFIGURACIÓN DE APARIENCIA
 // ============================================
 const APARIENCIA_KEY = 'minerd_apariencia';
 let configApariencia = {
@@ -146,50 +146,27 @@ function toggleTemaOscuro2() {
 }
 
 // ============================================
-// CONFIGURACIÓN GENERAL Y BLOQUEO (AHORA EN FIREBASE)
+// CONFIGURACIÓN GENERAL
 // ============================================
+const CONFIG_KEY = 'minerd_configuracion';
 let configActual = {};
 const CONFIG_DEFAULT = { bloqueoCampos: false, temaOscuro: false, notificaciones: false, respaldo: false, estadisticas: true, mantenimiento: false };
 
-async function cargarConfiguracionFirebase() {
+function cargarConfiguracion() {
     try {
-        if (!window.db || !window.doc || !window.getDoc || !window.setDoc) {
-            console.warn('⚠️ Firebase no disponible para cargar configuración. Usando valores por defecto.');
-            configActual = { ...CONFIG_DEFAULT };
-            actualizarUIBloqueo();
-            return configActual;
-        }
-        const ref = window.doc(window.db, 'configuracion_sistema', 'estado');
-        const snap = await window.getDoc(ref);
-        if (snap.exists()) {
-            const data = snap.data();
-            configActual = { ...CONFIG_DEFAULT, ...data };
-        } else {
-            // Crear con valores por defecto si no existe el documento
-            await window.setDoc(ref, CONFIG_DEFAULT);
-            configActual = { ...CONFIG_DEFAULT };
-        }
-        actualizarUIBloqueo();
-        return configActual;
+        const guardado = localStorage.getItem(CONFIG_KEY);
+        configActual = guardado ? { ...CONFIG_DEFAULT, ...JSON.parse(guardado) } : { ...CONFIG_DEFAULT };
     } catch (e) {
-        console.error('❌ Error cargando configuración desde Firebase:', e);
         configActual = { ...CONFIG_DEFAULT };
-        return configActual;
     }
+    return configActual;
 }
 
-async function guardarConfiguracionFirebase(nuevaConfig) {
+function guardarConfiguracionCompleta(config) {
     try {
-        if (!window.db || !window.doc || !window.setDoc) {
-            console.warn('⚠️ Firebase no disponible para guardar configuración.');
-            return false;
-        }
-        configActual = { ...configActual, ...nuevaConfig };
-        const ref = window.doc(window.db, 'configuracion_sistema', 'estado');
-        await window.setDoc(ref, configActual, { merge: true });
+        localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
         return true;
     } catch (e) {
-        console.error('❌ Error guardando configuración en Firebase:', e);
         return false;
     }
 }
@@ -246,22 +223,26 @@ function generarReporte() { mostrarNotificacionAdmin('📊 Reporte generado exit
 function realizarRespaldo() { mostrarNotificacionAdmin('💾 Respaldo completado exitosamente', 'exito'); }
 
 // ============================================
-// TOGGLE DESBLOQUEO (ACTUALIZADO PARA FIREBASE)
+// TOGGLE DESBLOQUEO
 // ============================================
 async function toggleDesbloqueo() {
-    try {
-        const nuevoEstado = !configActual.bloqueoCampos;
-        const exito = await guardarConfiguracionFirebase({ bloqueoCampos: nuevoEstado });
-        if (exito) {
-            actualizarUIBloqueo();
-            mostrarNotificacionAdmin(nuevoEstado ? '🔒 Página en MANTENIMIENTO activado' : '🔓 Página DESBLOQUEADA', nuevoEstado ? 'warning' : 'exito');
-        } else {
-            mostrarNotificacionAdmin('❌ Error al guardar el estado de bloqueo', 'error');
+    configActual.bloqueoCampos = !configActual.bloqueoCampos;
+    guardarConfiguracionCompleta(configActual);
+    actualizarUIBloqueo();
+    sincronizarConRegistro();
+    localStorage.setItem('minerd_bloqueo_campos', JSON.stringify({ bloqueado: configActual.bloqueoCampos, timestamp: new Date().toISOString() }));
+    if (window.db && window.doc && window.setDoc) {
+        try {
+            const bloqueoRef = window.doc(window.db, 'configuracion_sistema', 'estado');
+            await window.setDoc(bloqueoRef, {
+                bloqueado: configActual.bloqueoCampos,
+                fechaCambio: new Date().toISOString()
+            });
+        } catch (error) {
+            console.error('❌ Error sincronizando bloqueo con Firebase:', error);
         }
-    } catch (error) {
-        console.error('❌ Error en toggleDesbloqueo:', error);
-        mostrarNotificacionAdmin('❌ Error al cambiar estado de bloqueo', 'error');
     }
+    mostrarNotificacionAdmin(configActual.bloqueoCampos ? '🔒 Página en MANTENIMIENTO activado' : '🔓 Página DESBLOQUEADA', configActual.bloqueoCampos ? 'warning' : 'exito');
 }
 
 function actualizarUIBloqueo() {
@@ -279,6 +260,12 @@ function actualizarUIBloqueo() {
         estadoTexto.textContent = '🔓 DESBLOQUEADO';
         estadoTexto.style.color = '#28a745';
     }
+}
+
+function sincronizarConRegistro() {
+    try {
+        localStorage.setItem('minerd_bloqueo_campos', JSON.stringify({ bloqueado: configActual.bloqueoCampos, timestamp: new Date().toISOString() }));
+    } catch (e) {}
 }
 
 function mostrarNotificacionAdmin(texto, tipo) {
@@ -1268,24 +1255,18 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
     await esperarDatosFirebase();
     if (window.escucharCambiosFirebase) window.escucharCambiosFirebase();
-    
-    // 1. Cargar apariencia (LocalStorage)
     cargarApariencia();
     aplicarApariencia();
-    
-    // 2. Cargar configuración y bloqueo (Firebase)
-    await cargarConfiguracionFirebase();
-    
+    cargarConfiguracion();
+    actualizarUIBloqueo();
     actualizarEstadisticas();
     actualizarTablaContrasenas();
     actualizarTablaHistorial();
     actualizarContadorPortadas();
     console.log("📋 Cargando lista de docentes para asignación...");
     cargarListaDocentesAsignacion();
-    
     const huellaInfo = document.getElementById('huellaInfo');
     if (huellaInfo) huellaInfo.textContent = AuthSystem.generarHuellaEquipo();
-    
     const formGenerar = document.getElementById('formGenerarCodigo');
     if (formGenerar) {
         formGenerar.addEventListener('submit', async (e) => {
@@ -1351,9 +1332,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             actualizarTablaHistorial(document.getElementById('buscadorHistorial')?.value.trim() || '');
             cargarListaDocentesAsignacion(busquedaActual);
         }
-        if (coleccion === 'configuracion_sistema') { 
-            await cargarConfiguracionFirebase(); 
-        }
+        if (coleccion === 'configuracion_sistema') { cargarConfiguracion(); actualizarUIBloqueo(); }
     });
     console.log("✅ admin.js inicializado correctamente");
 });
