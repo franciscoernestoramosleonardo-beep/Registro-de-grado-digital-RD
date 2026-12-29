@@ -1,15 +1,15 @@
 /**
 DATOS DEL CENTRO EDUCATIVO - SCRIPT COMPLETO
-✅ GUARDADO PERMANENTE en localStorage
+✅ GUARDADO Y CARGA DE LOS DATOS DEL CENTRO: SOLO FIREBASE (sin localStorage)
 ✅ BÚSQUEDA EN CASCADA (Provincia -> Municipio -> Paraje)
 ✅ PERMITE ESCRITURA MANUAL EN TODOS LOS CAMPOS
 ✅ SIN LÍNEA VERDE EN ZONA/SECTOR
 ✅ TELÉFONO OBLIGATORIO
-✅ NUEVO: FIREBASE (colección "datosCentro", doc = cédula del docente)
-✅ NUEVO: NO BLOQUEA AL ABRIR; BLOQUEA AL COMPLETAR EL ÚLTIMO TELÉFONO O AL GUARDAR EN LA NUBE
-✅ NUEVO: AUTO-GUARDADO cada 15 s + beforeunload + visibilitychange
-✅ NUEVO: BOTÓN "💾 Guardar en la Nube"
-✅ NUEVO: BOTÓN "🗑️ Limpiar" TAMBIÉN BORRA EL DOCUMENTO EN FIREBASE (solo esta hoja)
+✅ FIREBASE (colección "datosCentro", doc = cédula del docente)
+✅ NO BLOQUEA AL ABRIR; BLOQUEA AL COMPLETAR EL ÚLTIMO TELÉFONO O AL GUARDAR EN LA NUBE
+✅ AUTO-GUARDADO cada 15 s + beforeunload + visibilitychange
+✅ BOTÓN "💾 Guardar en la Nube"
+✅ BOTÓN "🗑️ Limpiar" TAMBIÉN BORRA EL DOCUMENTO EN FIREBASE (solo esta hoja)
 */
 const DatosCentro = (() => {
 'use strict';
@@ -49,13 +49,6 @@ function safeLocalStorageGet(key) {
         console.warn('⚠️ No se pudo leer de localStorage:', e);
         return null;
     }
-}
-
-// ============================================
-// OBTENER CLAVE PRINCIPAL PARA GUARDAR
-// ============================================
-function getStorageKey() {
-    return 'datos_centro_' + currentGrade + '_' + currentSection;
 }
 
 // ============================================
@@ -108,26 +101,6 @@ function aplicarDatosSincronizados() {
         if (datos.anioEscolar) {
             currentSchoolYear = datos.anioEscolar;
             document.getElementById('schoolYearDisplayDC').textContent = currentSchoolYear;
-        }
-        
-        if (datos.regional) {
-            const selectRegional = document.getElementById('regional');
-            if (selectRegional) {
-                selectRegional.value = datos.regional;
-                selectRegional.style.borderBottomColor = '#28a745';
-            }
-        }
-        
-        if (datos.distrito) {
-            const selectDistrito = document.getElementById('distrito');
-            if (selectDistrito) {
-                selectDistrito.value = datos.distrito;
-                selectDistrito.style.borderBottomColor = '#28a745';
-            }
-        }
-        
-        if (datos.centroEducativo) {
-            safeLocalStorageSet('centroEducativoSincronizado', datos.centroEducativo);
         }
         
         safeLocalStorageSet('currentGrade', currentGrade.toString());
@@ -688,116 +661,20 @@ function configurarSelects() {
 }
 
 // ============================================
-// GUARDAR Y CARGAR (LOCAL)
+// GUARDAR Y CARGAR: SOLO FIREBASE
 // ============================================
 function guardarDatosCentro() {
-    const datos = {};
-    document.querySelectorAll('.value-input-dc, .value-input-full-dc, .value-select-dc').forEach(function(input) {
-        if (input.id) datos[input.id] = input.value;
-    });
-    
-    const zonaSeleccionada = document.querySelector('#zonaGroupDC input[type="radio"]:checked');
-    if (zonaSeleccionada) datos['zona'] = zonaSeleccionada.value;
-    
-    const sectorSeleccionado = document.querySelector('#sectorGroupDC input[type="radio"]:checked');
-    if (sectorSeleccionado) datos['sector'] = sectorSeleccionado.value;
-    
-    const key = getStorageKey();
-    safeLocalStorageSet(key, JSON.stringify(datos));
-    safeLocalStorageSet('datos_centro_respaldo', JSON.stringify(datos));
-    const cedulaSesion = leerCedulaSesionLocal();
-    if (cedulaSesion) safeLocalStorageSet('datos_centro_propietario', cedulaSesion);
+    // Los datos del centro ya NO se guardan en localStorage.
+    // Los eventos del formulario siguen llamando a esta función: delega en el
+    // autoguardado de Firebase (expuesto por la integración como window.__programarAutoGuardadoCentro).
+    if (typeof window.__programarAutoGuardadoCentro === 'function') {
+        window.__programarAutoGuardadoCentro();
+    }
 }
 
 function cargarDatosCentro() {
-    const key = getStorageKey();
-    let saved = safeLocalStorageGet(key);
-    
-    if (!saved) {
-        saved = safeLocalStorageGet('datos_centro_respaldo');
-        if (saved) safeLocalStorageSet(key, saved);
-    }
-    
-    if (!saved) return;
-    
-    try {
-        const datos = JSON.parse(saved);
-        
-        for (const id in datos) {
-            if (id === 'zona' || id === 'sector') continue;
-            const el = document.getElementById(id);
-            if (el) {
-                el.value = datos[id];
-                
-                if (el.id === 'municipio' || el.id === 'provincia' || el.id === 'paraje') {
-                    if (el.value.trim()) el.style.borderBottomColor = '#f39c12';
-                }
-                if (el.type === 'email') validarCorreo(el);
-                else if (el.type === 'tel') validarTelefono(el);
-                else if (el.tagName === 'SELECT' && el.value) {
-                    el.style.borderBottomColor = '#28a745';
-                }
-            }
-        }
-        
-        if (datos.zona) {
-            const radioZona = document.querySelector('#zonaGroupDC input[type="radio"][value="' + datos.zona + '"]');
-            if (radioZona) {
-                radioZona.checked = true;
-            }
-        }
-        
-        if (datos.sector) {
-            const radioSector = document.querySelector('#sectorGroupDC input[type="radio"][value="' + datos.sector + '"]');
-            if (radioSector) {
-                radioSector.checked = true;
-            }
-        }
-    } catch(e) {
-        console.error('❌ Error cargando datos:', e);
-    }
-}
-
-// ============================================
-// AISLAMIENTO POR DOCENTE (localStorage compartido)
-// ============================================
-function leerCedulaSesionLocal() {
-    try {
-        const raw = safeLocalStorageGet('minerd_usuario_activo');
-        if (raw) { const u = JSON.parse(raw); if (u && u.cedula) return String(u.cedula).trim().replace(/\s+/g, '').toUpperCase(); }
-        const syncRaw = safeLocalStorageGet('datosSincronizados');
-        if (syncRaw) { const d = JSON.parse(syncRaw); if (d && d.cedula) return String(d.cedula).trim().replace(/\s+/g, '').toUpperCase(); }
-        const ss = sessionStorage.getItem('minerd_session_activa');
-        if (ss) { const s = JSON.parse(ss); if (s && s.cedula) return String(s.cedula).trim().replace(/\s+/g, '').toUpperCase(); }
-    } catch (e) {}
-    return null;
-}
-
-// Si el docente actual es distinto al que guardó los datos locales,
-// borra las claves datos_centro_* y limpia el formulario antes de cargar.
-function verificarPropietarioLocal(cedula) {
-    if (!cedula) return;
-    const propietario = safeLocalStorageGet('datos_centro_propietario');
-    if (propietario === cedula) return;
-    if (propietario) {
-        try {
-            const claves = [];
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (k && k.indexOf('datos_centro_') === 0) claves.push(k);
-            }
-            claves.forEach(k => localStorage.removeItem(k));
-        } catch (e) {}
-        document.querySelectorAll('.value-input-dc, .value-input-full-dc, .value-select-dc').forEach(function (input) {
-            input.value = '';
-            input.style.borderBottomColor = '#000';
-        });
-        document.querySelectorAll('#zonaGroupDC input[type="radio"], #sectorGroupDC input[type="radio"]').forEach(function (radio) {
-            radio.checked = false;
-        });
-        console.log('🧹 Cambio de docente detectado: datos locales del docente anterior eliminados.');
-    }
-    safeLocalStorageSet('datos_centro_propietario', cedula);
+    // Sin lectura local: los datos del centro se cargan únicamente desde Firebase
+    // (cargarDesdeFirebase en la integración).
 }
 
 // ============================================
@@ -873,7 +750,7 @@ function validarDatosCentro() {
     guardarDatosCentro();
     
     if (todoValido) {
-        mostrarMensaje('✅ ¡Todos los campos son válidos! Datos guardados permanentemente.', 'success');
+        mostrarMensaje('✅ ¡Todos los campos son válidos! Guardado en la nube programado.', 'success');
     } else if (errores.length > 0) {
         mostrarMensaje('⚠️ ' + errores.join(' • '), 'error');
     }
@@ -904,11 +781,6 @@ function limpiarDatosCentro() {
         const el = document.getElementById(id);
         if (el) { el.classList.remove('active'); el.innerHTML = ''; }
     });
-    
-    try {
-        localStorage.removeItem(getStorageKey());
-        localStorage.removeItem('datos_centro_respaldo');
-    } catch (e) {}
     
     mostrarMensaje('✅ Todos los campos han sido limpiados.', 'info');
 }
@@ -977,13 +849,17 @@ function init() {
     document.getElementById('sectionDisplayDC').textContent = 'Sección ' + currentSection;
     document.getElementById('schoolYearDisplayDC').textContent = currentSchoolYear;
     
-    verificarPropietarioLocal(leerCedulaSesionLocal());
-    cargarDatosCentro();
+    // Limpieza única de restos antiguos en localStorage (los datos ya no viven ahí)
+    try {
+        const claves = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.indexOf('datos_centro_') === 0 && k !== 'datos_centro_para_boletin') claves.push(k);
+        }
+        claves.forEach(k => localStorage.removeItem(k));
+    } catch (e) {}
+
     aplicarDatosSincronizados();
-    
-    setTimeout(() => {
-        guardarDatosCentro();
-    }, 500);
 }
 
 return {
@@ -996,8 +872,7 @@ return {
     validarCorreo,
     validarTelefono,
     mostrarMensaje,
-    getEstadoActual,
-    verificarPropietarioLocal
+    getEstadoActual
 };
 })();
 
@@ -1606,6 +1481,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // ---------- Botón "Guardar en la Nube" ----------
+    // Expuesto para que los eventos del formulario (guardarDatosCentro) programen el autoguardado
+    window.__programarAutoGuardadoCentro = programarAutoGuardado;
+
     window.guardarDatosCentroEnNube = async function () {
         const btn = document.getElementById('btnGuardarNubeCentro');
         if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Guardando...'; }
@@ -1663,10 +1541,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 mostrarMensaje('⚠️ No se detectó la sesión del docente. No se cargaron datos del centro.', 'error');
             }
             return;
-        }
-
-        if (window.DatosCentro && typeof window.DatosCentro.verificarPropietarioLocal === 'function') {
-            window.DatosCentro.verificarPropietarioLocal(_cedulaDocente);
         }
 
         await cargarDesdeFirebase();
