@@ -798,15 +798,8 @@ btnIngresar.addEventListener('click', entrarAlSistema);
 window.addEventListener('beforeunload', function() { guardarDatos(); });
 
 // ============================================
-// BLOQUEO ADMIN
+// BLOQUEO ADMIN (SIN LOCALSTORAGE)
 // ============================================
-function cargarEstadoBloqueo() {
-    try {
-        const datos = localStorage.getItem('minerd_bloqueo_campos');
-        if (datos) { const config = JSON.parse(datos); return config.bloqueado === true; }
-    } catch (e) {}
-    return false;
-}
 function aplicarBloqueoAdmin(bloqueado) {
     window.adminBloqueoActivo = bloqueado;
     const mensajeMantenimiento = document.getElementById('mensajeBloqueoAdmin');
@@ -978,21 +971,18 @@ async function inicializar() {
     }, 500);
 
     setTimeout(() => {
-        const bloqueado = cargarEstadoBloqueo();
-        aplicarBloqueoAdmin(bloqueado);
+        // ✅ ELIMINADO: Lectura de localStorage para bloqueo.
+        // Solo se aplica el bloqueo si estamos en modo Admin o si el formulario fue validado previamente.
+        aplicarBloqueoAdmin(false); 
+        
+        // Se mantiene el listener de storage por si acaso otras partes del sistema lo usan, 
+        // pero ya no afecta al bloqueo de esta página directamente.
         window.addEventListener('storage', function(e) {
             if (e.key === 'minerd_bloqueo_campos') {
-                try {
-                    const datos = JSON.parse(e.newValue);
-                    if (datos && datos.bloqueado !== undefined) aplicarBloqueoAdmin(datos.bloqueado);
-                } catch (err) {}
+                // Este evento ya no tendrá efecto en el bloqueo visual de esta página
+                console.log('ℹ️ Evento de almacenamiento detectado, pero el bloqueo local está deshabilitado.');
             }
         });
-        let ultimoEstado = bloqueado;
-        setInterval(() => {
-            const nuevoEstado = cargarEstadoBloqueo();
-            if (nuevoEstado !== ultimoEstado) { ultimoEstado = nuevoEstado; aplicarBloqueoAdmin(nuevoEstado); }
-        }, 3000);
     }, 100);
 }
 
