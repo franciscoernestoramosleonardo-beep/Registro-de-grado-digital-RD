@@ -705,6 +705,8 @@ function guardarDatosCentro() {
     const key = getStorageKey();
     safeLocalStorageSet(key, JSON.stringify(datos));
     safeLocalStorageSet('datos_centro_respaldo', JSON.stringify(datos));
+    const cedulaSesion = leerCedulaSesionLocal();
+    if (cedulaSesion) safeLocalStorageSet('datos_centro_propietario', cedulaSesion);
 }
 
 function cargarDatosCentro() {
@@ -754,6 +756,48 @@ function cargarDatosCentro() {
     } catch(e) {
         console.error('❌ Error cargando datos:', e);
     }
+}
+
+// ============================================
+// AISLAMIENTO POR DOCENTE (localStorage compartido)
+// ============================================
+function leerCedulaSesionLocal() {
+    try {
+        const raw = safeLocalStorageGet('minerd_usuario_activo');
+        if (raw) { const u = JSON.parse(raw); if (u && u.cedula) return String(u.cedula).trim().replace(/\s+/g, '').toUpperCase(); }
+        const syncRaw = safeLocalStorageGet('datosSincronizados');
+        if (syncRaw) { const d = JSON.parse(syncRaw); if (d && d.cedula) return String(d.cedula).trim().replace(/\s+/g, '').toUpperCase(); }
+        const ss = sessionStorage.getItem('minerd_session_activa');
+        if (ss) { const s = JSON.parse(ss); if (s && s.cedula) return String(s.cedula).trim().replace(/\s+/g, '').toUpperCase(); }
+    } catch (e) {}
+    return null;
+}
+
+// Si el docente actual es distinto al que guardó los datos locales,
+// borra las claves datos_centro_* y limpia el formulario antes de cargar.
+function verificarPropietarioLocal(cedula) {
+    if (!cedula) return;
+    const propietario = safeLocalStorageGet('datos_centro_propietario');
+    if (propietario === cedula) return;
+    if (propietario) {
+        try {
+            const claves = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.indexOf('datos_centro_') === 0) claves.push(k);
+            }
+            claves.forEach(k => localStorage.removeItem(k));
+        } catch (e) {}
+        document.querySelectorAll('.value-input-dc, .value-input-full-dc, .value-select-dc').forEach(function (input) {
+            input.value = '';
+            input.style.borderBottomColor = '#000';
+        });
+        document.querySelectorAll('#zonaGroupDC input[type="radio"], #sectorGroupDC input[type="radio"]').forEach(function (radio) {
+            radio.checked = false;
+        });
+        console.log('🧹 Cambio de docente detectado: datos locales del docente anterior eliminados.');
+    }
+    safeLocalStorageSet('datos_centro_propietario', cedula);
 }
 
 // ============================================
@@ -933,6 +977,7 @@ function init() {
     document.getElementById('sectionDisplayDC').textContent = 'Sección ' + currentSection;
     document.getElementById('schoolYearDisplayDC').textContent = currentSchoolYear;
     
+    verificarPropietarioLocal(leerCedulaSesionLocal());
     cargarDatosCentro();
     aplicarDatosSincronizados();
     
@@ -951,7 +996,8 @@ return {
     validarCorreo,
     validarTelefono,
     mostrarMensaje,
-    getEstadoActual
+    getEstadoActual,
+    verificarPropietarioLocal
 };
 })();
 
@@ -1063,6 +1109,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // ---------- Leer cédula del docente logueado (SOLO sesión real, nunca adivinar) ----------
     function obtenerCedulaDocente() {
+        // Diagnóstico: si las fuentes de sesión se contradicen, el login no
+        // está sobrescribiendo la sesión al cambiar de usuario.
+        try {
+            const vistas = {};
+            ['minerd_usuario_activo', 'datosSincronizados'].forEach(k => {
+                const raw = localStorage.getItem(k);
+                if (raw) { const d = JSON.parse(raw); if (d && d.cedula) vistas[k] = normalizarCedula(d.cedula); }
+            });
+            const ss = sessionStorage.getItem('minerd_session_activa');
+            if (ss) { const s = JSON.parse(ss); if (s && s.cedula) vistas['minerd_session_activa'] = normalizarCedula(s.cedula); }
+            const distintas = [...new Set(Object.values(vistas))];
+            if (distintas.length > 1) {
+                console.error('🚨 LAS FUENTES DE SESIÓN TIENEN CÉDULAS DISTINTAS (el login no está actualizando la sesión):', vistas);
+            }
+        } catch (e) {}
+
         const fuentes = [
             {
                 nombre: 'minerd_usuario_activo',
@@ -1601,6 +1663,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 mostrarMensaje('⚠️ No se detectó la sesión del docente. No se cargaron datos del centro.', 'error');
             }
             return;
+        }
+
+        if (window.DatosCentro && typeof window.DatosCentro.verificarPropietarioLocal === 'function') {
+            window.DatosCentro.verificarPropietarioLocal(_cedulaDocente);
         }
 
         await cargarDesdeFirebase();
