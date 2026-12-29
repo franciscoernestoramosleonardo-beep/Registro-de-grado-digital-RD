@@ -3,7 +3,7 @@
 // PROYECTO: Registro de Grado Digital RD
 // ✅ CONEXIÓN CENTRALIZADA + TODAS LAS FUNCIONES DE SYNC
 // ✅ Portada dentro de "contrasenas" como campo "portada"
-// ✅ Colección "portadas" ahora guarda datos COMPLETOS
+// ✅ Colección "portadas" ahora guarda datos COMPLETOS con cédula en la clave
 // ✅ Validaciones estrictas contra documentos fantasma
 // ✅ Colección "estudiantes" guardada por CÉDULA del docente
 // ✅ Firebase Storage para fotos 2x2
@@ -442,7 +442,8 @@ async function eliminarDocenteCompleto(cedula) {
       const seccion = (asig.seccion || '').trim();
       const tanda = (asig.tanda || '').trim();
       if (grado) {
-        const clave = `${grado}|${seccion}|${tanda}`;
+        // ✅ CAMBIO: Ahora incluye la cédula del docente que se está eliminando
+        const clave = `${cedulaLimpia}|${grado}|${seccion}|${tanda}`;
         try {
           await deleteDoc(doc(db, 'portadas', clave));
           resultados.portadas++;
@@ -560,7 +561,8 @@ async function eliminarDocenteCompleto(cedula) {
         const seccion = (asig.seccion || '').trim();
         const tanda = (asig.tanda || '').trim();
         if (grado) {
-          const clave = `${grado}|${seccion}|${tanda}`;
+          // ✅ CAMBIO: Limpieza del caché local con el nuevo formato de clave
+          const clave = `${cedulaLimpia}|${grado}|${seccion}|${tanda}`;
           delete window.__datosFirebase.portadas[clave];
           delete window.__datosFirebase.portadasDatos[clave];
         }
@@ -608,7 +610,8 @@ async function guardarHuellaFirebase(cedula, huella) {
 // ======================================================
 async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
   try {
-    const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
+    // ✅ CAMBIO: Se agrega cedulaDocente al inicio de la clave
+    const clave = `${cedulaDocente || ''}|${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     const ref = doc(db, 'portadas', clave);
     const payload = {
       completa: true,
@@ -640,9 +643,10 @@ async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortad
   }
 }
 
-async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda) {
+async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda, cedulaDocente = null) {
   try {
-    const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
+    // ✅ CAMBIO PROACTIVO: Se agrega cedulaDocente al inicio de la clave para que coincida con el guardado
+    const clave = `${cedulaDocente || ''}|${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     await deleteDoc(doc(db, 'portadas', clave));
     console.log('✅ [Firebase] Portada desmarcada:', clave);
     return { exito: true };
@@ -652,9 +656,10 @@ async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda) {
   }
 }
 
-async function guardarDatosPortadaFirebase(grado, seccion, tanda, datos) {
+async function guardarDatosPortadaFirebase(grado, seccion, tanda, datos, cedulaDocente = null) {
   try {
-    const clave = `${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
+    // ✅ CAMBIO: Se agrega cedulaDocente al inicio de la clave
+    const clave = `${cedulaDocente || ''}|${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     const ref = doc(db, 'portadas_datos', clave);
     await setDoc(ref, {
       datos: datos || {},
