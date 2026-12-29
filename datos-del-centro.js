@@ -1052,49 +1052,79 @@ document.addEventListener('DOMContentLoaded', function() {
     let _datosModificados = false;
     let _cargandoDesdeFirebase = false;
 
-    // ---------- Leer cédula del docente logueado ----------
+    // ---------- Normalizar cédula (sin espacios, mayúsculas; guiones se conservan) ----------
+    function normalizarCedula(cedula) {
+        if (!cedula) return '';
+        return String(cedula)
+            .trim()
+            .replace(/\s+/g, '')
+            .toUpperCase();
+    }
+
+    // ---------- Leer cédula del docente logueado (SOLO sesión real, nunca adivinar) ----------
     function obtenerCedulaDocente() {
+        const fuentes = [
+            {
+                nombre: 'minerd_usuario_activo',
+                tipo: 'localStorage',
+                clave: 'cedula'
+            },
+            {
+                nombre: 'datosSincronizados',
+                tipo: 'localStorage',
+                clave: 'cedula'
+            },
+            {
+                nombre: 'minerd_session_activa',
+                tipo: 'sessionStorage',
+                clave: 'cedula'
+            }
+        ];
+
+        for (const fuente of fuentes) {
+            try {
+                const raw = fuente.tipo === 'localStorage'
+                    ? localStorage.getItem(fuente.nombre)
+                    : sessionStorage.getItem(fuente.nombre);
+
+                if (!raw) continue;
+
+                const data = JSON.parse(raw);
+                const cedula = data?.[fuente.clave];
+
+                if (cedula) {
+                    const cedulaNorm = normalizarCedula(cedula);
+                    console.log(
+                        '🪪 Cédula real detectada desde:',
+                        fuente.nombre,
+                        '→',
+                        cedulaNorm
+                    );
+                    return cedulaNorm;
+                }
+            } catch (e) {
+                console.warn('⚠️ Error leyendo', fuente.nombre, e);
+            }
+        }
+
+        // También puedes leer una variable global de sesión si el login la guarda ahí
         try {
-            const raw = localStorage.getItem('minerd_usuario_activo');
-            if (raw) {
-                const u = JSON.parse(raw);
-                if (u && u.cedula) return String(u.cedula).trim();
-            }
-            const syncRaw = localStorage.getItem('datosSincronizados');
-            if (syncRaw) {
-                const d = JSON.parse(syncRaw);
-                if (d && d.cedula) return String(d.cedula).trim();
-            }
-            const ss = sessionStorage.getItem('minerd_session_activa');
-            if (ss) {
-                const s = JSON.parse(ss);
-                if (s && s.cedula) return String(s.cedula).trim();
+            if (window.usuarioActual?.cedula) {
+                const cedulaNorm = normalizarCedula(window.usuarioActual.cedula);
+                console.log('🪪 Cédula real detectada desde window.usuarioActual:', cedulaNorm);
+                return cedulaNorm;
             }
 
-            // 🔥 Fallback: datos ya cargados desde Firebase (window.__datosFirebase).
-            // Solo se usa si hay UNA única cédula en toda la lista: con varios docentes
-            // no se puede saber quién está logueado, y adivinar la primera cédula
-            // guardaría/borraría en la nube el documento de otro docente.
-            if (window.__datosFirebase) {
-                const candidatas = new Set();
-                ['codigos', 'contrasenas'].forEach(function (clave) {
-                    const lista = window.__datosFirebase[clave];
-                    if (Array.isArray(lista)) {
-                        lista.forEach(function (c) {
-                            if (c && c.cedula) candidatas.add(String(c.cedula).trim());
-                        });
-                    }
-                });
-                if (candidatas.size === 1) {
-                    const unica = Array.from(candidatas)[0];
-                    console.log('🪪 Cédula tomada de __datosFirebase (único docente registrado):', unica);
-                    return unica;
-                }
-                if (candidatas.size > 1) {
-                    console.warn('⚠️ Hay varios docentes en __datosFirebase y no hay sesión local; no se puede determinar la cédula del usuario actual.');
-                }
+            if (window.sesionDocente?.cedula) {
+                const cedulaNorm = normalizarCedula(window.sesionDocente.cedula);
+                console.log('🪪 Cédula real detectada desde window.sesionDocente:', cedulaNorm);
+                return cedulaNorm;
             }
-        } catch (e) { console.warn('⚠️ Error leyendo cédula docente:', e); }
+        } catch (e) {
+            console.warn('⚠️ Error leyendo sesión global:', e);
+        }
+
+        console.error('❌ NO se detectó una cédula real del docente. No se consultará datosCentro.');
         return null;
     }
 
@@ -1119,9 +1149,9 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             const cedula = obtenerCedulaDocente();
             if (cedula && window.__datosFirebase) {
-                const cod = (window.__datosFirebase.codigos || []).find(c => String(c.cedula || '').trim() === cedula);
+                const cod = (window.__datosFirebase.codigos || []).find(c => normalizarCedula(c.cedula) === cedula);
                 if (cod && cod.nombre) return String(cod.nombre).trim().toUpperCase();
-                const con = (window.__datosFirebase.contrasenas || []).find(c => String(c.cedula || '').trim() === cedula);
+                const con = (window.__datosFirebase.contrasenas || []).find(c => normalizarCedula(c.cedula) === cedula);
                 if (con && con.nombre) return String(con.nombre).trim().toUpperCase();
             }
         } catch (e) {}
@@ -1254,9 +1284,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const portadas = window.__datosFirebase.portadas;
             if (!Array.isArray(portadas)) return;
             
-            // Buscar la portada del docente actual
+            // Buscar la portada del docente actual (cédula normalizada en ambos lados)
             const miPortada = portadas.find(p => {
-                return String(p.cedulaDocente || '').trim() === String(_cedulaDocente || '').trim();
+                return normalizarCedula(p.cedulaDocente) === normalizarCedula(_cedulaDocente);
             });
             
             if (!miPortada) return;
@@ -1294,40 +1324,41 @@ document.addEventListener('DOMContentLoaded', function() {
             console.warn('⚠️ Firebase no disponible aún.');
             return;
         }
+
         if (!_cedulaDocente) {
-            console.warn('⚠️ No hay cédula de docente para consultar datosCentro.');
+            console.warn('⚠️ No hay cédula real. No se consulta datosCentro.');
             return;
         }
+
         try {
             const ref = window.doc(window.db, COLECCION, _cedulaDocente);
+            console.log('🔎 Consultando datosCentro para:', _cedulaDocente);
+
             const snap = await window.getDoc(ref);
+
             if (snap.exists()) {
                 _documentoYaExiste = true;
                 const data = snap.data() || {};
                 const datosCentro = data.datos || data;
+
+                console.log('✅ Documento encontrado en datosCentro:', _cedulaDocente);
+                console.log('📦 Datos:', datosCentro);
+
                 aplicarDatosFormulario(datosCentro);
-                // NO bloqueamos al abrir: dejamos editable para que el docente pueda ver/editar
                 bloquearFormulario(false);
-                console.log('✅ datosCentro ya existe para', _cedulaDocente, '→ cargado (editable).');
             } else {
                 _documentoYaExiste = false;
                 bloquearFormulario(false);
-                
-                // 🆕 AQUÍ LLAMAMOS A LA PORTADA (SOLO SI NO EXISTE datosCentro)
+
+                console.log('📭 No existe datosCentro para:', _cedulaDocente);
+
                 aplicarDatosDePortada();
-                
-                console.log('📭 datosCentro no existe para', _cedulaDocente, '→ formulario habilitado.');
             }
         } catch (e) {
             console.error('❌ Error leyendo datosCentro:', e);
         }
     }
 
-    // ---------- Guardar en Firebase ----------
-    // Modos:
-    //  - esManual = true  → crea si no existe; si existe, NO sobrescribe (informa)
-    //  - esManual = false → autoguardado/cierre: SOLO crea si no existe, nunca sobrescribe
-    // Regla original "solo se crea una vez": se respeta; para editar el docente usa Limpiar (borra) y vuelve a guardar.
     // ---------- Guardar en Firebase ----------
     // Modos:
     //  - esManual = true  → crea si no existe; si existe, FUSIONA (viejos + nuevos) y ACTUALIZA
@@ -1553,20 +1584,28 @@ document.addEventListener('DOMContentLoaded', function() {
     async function iniciarIntegracion() {
         _cedulaDocente = obtenerCedulaDocente();
         _nombreDocente = obtenerNombreDocente();
+
+        console.log('====================================');
+        console.log('👤 Docente:', _nombreDocente);
+        console.log('🪪 Cédula:', _cedulaDocente);
+        console.log('====================================');
+
         pintarInfoDocente();
 
         if (!_cedulaDocente) {
-            console.warn('⚠️ No se detectó cédula del docente logueado. No se consultará Firebase.');
             bloquearFormulario(false);
             enlazarCambios();
             enlazarCierre();
+
+            if (typeof mostrarMensaje === 'function') {
+                mostrarMensaje('⚠️ No se detectó la sesión del docente. No se cargaron datos del centro.', 'error');
+            }
             return;
         }
 
         await cargarDesdeFirebase();
         enlazarCambios();
         enlazarCierre();
-        console.log('🔗 Integración Firebase datosCentro lista para', _cedulaDocente, '| Existe:', _documentoYaExiste);
     }
 
     function esperarFirebase() {
