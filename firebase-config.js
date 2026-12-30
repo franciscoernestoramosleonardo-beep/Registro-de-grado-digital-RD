@@ -8,7 +8,8 @@
 // ✅ Colección "estudiantes" guardada por CÉDULA del docente
 // ✅ Firebase Storage para fotos 2x2
 // ✅ Colección "asistencia" guardada por CÉDULA del docente
-// ✅ NUEVO: Colección "evaluaciones" guardada por CÉDULA del docente
+// ✅ Colección "evaluaciones" guardada por CÉDULA del docente
+// ✅ Colección "datosCentro" cargada, escuchada, guardada y eliminada por CÉDULA
 // ======================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -50,8 +51,9 @@ window.__datosFirebase = {
   config: {},
   estudiantes: {},
   datosPadres: {},
-  asistencia: {},   // ✅ { "023-0116694-1": { registros: [...], ... } }
-  evaluaciones: {}, // ✅ NUEVO: { "023-0116694-1": { registros: [...], recuperaciones: [...], ... } }
+  asistencia: {},
+  evaluaciones: {},
+  datosCentro: {}, // ✅ Datos del centro educativo por cédula
   listo: false
 };
 
@@ -92,7 +94,7 @@ function _docToObj(d) {
 async function cargarDatosInicialesFirebase() {
   try {
     console.log('🔥 [Firebase] Cargando datos iniciales...');
-    const [snapContrasenas, snapCodigos, snapAsignaciones, snapHuellas, snapPortadas, snapPortadasDatos, snapConfig, snapEstudiantes, snapAsistencia, snapEvaluaciones] = await Promise.all([
+    const [snapContrasenas, snapCodigos, snapAsignaciones, snapHuellas, snapPortadas, snapPortadasDatos, snapConfig, snapEstudiantes, snapAsistencia, snapEvaluaciones, snapDatosCentro] = await Promise.all([
       getDocs(collection(db, 'contrasenas')),
       getDocs(collection(db, 'codigos')),
       getDocs(collection(db, 'asignaciones')),
@@ -102,7 +104,8 @@ async function cargarDatosInicialesFirebase() {
       getDocs(collection(db, 'configuracion_sistema')),
       getDocs(collection(db, 'estudiantes')),
       getDocs(collection(db, 'asistencia')),
-      getDocs(collection(db, 'evaluaciones'))   // ✅ NUEVO
+      getDocs(collection(db, 'evaluaciones')),
+      getDocs(collection(db, 'datosCentro')) // ✅ NUEVO
     ]);
 
     window.__datosFirebase.contrasenas = snapContrasenas.docs.map(_docToObj);
@@ -146,7 +149,6 @@ async function cargarDatosInicialesFirebase() {
     window.__datosFirebase.estudiantes = estudiantesObj;
     console.log('👨‍🎓 [Firebase] Estudiantes cargados para', Object.keys(estudiantesObj).length, 'docente(s)');
 
-    // ✅ Cargar asistencia por cédula
     const asistenciaObj = {};
     snapAsistencia.docs.forEach(d => {
       const data = d.data();
@@ -166,7 +168,6 @@ async function cargarDatosInicialesFirebase() {
     window.__datosFirebase.asistencia = asistenciaObj;
     console.log('📊 [Firebase] Asistencia cargada para', Object.keys(asistenciaObj).length, 'docente(s)');
 
-    // ✅ NUEVO: Cargar evaluaciones por cédula
     const evaluacionesObj = {};
     snapEvaluaciones.docs.forEach(d => {
       const data = d.data();
@@ -185,6 +186,12 @@ async function cargarDatosInicialesFirebase() {
     });
     window.__datosFirebase.evaluaciones = evaluacionesObj;
     console.log('📝 [Firebase] Evaluaciones cargadas para', Object.keys(evaluacionesObj).length, 'docente(s)');
+
+    // ✅ Procesar datosCentro
+    const datosCentroObj = {};
+    snapDatosCentro.docs.forEach(d => { datosCentroObj[d.id] = d.data(); });
+    window.__datosFirebase.datosCentro = datosCentroObj;
+    console.log('🏫 [Firebase] Datos de centro cargados para', Object.keys(datosCentroObj).length, 'docente(s)');
 
     window.__datosFirebase.listo = true;
     console.log('✅ [Firebase] Datos iniciales cargados');
@@ -269,7 +276,6 @@ function escucharCambiosFirebase() {
       window.dispatchEvent(new CustomEvent('estudiantesActualizados', { detail: { timestamp: Date.now() } }));
     });
 
-    // ✅ Listener en tiempo real de asistencia
     onSnapshot(collection(db, 'asistencia'), (snap) => {
       const asistenciaObj = {};
       snap.docs.forEach(d => {
@@ -293,7 +299,6 @@ function escucharCambiosFirebase() {
       console.log('📊 [Firebase] Asistencia actualizada en tiempo real');
     });
 
-    // ✅ NUEVO: Listener en tiempo real de evaluaciones
     onSnapshot(collection(db, 'evaluaciones'), (snap) => {
       const evaluacionesObj = {};
       snap.docs.forEach(d => {
@@ -317,7 +322,16 @@ function escucharCambiosFirebase() {
       console.log('📝 [Firebase] Evaluaciones actualizadas en tiempo real');
     });
 
-    console.log('✅ [Firebase] Listeners activos (incluye estudiantes + asistencia + evaluaciones)');
+    // ✅ Listener en tiempo real de datosCentro
+    onSnapshot(collection(db, 'datosCentro'), (snap) => {
+      const datosCentroObj = {};
+      snap.docs.forEach(d => { datosCentroObj[d.id] = d.data(); });
+      window.__datosFirebase.datosCentro = datosCentroObj;
+      window.dispatchEvent(new CustomEvent('firebaseDatosActualizados', { detail: { coleccion: 'datosCentro' } }));
+      console.log('🏫 [Firebase] Datos de centro actualizados en tiempo real');
+    });
+
+    console.log('✅ [Firebase] Listeners activos (incluye estudiantes + asistencia + evaluaciones + datosCentro)');
   } catch (error) {
     console.error('❌ [Firebase] Error iniciando listeners:', error);
   }
@@ -420,7 +434,8 @@ async function eliminarDocenteCompleto(cedula) {
       cantidadEstudiantes: 0,
       fotosStorage: 0,
       asistencia: false,
-      evaluaciones: false,   // ✅ NUEVO
+      evaluaciones: false,
+      datosCentro: false,
       errores: []
     };
 
@@ -442,7 +457,6 @@ async function eliminarDocenteCompleto(cedula) {
       const seccion = (asig.seccion || '').trim();
       const tanda = (asig.tanda || '').trim();
       if (grado) {
-        // ✅ CAMBIO: Ahora incluye la cédula del docente que se está eliminando
         const clave = `${cedulaLimpia}|${grado}|${seccion}|${tanda}`;
         try {
           await deleteDoc(doc(db, 'portadas', clave));
@@ -461,7 +475,6 @@ async function eliminarDocenteCompleto(cedula) {
       }
     }
 
-    // ✅ Eliminar fotos del docente de Firebase Storage
     try {
       if (typeof eliminarFotosDocenteDeStorage === 'function') {
         const resultadoStorage = await eliminarFotosDocenteDeStorage(cedulaLimpia);
@@ -474,7 +487,6 @@ async function eliminarDocenteCompleto(cedula) {
       console.warn('⚠️ No se pudieron eliminar fotos de Storage:', e);
     }
 
-    // ✅ Eliminar asistencia del docente
     try {
       const asisRef = doc(db, 'asistencia', cedulaLimpia);
       const asisSnap = await getDoc(asisRef);
@@ -490,7 +502,6 @@ async function eliminarDocenteCompleto(cedula) {
       resultados.errores.push('asistencia: ' + e.message);
     }
 
-    // ✅ NUEVO: Eliminar evaluaciones del docente
     try {
       const evalRef = doc(db, 'evaluaciones', cedulaLimpia);
       const evalSnap = await getDoc(evalRef);
@@ -506,7 +517,22 @@ async function eliminarDocenteCompleto(cedula) {
       resultados.errores.push('evaluaciones: ' + e.message);
     }
 
-    // Eliminar estudiantes
+    // ✅ ELIMINAR DATOS DEL CENTRO EDUCATIVO
+    try {
+      const refDatosCentro = doc(db, 'datosCentro', cedulaLimpia);
+      const snapDatosCentro = await getDoc(refDatosCentro);
+      if (snapDatosCentro.exists()) {
+        await deleteDoc(refDatosCentro);
+        resultados.datosCentro = true;
+        console.log(`✅ 🏫 Datos del centro eliminados para ${cedulaLimpia}`);
+      } else {
+        console.log('📭 No había datos del centro para esta cédula');
+      }
+    } catch (e) {
+      console.warn('⚠️ No se pudieron eliminar datos del centro:', e);
+      resultados.errores.push('datosCentro: ' + e.message);
+    }
+
     try {
       const estRef = doc(db, 'estudiantes', cedulaLimpia);
       const estSnap = await getDoc(estRef);
@@ -555,13 +581,13 @@ async function eliminarDocenteCompleto(cedula) {
       delete window.__datosFirebase.huellas[cedulaLimpia];
       delete window.__datosFirebase.estudiantes[cedulaLimpia];
       delete window.__datosFirebase.asistencia[cedulaLimpia];
-      delete window.__datosFirebase.evaluaciones[cedulaLimpia];   // ✅ NUEVO
+      delete window.__datosFirebase.evaluaciones[cedulaLimpia];
+      delete window.__datosFirebase.datosCentro[cedulaLimpia]; // ✅ Limpieza del caché local
       for (const asig of asignacionesDelDocente) {
         const grado = (asig.grado || '').trim();
         const seccion = (asig.seccion || '').trim();
         const tanda = (asig.tanda || '').trim();
         if (grado) {
-          // ✅ CAMBIO: Limpieza del caché local con el nuevo formato de clave
           const clave = `${cedulaLimpia}|${grado}|${seccion}|${tanda}`;
           delete window.__datosFirebase.portadas[clave];
           delete window.__datosFirebase.portadasDatos[clave];
@@ -573,7 +599,7 @@ async function eliminarDocenteCompleto(cedula) {
     return {
       exito: true,
       resultados,
-      mensaje: `Docente eliminado: ${resultados.contrasenas ? 'contrasenas ✓' : '✗'}, ${resultados.codigos ? 'codigos ✓' : '✗'}, ${resultados.asignaciones ? 'asignaciones ✓' : '✗'}, ${resultados.huellas ? 'huellas ✓' : '✗'}, ${resultados.estudiantes ? 'estudiantes ✓ (' + resultados.cantidadEstudiantes + ')' : '✗'}, ${resultados.asistencia ? 'asistencia ✓' : '✗'}, ${resultados.evaluaciones ? 'evaluaciones ✓' : '✗'}, ${resultados.fotosStorage} fotos de Storage, ${resultados.portadas} portadas, ${resultados.portadasDatos} datos de portada`
+      mensaje: `Docente eliminado: ${resultados.contrasenas ? 'contrasenas ✓' : '✗'}, ${resultados.codigos ? 'codigos ✓' : '✗'}, ${resultados.asignaciones ? 'asignaciones ✓' : '✗'}, ${resultados.huellas ? 'huellas ✓' : '✗'}, ${resultados.estudiantes ? 'estudiantes ✓ (' + resultados.cantidadEstudiantes + ')' : '✗'}, ${resultados.asistencia ? 'asistencia ✓' : '✗'}, ${resultados.evaluaciones ? 'evaluaciones ✓' : '✗'}, ${resultados.datosCentro ? 'datosCentro ✓' : '✗'}, ${resultados.fotosStorage} fotos de Storage, ${resultados.portadas} portadas, ${resultados.portadasDatos} datos de portada`
     };
   } catch (error) {
     console.error('❌ [Firebase] Error eliminando docente completo:', error);
@@ -610,7 +636,6 @@ async function guardarHuellaFirebase(cedula, huella) {
 // ======================================================
 async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
   try {
-    // ✅ CAMBIO: Se agrega cedulaDocente al inicio de la clave
     const clave = `${cedulaDocente || ''}|${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     const ref = doc(db, 'portadas', clave);
     const payload = {
@@ -645,7 +670,6 @@ async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortad
 
 async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda, cedulaDocente = null) {
   try {
-    // ✅ CAMBIO PROACTIVO: Se agrega cedulaDocente al inicio de la clave para que coincida con el guardado
     const clave = `${cedulaDocente || ''}|${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     await deleteDoc(doc(db, 'portadas', clave));
     console.log('✅ [Firebase] Portada desmarcada:', clave);
@@ -658,7 +682,6 @@ async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda, cedulaDoc
 
 async function guardarDatosPortadaFirebase(grado, seccion, tanda, datos, cedulaDocente = null) {
   try {
-    // ✅ CAMBIO: Se agrega cedulaDocente al inicio de la clave
     const clave = `${cedulaDocente || ''}|${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
     const ref = doc(db, 'portadas_datos', clave);
     await setDoc(ref, {
@@ -918,7 +941,6 @@ async function eliminarEstudiantesFirebase(cedula) {
 // ======================================================
 // 📸 FUNCIONES PARA FIREBASE STORAGE (FOTOS 2x2)
 // ======================================================
-
 async function subirFotoAFirebaseStorage(uid, cedulaDocente, base64Data) {
   try {
     if (!uid || !cedulaDocente || !base64Data) {
@@ -1068,7 +1090,7 @@ async function eliminarAsistenciaFirebase(cedula) {
 }
 
 // ======================================================
-// 📝 NUEVO: FUNCIONES PARA EVALUACIONES POR CÉDULA
+// 📝 FUNCIONES PARA EVALUACIONES POR CÉDULA
 // ======================================================
 async function cargarEvaluacionFirebase(cedula) {
   try {
@@ -1150,6 +1172,54 @@ async function eliminarEvaluacionFirebase(cedula) {
 }
 
 // ======================================================
+// 🏫 FUNCIONES PARA DATOS DEL CENTRO POR CÉDULA (✅ NUEVO)
+// ======================================================
+async function cargarDatosCentroFirebase(cedula) {
+  try {
+    const cedulaLimpia = String(cedula || '').trim();
+    if (!cedulaLimpia || cedulaLimpia === 'undefined' || cedulaLimpia === 'null') {
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
+      return null;
+    }
+    const ref = doc(db, 'datosCentro', cedulaLimpia);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      console.log('📭 [Firebase] No hay datos del centro para:', cedulaLimpia);
+      return null;
+    }
+    const data = snap.data();
+    console.log(`✅ [Firebase] Datos del centro cargados para ${cedulaLimpia}`);
+    return data;
+  } catch (error) {
+    console.error('❌ [Firebase] Error cargando datos del centro:', error);
+    return null;
+  }
+}
+
+async function guardarDatosCentroFirebase(cedula, datos) {
+  try {
+    const cedulaLimpia = String(cedula || '').trim();
+    if (!cedulaLimpia || cedulaLimpia === 'undefined' || cedulaLimpia === 'null') {
+      console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
+      return { exito: false, mensaje: 'Cédula inválida' };
+    }
+    const ref = doc(db, 'datosCentro', cedulaLimpia);
+    const payload = {
+      ...datos,
+      cedula: cedulaLimpia,
+      fechaActualizacion: new Date().toISOString()
+    };
+    await setDoc(ref, payload, { merge: true });
+    console.log(`✅ [Firebase] Datos del centro guardados para ${cedulaLimpia}`);
+    if (window.__datosFirebase) window.__datosFirebase.datosCentro[cedulaLimpia] = { ...payload };
+    return { exito: true };
+  } catch (error) {
+    console.error('❌ [Firebase] Error guardando datos del centro:', error);
+    return { exito: false, mensaje: error.message };
+  }
+}
+
+// ======================================================
 // ✅ EXPOSICIÓN DE FUNCIONES EN WINDOW
 // ======================================================
 window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
@@ -1178,17 +1248,18 @@ window.eliminarEstudiantesFirebase = eliminarEstudiantesFirebase;
 window.subirFotoAFirebaseStorage = subirFotoAFirebaseStorage;
 window.eliminarFotoDeFirebaseStorage = eliminarFotoDeFirebaseStorage;
 window.eliminarFotosDocenteDeStorage = eliminarFotosDocenteDeStorage;
-// ✅ Asistencia
 window.cargarAsistenciaFirebase = cargarAsistenciaFirebase;
 window.guardarAsistenciaFirebase = guardarAsistenciaFirebase;
 window.eliminarAsistenciaFirebase = eliminarAsistenciaFirebase;
-// ✅ NUEVO: Evaluaciones
 window.cargarEvaluacionFirebase = cargarEvaluacionFirebase;
 window.guardarEvaluacionFirebase = guardarEvaluacionFirebase;
 window.eliminarEvaluacionFirebase = eliminarEvaluacionFirebase;
+// ✅ NUEVO: Datos del Centro
+window.cargarDatosCentroFirebase = cargarDatosCentroFirebase;
+window.guardarDatosCentroFirebase = guardarDatosCentroFirebase;
 
 document.dispatchEvent(new CustomEvent('firebaseListo'));
-console.log('✅ Firebase Centralizado: CARGADO (estudiantes + asistencia + evaluaciones + fotos + portadas)');
+console.log('✅ Firebase Centralizado: CARGADO (estudiantes + asistencia + evaluaciones + fotos + portadas + datosCentro)');
 
 // ======================================================
 // ✅ EXPORTACIONES
@@ -1224,12 +1295,13 @@ export {
   subirFotoAFirebaseStorage,
   eliminarFotoDeFirebaseStorage,
   eliminarFotosDocenteDeStorage,
-  // ✅ Asistencia
   cargarAsistenciaFirebase,
   guardarAsistenciaFirebase,
   eliminarAsistenciaFirebase,
-  // ✅ NUEVO: Evaluaciones
   cargarEvaluacionFirebase,
   guardarEvaluacionFirebase,
-  eliminarEvaluacionFirebase
+  eliminarEvaluacionFirebase,
+  // ✅ NUEVO: Datos del Centro
+  cargarDatosCentroFirebase,
+  guardarDatosCentroFirebase
 };

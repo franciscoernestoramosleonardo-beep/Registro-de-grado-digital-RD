@@ -10,6 +10,7 @@ DATOS DEL CENTRO EDUCATIVO - SCRIPT COMPLETO
 ✅ AUTO-GUARDADO cada 15 s + beforeunload + visibilitychange
 ✅ BOTÓN "💾 Guardar en la Nube"
 ✅ BOTÓN "🗑️ Limpiar" TAMBIÉN BORRA EL DOCUMENTO EN FIREBASE (solo esta hoja)
+✅ CÉDULA LEÍDA PRIORITARIAMENTE DESDE AuthSystem.obtenerSesion()
 */
 const DatosCentro = (() => {
 'use strict';
@@ -984,6 +985,20 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // ---------- Leer cédula del docente logueado (SOLO sesión real, nunca adivinar) ----------
     function obtenerCedulaDocente() {
+        // ✅ PRIMERO: LEER DIRECTAMENTE DESDE AuthSystem (el login oficial)
+        if (typeof AuthSystem !== 'undefined' && typeof AuthSystem.obtenerSesion === 'function') {
+            try {
+                const sesion = AuthSystem.obtenerSesion();
+                if (sesion && sesion.cedula) {
+                    const cedulaNorm = normalizarCedula(sesion.cedula);
+                    console.log('🪪 Cédula real detectada desde AuthSystem.obtenerSesion():', cedulaNorm);
+                    return cedulaNorm;
+                }
+            } catch (e) {
+                console.warn('⚠️ Error leyendo AuthSystem.obtenerSesion():', e);
+            }
+        }
+
         // Diagnóstico: si las fuentes de sesión se contradicen, el login no
         // está sobrescribiendo la sesión al cambiar de usuario.
         try {
@@ -1068,6 +1083,14 @@ document.addEventListener('DOMContentLoaded', function() {
     // ---------- Leer nombre del docente ----------
     function obtenerNombreDocente() {
         try {
+            // ✅ PRIMERO: intentar desde AuthSystem si expone nombre en la sesión
+            if (typeof AuthSystem !== 'undefined' && typeof AuthSystem.obtenerSesion === 'function') {
+                try {
+                    const sesion = AuthSystem.obtenerSesion();
+                    if (sesion && sesion.nombre) return String(sesion.nombre).trim().toUpperCase();
+                } catch (e) {}
+            }
+
             const raw = localStorage.getItem('minerd_usuario_activo');
             if (raw) {
                 const u = JSON.parse(raw);
