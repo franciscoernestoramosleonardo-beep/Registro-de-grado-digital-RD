@@ -11,6 +11,7 @@ DATOS DEL CENTRO EDUCATIVO - SCRIPT COMPLETO
 ✅ BOTÓN "💾 Guardar en la Nube"
 ✅ BOTÓN "🗑️ Limpiar" TAMBIÉN BORRA EL DOCUMENTO EN FIREBASE (solo esta hoja)
 ✅ CÉDULA LEÍDA PRIORITARIAMENTE DESDE AuthSystem.obtenerSesion()
+✅ aplicarDatosDePortada() usa normalización local (sin depender de normalizarCedula)
 */
 const DatosCentro = (() => {
 'use strict';
@@ -665,9 +666,6 @@ function configurarSelects() {
 // GUARDAR Y CARGAR: SOLO FIREBASE
 // ============================================
 function guardarDatosCentro() {
-    // Los datos del centro ya NO se guardan en localStorage.
-    // Los eventos del formulario siguen llamando a esta función: delega en el
-    // autoguardado de Firebase (expuesto por la integración como window.__programarAutoGuardadoCentro).
     if (typeof window.__programarAutoGuardadoCentro === 'function') {
         window.__programarAutoGuardadoCentro();
     }
@@ -1209,8 +1207,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // ---------- ¿Están todos los campos requeridos completos? ----------
     function formularioCompleto() {
-        // Requeridos: teléfono (obligatorio), email, dirección, paraje, municipio, provincia,
-        // zona, sector, regional, distrito, apoyo, director, correoDirector, telefonoDirector
         const getVal = id => {
             const el = document.getElementById(id);
             return el ? String(el.value || '').trim() : '';
@@ -1225,7 +1221,6 @@ document.addEventListener('DOMContentLoaded', function() {
             if (getVal(id) === '') return false;
         }
         if (!zona || !sector) return false;
-        // Validar formato correos y teléfonos
         const correos = ['correo', 'correoDirector'].map(getVal);
         const telRe = /^(809|829|849)-[0-9]{3}-[0-9]{4}$/;
         const correoRe = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -1244,9 +1239,15 @@ document.addEventListener('DOMContentLoaded', function() {
             const portadas = window.__datosFirebase.portadas;
             if (!Array.isArray(portadas)) return;
             
+            // ✅ NORMALIZAR AQUÍ MISMO sin llamar la función normalizarCedula
+            function tempNormalizarCedula(cedula) {
+                if (!cedula) return '';
+                return String(cedula).trim().replace(/\s+/g, '').toUpperCase();
+            }
+            
             // Buscar la portada del docente actual (cédula normalizada en ambos lados)
             const miPortada = portadas.find(p => {
-                return normalizarCedula(p.cedulaDocente) === normalizarCedula(_cedulaDocente);
+                return tempNormalizarCedula(p.cedulaDocente) === tempNormalizarCedula(_cedulaDocente);
             });
             
             if (!miPortada) return;
@@ -1320,10 +1321,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // ---------- Guardar en Firebase ----------
-    // Modos:
-    //  - esManual = true  → crea si no existe; si existe, FUSIONA (viejos + nuevos) y ACTUALIZA
-    //  - esManual = false → autoguardado/cierre: solo crea si no existe Y el formulario
-    //    está completo y válido; nunca sobrescribe un documento existente.
     async function guardarEnFirebase(esManual) {
         if (!_cedulaDocente) {
             if (esManual && typeof mostrarMensaje === 'function') {
@@ -1371,12 +1368,10 @@ document.addEventListener('DOMContentLoaded', function() {
             };
 
             if (snap.exists() && !esManual) {
-                // Autoguardado: nunca sobrescribe un documento existente
                 _documentoYaExiste = true;
                 return { exito: false, mensaje: 'Ya existía (no se sobrescribe en autoguardado)' };
             }
             if (!snap.exists() && !esManual && !formularioCompleto()) {
-                // Evita crear en la nube un documento parcial (p. ej. justo después de Limpiar)
                 console.log('⏸️ Autoguardado omitido: formulario incompleto.');
                 return { exito: false, mensaje: 'Formulario incompleto (autoguardado omitido)' };
             }
@@ -1444,13 +1439,10 @@ document.addEventListener('DOMContentLoaded', function() {
     function verificarBloqueoPorUltimoTelefono() {
         if (_bloqueadoPorGuardado) return;
         if (!formularioCompleto()) return;
-        // Bloqueamos cuando todos los campos requeridos están completos y el último teléfono
-        // (#telefonoDirector) está lleno y válido.
         const ultimoTel = document.getElementById('telefonoDirector');
         if (!ultimoTel) return;
         const telVal = String(ultimoTel.value || '').trim();
         if (!telVal) return;
-        // Guardar en Firebase si no existe; luego bloquear.
         (async () => {
             await guardarEnFirebase(true);
             bloquearFormulario(true);
@@ -1466,7 +1458,6 @@ document.addEventListener('DOMContentLoaded', function() {
             el.addEventListener('input', function () {
                 if (_cargandoDesdeFirebase) return;
                 programarAutoGuardado();
-                // Si es el último teléfono, verificar bloqueo
                 if (el.id === 'telefonoDirector') {
                     verificarBloqueoPorUltimoTelefono();
                 }
@@ -1504,7 +1495,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // ---------- Botón "Guardar en la Nube" ----------
-    // Expuesto para que los eventos del formulario (guardarDatosCentro) programen el autoguardado
     window.__programarAutoGuardadoCentro = programarAutoGuardado;
 
     window.guardarDatosCentroEnNube = async function () {
@@ -1519,23 +1509,17 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     // ---------- Interceptar el botón 🗑️ Limpiar existente ----------
-    // El HTML llama limpiarDatosCentro(). Queremos que además borre en Firebase
-    // y desbloquee el formulario.
     const _limpiarOriginal = window.limpiarDatosCentro;
     window.limpiarDatosCentro = async function () {
-        // Confirmación y limpieza del formulario/local (función original)
         if (typeof _limpiarOriginal === 'function') {
             _limpiarOriginal();
         }
-        // Borrar documento en Firebase (solo esta hoja)
         await eliminarEnFirebase();
-        // Desbloquear formulario para que el docente pueda re-capturar
         bloquearFormulario(false);
         if (typeof mostrarMensaje === 'function') {
             mostrarMensaje('🗑️ Datos limpiados también en la nube. Puede capturar de nuevo.', 'info');
         }
     };
-    // Reconectar el onclick del botón para que llame a la nueva versión
     document.addEventListener('DOMContentLoaded', function () {
         const btnLimpiar = document.querySelector('.controls-dc .btn-danger');
         if (btnLimpiar) {
