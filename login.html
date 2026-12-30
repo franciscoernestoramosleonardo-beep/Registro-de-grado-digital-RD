@@ -339,8 +339,11 @@ function toggleMostrarPassword() {
 function verificarPortadaLlenaSeguro(grado, seccion, tanda) {
     try {
         if (typeof AuthSystem !== 'undefined' && typeof AuthSystem.verificarPortadaLlena === 'function') {
-            return AuthSystem.verificarPortadaLlena(grado, seccion, tanda) === true;
+            const resultado = AuthSystem.verificarPortadaLlena(grado, seccion, tanda);
+            console.log('🔍 Verificación portada:', grado, seccion, tanda, '→', resultado);
+            return resultado === true;
         }
+        console.warn('⚠️ AuthSystem.verificarPortadaLlena NO ESTÁ DISPONIBLE');
         return false;
     } catch (e) {
         console.warn('⚠️ Error verificando portada:', e);
