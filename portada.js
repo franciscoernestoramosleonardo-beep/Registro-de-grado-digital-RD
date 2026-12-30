@@ -3,6 +3,7 @@
  * ✅ CORREGIDO: Claves de localStorage ÚNICAS por cédula (no compartidas)
  * ✅ CORREGIDO: Guarda centro, distrito, regional, año en Firebase
  * ✅ Sistema de espera a Firebase + fallback a localStorage
+ * ✅ NUEVO: Si la portada ya está llena y validada → redirige directo a registro-de-grado.html
  */
 
 const RUTA_BASE = '';
@@ -250,7 +251,7 @@ async function guardarDatos() {
         anioFin: document.getElementById('anioFin')?.value || '',
         formularioValidado: window.formularioValidado || false,
         camposBloqueados: window.camposBloqueados || false,
-        cedulaDocente: cedula,  // ✅ CLAVE: identificar de quién son los datos
+        cedulaDocente: cedula,
         timestamp: new Date().toISOString()
     };
 
@@ -933,9 +934,78 @@ async function cargarDatosGuardados() {
 }
 
 // ============================================
+// 🚫 SI LA PORTADA YA ESTÁ COMPLETA → IR DIRECTO
+// ============================================
+async function verificarPortadaYaLlena() {
+    try {
+        // Saltar esta comprobación si estamos en modo administrador
+        if (modoAdmin) return false;
+
+        const sesion = AuthSystem.obtenerSesion();
+        const cedula = sesion && sesion.cedula ? sesion.cedula : null;
+        if (!cedula) return false;
+
+        // Esperar a que Firebase esté listo
+        await new Promise(resolve => {
+            cuandoFirebaseListo(resolve);
+            setTimeout(resolve, 3000);
+        });
+
+        let datos = null;
+
+        // 1️⃣ Buscar en Firebase primero
+        if (window.obtenerPortadaDocenteFirebase) {
+            try {
+                const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
+                if (resultado && resultado.datos && resultado.datos.formularioValidado === true) {
+                    datos = resultado.datos;
+                }
+            } catch (e) { }
+        }
+
+        // 2️⃣ Si no está en Firebase, revisar localStorage
+        if (!datos) {
+            const claveUnica = 'registroGradoData_' + cedula;
+            const guardado = localStorage.getItem(claveUnica);
+            if (guardado) {
+                const localDatos = JSON.parse(guardado);
+                if (localDatos.formularioValidado === true) {
+                    datos = localDatos;
+                }
+            }
+        }
+
+        // ✅ Si ya está todo completo → ir directo
+        if (datos && datos.grado) {
+            console.log('✅ Portada ya completa → yendo directo a Registro de Grado');
+            
+            let url = 'registro-de-grado.html?grado=' + encodeURIComponent(datos.grado);
+            if (datos.seccion && datos.seccion !== 'Sin asignar') {
+                url += '&seccion=' + encodeURIComponent(datos.seccion);
+            }
+            if (datos.tanda && datos.tanda !== 'Sin asignar') {
+                url += '&tanda=' + encodeURIComponent(datos.tanda);
+            }
+            
+            window.location.href = url;
+            return true;
+        }
+
+        return false;
+    } catch (e) {
+        console.error('❌ Error verificando portada:', e);
+        return false;
+    }
+}
+
+// ============================================
 // 🚀 INICIALIZACIÓN PRINCIPAL
 // ============================================
 async function inicializar() {
+    // ✅ NUEVO: Si ya está llena, ir directo
+    const yaLlena = await verificarPortadaYaLlena();
+    if (yaLlena) return; // No cargar nada más, redirigió
+
     console.log('⏳ Iniciando portada.js...');
     
     await new Promise(resolve => {
