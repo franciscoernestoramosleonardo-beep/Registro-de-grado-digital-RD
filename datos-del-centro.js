@@ -12,6 +12,7 @@ DATOS DEL CENTRO EDUCATIVO - SCRIPT COMPLETO
 ✅ BOTÓN "🗑️ Limpiar" TAMBIÉN BORRA EL DOCUMENTO EN FIREBASE (solo esta hoja)
 ✅ CÉDULA LEÍDA PRIORITARIAMENTE DESDE AuthSystem.obtenerSesion()
 ✅ aplicarDatosDePortada() usa normalización local (sin depender de normalizarCedula)
+✅ aplicarDatosDePortada() se llama SIEMPRE (solo rellena regional/distrito si están vacíos)
 */
 const DatosCentro = (() => {
 'use strict';
@@ -1312,9 +1313,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 bloquearFormulario(false);
 
                 console.log('📭 No existe datosCentro para:', _cedulaDocente);
-
-                aplicarDatosDePortada();
             }
+
+            // ✅ LLAMAR SIEMPRE AQUÍ (después de cargar datosCentro)
+            // Solo va a llenar si regional y distrito están vacíos
+            aplicarDatosDePortada();
+
         } catch (e) {
             console.error('❌ Error leyendo datosCentro:', e);
         }
