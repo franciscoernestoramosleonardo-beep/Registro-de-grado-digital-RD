@@ -5,8 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Registro de Grado - Portada</title>
 <link rel="stylesheet" href="portada.css">
+<style>
+/* ✅ Ocultar todo el contenido hasta que portada.js decida si mostrarlo o redirigir */
+body.portada-verificando .registro-container {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+body.portada-verificando {
+    background: #ffffff;
+}
+</style>
 </head>
-<body>
+<body class="portada-verificando">
 <!-- ✅ BOTÓN FLOTANTE LLAMATIVO - IR A INDEX.HTML -->
 <button class="btn-ir-inicio" onclick="window.location.href='index.html'" title="Ir al Inicio">
 <span class="btn-ir-inicio-icono">🏠</span>
