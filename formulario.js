@@ -757,13 +757,21 @@ const FormularioSigerd = (function() {
   function cargarEstadoOrden() { ordenAZActivo = false; actualizarBotonOrdenarAZ(); return ordenAZActivo; }
 
   function cargarRegistros() {
-    registros = [];
-    contadorOrden = 1;
-    elementos.ordenInput.value = 1;
+  if (firebaseSyncActivo && registros.length > 0) {
+    // Si ya hay datos cargados desde Firebase, NO los borres
     actualizarContadorOrden();
     cargarEstadoOrden();
     renderizarTabla();
+    return;
   }
+  registros = [];
+  contadorOrden = 1;
+  elementos.ordenInput.value = 1;
+  actualizarContadorOrden();
+  cargarEstadoOrden();
+  renderizarTabla();
+}
+
 
   function eliminarRegistro(index) {
     if (index < 0 || index >= registros.length) return;
