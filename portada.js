@@ -1,9 +1,10 @@
 /**
  * portada.js - Registro de Grado
- * ✅ CORREGIDO: Claves de localStorage ÚNICAS por cédula (no compartidas)
+ * ✅ CORREGIDO: Quita la clase 'portada-verificando' para mostrar la portada
+ * ✅ CORREGIDO: Claves de localStorage ÚNICAS por cédula
  * ✅ CORREGIDO: Guarda centro, distrito, regional, año en Firebase
  * ✅ Sistema de espera a Firebase + fallback a localStorage
- * ✅ NUEVO: Si la portada ya está llena y validada → redirige directo a registro-de-grado.html
+ * ✅ Si la portada ya está llena y validada → redirige directo a registro-de-grado.html
  */
 
 const RUTA_BASE = '';
@@ -224,8 +225,6 @@ function cambiarGrado() {
 
 // ============================================
 // 📌 GUARDAR DATOS
-// ✅ CORREGIDO: Clave ÚNICA por cédula (no compartida entre docentes)
-// ✅ Guarda TODOS los datos: centro, código, regional, distrito, año
 // ============================================
 async function guardarDatos() {
     const grado = gradoSeleccionado || obtenerGradoSeleccionado();
@@ -255,7 +254,6 @@ async function guardarDatos() {
         timestamp: new Date().toISOString()
     };
 
-    // ✅ 1. Guardar en localStorage con clave ÚNICA por cédula
     try {
         const claveUnica = 'registroGradoData_' + cedula;
         localStorage.setItem(claveUnica, JSON.stringify(datos));
@@ -264,7 +262,6 @@ async function guardarDatos() {
         console.error('❌ Error guardando en localStorage:', e);
     }
 
-    // ✅ 2. Guardar en Firebase (colección contrasenas -> campo portada)
     if (window.guardarPortadaDocenteFirebase) {
         try {
             await window.guardarPortadaDocenteFirebase(cedula, datos);
@@ -696,12 +693,10 @@ async function limpiarTodo() {
     try {
         const cedula = modoAdmin && cedulaDocenteAdmin ? cedulaDocenteAdmin : (AuthSystem.obtenerSesion()?.cedula || null);
         if (cedula && cedula !== 'undefined' && cedula !== 'null' && String(cedula).trim() !== '') {
-            // ✅ Eliminar de Firebase
             if (window.eliminarPortadaDocenteFirebase) {
                 await window.eliminarPortadaDocenteFirebase(cedula);
                 console.log('🧹 Portada eliminada de Firebase:', cedula);
             }
-            // ✅ Eliminar SOLO de la clave única de este docente
             localStorage.removeItem('registroGradoData_' + cedula);
             console.log('🧹 Datos eliminados de localStorage para:', cedula);
         }
@@ -833,8 +828,6 @@ function aplicarBloqueoAdmin(bloqueado) {
 
 // ============================================
 // 📂 CARGAR DATOS
-// ✅ CORREGIDO: Clave ÚNICA por cédula (no compartida)
-// ✅ Carga desde Firebase PRIMERO, luego localStorage
 // ============================================
 async function cargarDatosGuardados() {
     try {
@@ -848,7 +841,6 @@ async function cargarDatosGuardados() {
         let datos = null;
         let fuente = '';
         
-        // ✅ 1. Intentar Firebase PRIMERO
         if (window.obtenerPortadaDocenteFirebase) {
             try {
                 const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
@@ -862,7 +854,6 @@ async function cargarDatosGuardados() {
             }
         }
         
-        // ✅ 2. Si Firebase falla, usar localStorage con CLAVE ÚNICA
         if (!datos) {
             try {
                 const claveUnica = 'registroGradoData_' + cedula;
@@ -885,7 +876,6 @@ async function cargarDatosGuardados() {
             return;
         }
         
-        // ✅ Verificar que sean datos de ESTE docente
         if (datos.cedulaDocente && datos.cedulaDocente !== cedula) {
             console.log('⚠️ Datos de otro docente (', datos.cedulaDocente, ') → portada vacía para', cedula);
             centroInput.value = ''; codigoInput.value = ''; regionalSelect.value = ''; distritoSelect.value = '';
@@ -894,17 +884,14 @@ async function cargarDatosGuardados() {
             return;
         }
         
-        // ✅ En modo admin: usar el grado de los datos
         if (modoAdmin && datos.grado) {
             gradoSeleccionado = datos.grado;
             console.log('🎯 Modo admin: grado obtenido:', datos.grado);
         }
         
-        // ✅ Si los datos tienen sección/tanda válidos, usarlos
         if (datos.seccion && !seccionAsignada) seccionAsignada = datos.seccion;
         if (datos.tanda && !tandaAsignada) tandaAsignada = datos.tanda;
 
-        // ✅ Restaurar TODOS los campos
         if (datos.centro) centroInput.value = datos.centro;
         if (datos.codigo) codigoInput.value = datos.codigo;
         if (datos.regional) regionalSelect.value = datos.regional;
@@ -912,7 +899,6 @@ async function cargarDatosGuardados() {
         if (datos.anioInicio) anioInicio.value = datos.anioInicio;
         if (datos.anioFin) anioFin.value = datos.anioFin;
 
-        // ✅ Marcar como verificado si el centro existe
         if (datos.centro && buscarCentroPorNombre(datos.centro)) {
             centroInput.classList.remove('error');
             centroInput.classList.add('success');
@@ -938,14 +924,12 @@ async function cargarDatosGuardados() {
 // ============================================
 async function verificarPortadaYaLlena() {
     try {
-        // Saltar esta comprobación si estamos en modo administrador
         if (modoAdmin) return false;
 
         const sesion = AuthSystem.obtenerSesion();
         const cedula = sesion && sesion.cedula ? sesion.cedula : null;
         if (!cedula) return false;
 
-        // Esperar a que Firebase esté listo
         await new Promise(resolve => {
             cuandoFirebaseListo(resolve);
             setTimeout(resolve, 3000);
@@ -953,7 +937,6 @@ async function verificarPortadaYaLlena() {
 
         let datos = null;
 
-        // 1️⃣ Buscar en Firebase primero
         if (window.obtenerPortadaDocenteFirebase) {
             try {
                 const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
@@ -963,7 +946,6 @@ async function verificarPortadaYaLlena() {
             } catch (e) { }
         }
 
-        // 2️⃣ Si no está en Firebase, revisar localStorage
         if (!datos) {
             const claveUnica = 'registroGradoData_' + cedula;
             const guardado = localStorage.getItem(claveUnica);
@@ -975,7 +957,6 @@ async function verificarPortadaYaLlena() {
             }
         }
 
-        // ✅ Si ya está todo completo → ir directo
         if (datos && datos.grado) {
             console.log('✅ Portada ya completa → yendo directo a Registro de Grado');
             
@@ -1002,9 +983,12 @@ async function verificarPortadaYaLlena() {
 // 🚀 INICIALIZACIÓN PRINCIPAL
 // ============================================
 async function inicializar() {
-    // ✅ NUEVO: Si ya está llena, ir directo
+    // ✅ RED DE SEGURIDAD: quitar la clase que oculta la portada
+    document.body.classList.remove('portada-verificando');
+
+    // ✅ Si ya está llena, ir directo
     const yaLlena = await verificarPortadaYaLlena();
-    if (yaLlena) return; // No cargar nada más, redirigió
+    if (yaLlena) return;
 
     console.log('⏳ Iniciando portada.js...');
     
@@ -1041,19 +1025,18 @@ async function inicializar() {
     }, 500);
 
     setTimeout(() => {
-        // ✅ ELIMINADO: Lectura de localStorage para bloqueo.
-        // Solo se aplica el bloqueo si estamos en modo Admin o si el formulario fue validado previamente.
         aplicarBloqueoAdmin(false); 
         
-        // Se mantiene el listener de storage por si acaso otras partes del sistema lo usan, 
-        // pero ya no afecta al bloqueo de esta página directamente.
         window.addEventListener('storage', function(e) {
             if (e.key === 'minerd_bloqueo_campos') {
-                // Este evento ya no tendrá efecto en el bloqueo visual de esta página
                 console.log('ℹ️ Evento de almacenamiento detectado, pero el bloqueo local está deshabilitado.');
             }
         });
     }, 100);
 }
 
-inicializar();
+// ✅ Ejecutar inicializar con captura de errores para que nunca quede en blanco
+inicializar().catch(err => {
+    console.error('❌ Error fatal en inicializar:', err);
+    document.body.classList.remove('portada-verificando');
+});
