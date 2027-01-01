@@ -1942,10 +1942,36 @@ function actualizarGradoBloqueado() {
 
 function sincronizarDatosDelRegistro() {
     try {
-        // Lee datos de _mem (cargados de Firebase) y los aplica a campos
+        // ✅ Obtener nombre real del docente (sin fallback 'DOCENTE')
+        var nombreDocente = '';
+        try {
+            if (typeof AuthSystem !== 'undefined' && typeof AuthSystem.obtenerSesion === 'function') {
+                var sesion = AuthSystem.obtenerSesion();
+                if (sesion && sesion.nombre) {
+                    nombreDocente = String(sesion.nombre).trim().toUpperCase();
+                }
+            }
+        } catch (e) {}
+
+        // Si no hay nombre en sesión, intentar desde _mem solo si NO es 'DOCENTE'
+        if (!nombreDocente && _mem.nombreDocente && _mem.nombreDocente !== 'DOCENTE') {
+            nombreDocente = String(_mem.nombreDocente).trim().toUpperCase();
+        }
+
+        // Si aún no hay nombre, buscar en contrasenas (Firebase)
+        if (!nombreDocente && Array.isArray(_mem.contrasenas) && _mem.cedulaDocente) {
+            var con = _mem.contrasenas.find(function(c) {
+                return (c.cedula || '').toUpperCase() === _mem.cedulaDocente.toUpperCase();
+            });
+            if (con && con.nombre) {
+                nombreDocente = String(con.nombre).trim().toUpperCase();
+            }
+        }
+
+        // ✅ Si no hay nombre real, NO escribir nada (dejar campo vacío)
         const mapaCampos = {
             'campoSeccion': _mem.portadas && Object.values(_mem.portadas)[0]?.datos?.seccion,
-            'campoDocente': _mem.nombreDocente,
+            'campoDocente': nombreDocente,   // ← solo nombre real
             'campoCentroEducativo': _mem.datosCentro?.centro || '',
             'campoCodigoCentro': _mem.datosCentro?.codigo || '',
             'campoTanda': _mem.portadas && Object.values(_mem.portadas)[0]?.datos?.tanda,
@@ -1954,9 +1980,14 @@ function sincronizarDatosDelRegistro() {
         };
         Object.keys(mapaCampos).forEach(function(idCampo) {
             var valor = mapaCampos[idCampo];
-            if (valor) {
-                var input = document.getElementById(idCampo);
-                if (input) input.value = String(valor).toUpperCase();
+            var input = document.getElementById(idCampo);
+            if (!input) return;
+
+            if (valor && String(valor).trim() !== '' && String(valor).trim().toUpperCase() !== 'DOCENTE') {
+                input.value = String(valor).toUpperCase();
+            } else if (idCampo === 'campoDocente') {
+                // ✅ Si no hay nombre real, dejar vacío (no escribir 'DOCENTE')
+                input.value = '';
             }
         });
         sincronizarAnioEscolar(_mem.datosCentro?.anioEscolar || '');
