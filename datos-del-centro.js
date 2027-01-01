@@ -11,7 +11,7 @@ DATOS DEL CENTRO EDUCATIVO - SCRIPT COMPLETO
 ✅ BOTÓN "💾 Guardar en la Nube"
 ✅ BOTÓN "🗑️ Limpiar" TAMBIÉN BORRA EL DOCUMENTO EN FIREBASE (solo esta hoja)
 ✅ CÉDULA LEÍDA PRIORITARIAMENTE DESDE AuthSystem.obtenerSesion()
-✅ aplicarDatosDePortada() usa normalización local (sin depender de normalizarCedula)
+✅ aplicarDatosDePortada() usa obtenerPortadaDocenteFirebase() (async)
 ✅ aplicarDatosDePortada() se llama SIEMPRE (solo rellena regional/distrito si están vacíos)
 */
 const DatosCentro = (() => {
@@ -1232,49 +1232,44 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // ---------- LEER AUTOMÁTICAMENTE DESDE LA PORTADA ----------
-    function aplicarDatosDePortada() {
+    async function aplicarDatosDePortada() {
         try {
-            // 📖 Leer los datos de la portada desde window.__datosFirebase
-            if (!window.__datosFirebase || !window.__datosFirebase.portadas) return;
-            
-            const portadas = window.__datosFirebase.portadas;
-            if (!Array.isArray(portadas)) return;
-            
-            // ✅ NORMALIZAR AQUÍ MISMO sin llamar la función normalizarCedula
-            function tempNormalizarCedula(cedula) {
-                if (!cedula) return '';
-                return String(cedula).trim().replace(/\s+/g, '').toUpperCase();
+            console.log('📋 Intentando cargar regional y distrito desde la portada...');
+
+            if (!window.obtenerPortadaDocenteFirebase) {
+                console.warn('⚠️ obtenerPortadaDocenteFirebase no está disponible');
+                return;
             }
-            
-            // Buscar la portada del docente actual (cédula normalizada en ambos lados)
-            const miPortada = portadas.find(p => {
-                return tempNormalizarCedula(p.cedulaDocente) === tempNormalizarCedula(_cedulaDocente);
-            });
-            
-            if (!miPortada) return;
-            
-            // ✅ Si encuentra, poner la REGIONAL automáticamente
-            if (miPortada.regional) {
+
+            const miPortada = await window.obtenerPortadaDocenteFirebase(_cedulaDocente);
+
+            if (!miPortada) {
+                console.log('📭 No se encontró ninguna portada para este docente');
+                return;
+            }
+
+            const datosPortada = miPortada.datos || miPortada;
+
+            if (datosPortada.regional) {
                 const elRegional = document.getElementById('regional');
                 if (elRegional && !elRegional.value.trim()) {
-                    elRegional.value = miPortada.regional;
+                    elRegional.value = datosPortada.regional;
                     elRegional.style.borderBottomColor = '#28a745';
                     elRegional.style.borderBottomWidth = '2px';
+                    console.log('✅ Regional cargada automáticamente desde portada:', datosPortada.regional);
                 }
             }
-            
-            // ✅ Poner el DISTRITO automáticamente
-            if (miPortada.distrito) {
+
+            if (datosPortada.distrito) {
                 const elDistrito = document.getElementById('distrito');
                 if (elDistrito && !elDistrito.value.trim()) {
-                    elDistrito.value = miPortada.distrito;
+                    elDistrito.value = datosPortada.distrito;
                     elDistrito.style.borderBottomColor = '#28a745';
                     elDistrito.style.borderBottomWidth = '2px';
+                    console.log('✅ Distrito cargado automáticamente desde portada:', datosPortada.distrito);
                 }
             }
-            
-            console.log('📋 Datos de portada aplicados automáticamente:', miPortada.regional, miPortada.distrito);
-            
+
         } catch (e) {
             console.warn('⚠️ Error aplicando datos de portada:', e);
         }
@@ -1317,7 +1312,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // ✅ LLAMAR SIEMPRE AQUÍ (después de cargar datosCentro)
             // Solo va a llenar si regional y distrito están vacíos
-            aplicarDatosDePortada();
+            await aplicarDatosDePortada();
 
         } catch (e) {
             console.error('❌ Error leyendo datosCentro:', e);
