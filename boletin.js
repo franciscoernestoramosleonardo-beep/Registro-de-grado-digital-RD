@@ -8,6 +8,7 @@
 // ✅ CORREGIDO: currentGrade inicial en null
 // ✅ CORREGIDO: imagen desde la MISMA carpeta (sin 'imagenes/')
 // ✅ CORREGIDO: campoDocente no escribe 'DOCENTE' como fallback
+// ✅ CORREGIDO: init() ESPERA cédula + Firebase + grado antes de cargar estudiantes
 // ========================================================================
 (function() {
 'use strict';
@@ -89,7 +90,7 @@ function obtenerNombreDocenteLogueado() {
             if (sesion && sesion.nombre) return String(sesion.nombre).trim().toUpperCase();
         }
     } catch (e) {}
-    return ''; // ✅ sin fallback 'DOCENTE'
+    return '';
 }
 
 // ====================================================================
@@ -2255,7 +2256,6 @@ function generarPortadaCompleta() {
     contenedor.innerHTML = '';
     var nombresArchivos = { 1: '1RO_p1_recorte.png', 2: '2DO_p1_recorte.png', 3: '3RO_p1_recorte.png', 4: '4TO_p1_recorte.png', 5: '5TO_p1_recorte.png', 6: '6TO_p1_recorte.png' };
     var nombreArchivo = nombresArchivos[currentGrade] || '1RO_p1_recorte.png';
-    // ✅ Imagen en la MISMA carpeta
     var rutaImagen = nombreArchivo;
     var img = document.createElement('img');
     img.src = rutaImagen;
@@ -2449,7 +2449,7 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refEst = fbDoc(fbDb(), 'estudiantes', cedula);
             const snapEst = await fbGetDoc(refEst);
-            if (snapEst && snapEst.exists) {   // ✅ CORREGIDO
+            if (snapEst && snapEst.exists) {
                 const data = snapEst.data() || {};
                 _mem.estudiantes = Array.isArray(data.lista) ? data.lista : [];
                 _mem.registrosSigerd = _mem.estudiantes.map((e, idx) => ({
@@ -2470,7 +2470,7 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refAsis = fbDoc(fbDb(), 'asistencia', cedula);
             const snapAsis = await fbGetDoc(refAsis);
-            if (snapAsis && snapAsis.exists) {   // ✅ CORREGIDO
+            if (snapAsis && snapAsis.exists) {
                 _mem.asistencia = snapAsis.data() || null;
                 const regs = (_mem.asistencia && Array.isArray(_mem.asistencia.registros)) ? _mem.asistencia.registros : [];
                 regs.forEach(r => {
@@ -2489,7 +2489,7 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refEval = fbDoc(fbDb(), 'evaluaciones', cedula);
             const snapEval = await fbGetDoc(refEval);
-            if (snapEval && snapEval.exists) {   // ✅ CORREGIDO
+            if (snapEval && snapEval.exists) {
                 _mem.evaluaciones = snapEval.data() || null;
                 const regs = (_mem.evaluaciones && Array.isArray(_mem.evaluaciones.registros)) ? _mem.evaluaciones.registros : [];
                 regs.forEach(r => {
@@ -2523,13 +2523,13 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refDC = fbDoc(fbDb(), 'datosCentro', cedula);
             const snapDC = await fbGetDoc(refDC);
-            if (snapDC && snapDC.exists) {   // ✅ CORREGIDO
+            if (snapDC && snapDC.exists) {
                 _mem.datosCentro = snapDC.data() || null;
                 console.log('✅ Datos del centro cargados');
             }
         } catch (e) { console.error('❌ Error cargando datosCentro:', e); }
 
-        // 6. Contrasenas (para nombre/docente si hace falta)
+        // 6. Contrasenas
         try {
             const snapCon = await fbGetDocs(fbCollection(fbDb(), 'contrasenas'));
             if (snapCon && snapCon.docs) {
@@ -2541,7 +2541,7 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refAsig = fbDoc(fbDb(), 'asignaciones', cedula);
             const snapAsig = await fbGetDoc(refAsig);
-            if (snapAsig && snapAsig.exists) {   // ✅ CORREGIDO
+            if (snapAsig && snapAsig.exists) {
                 const data = snapAsig.data() || {};
                 _mem.asignaciones = Array.isArray(data.asignaciones) ? data.asignaciones : [];
                 console.log(`✅ Asignaciones cargadas: ${_mem.asignaciones.length}`);
@@ -2574,19 +2574,87 @@ function inicializarCanalSync() {
 }
 
 // ====================================================================
-// INICIALIZACIÓN PRINCIPAL
+// ⏳ ESPERAR A QUE LA SESIÓN (CÉDULA) ESTÉ LISTA
+// ====================================================================
+function esperarCedulaDocente(timeoutMs) {
+    return new Promise((resolve) => {
+        const inicio = Date.now();
+        const intervalo = setInterval(() => {
+            const cedula = obtenerCedulaDocenteLogueado();
+            if (cedula) {
+                clearInterval(intervalo);
+                resolve(cedula);
+                return;
+            }
+            if (Date.now() - inicio > (timeoutMs || 10000)) {
+                clearInterval(intervalo);
+                resolve(null);
+            }
+        }, 300);
+    });
+}
+
+// ====================================================================
+// ⏳ ESPERAR A QUE FIREBASE ESTÉ LISTO
+// ====================================================================
+function esperarFirebaseListo(timeoutMs) {
+    return new Promise((resolve) => {
+        if (window.db && window.doc && window.getDoc) {
+            resolve(true);
+            return;
+        }
+        const inicio = Date.now();
+        const intervalo = setInterval(() => {
+            if (window.db && window.doc && window.getDoc) {
+                clearInterval(intervalo);
+                resolve(true);
+                return;
+            }
+            if (Date.now() - inicio > (timeoutMs || 10000)) {
+                clearInterval(intervalo);
+                resolve(false);
+            }
+        }, 300);
+    });
+}
+
+// ====================================================================
+// ✅ INICIALIZACIÓN PRINCIPAL (CORREGIDA — ESPERA CÉDULA Y FIREBASE)
 // ====================================================================
 async function init() {
     console.log('🚀 ===== INICIANDO BOLETÍN (FIREBASE-ONLY) =====');
 
-    const ok = await cargarDatosDesdeFirebase();
-    if (!ok) console.warn('⚠️ No se pudieron cargar datos de Firebase. El boletín quedará vacío.');
+    // 1️⃣ Esperar a que Firebase esté disponible
+    const fbOk = await esperarFirebaseListo(10000);
+    if (!fbOk) {
+        console.warn('⚠️ Firebase no está listo tras 10s. El boletín quedará vacío.');
+        return;
+    }
 
+    // 2️⃣ Esperar a que la CÉDULA del docente logueado esté disponible
+    const cedula = await esperarCedulaDocente(10000);
+    if (!cedula) {
+        console.warn('⚠️ No se detectó cédula del docente logueado tras 10s. El boletín quedará vacío.');
+        mostrarMensaje('⚠️ Sesión no detectada. Inicie sesión nuevamente.', 'warning');
+        return;
+    }
+    console.log('✅ Cédula detectada:', cedula);
+
+    // 3️⃣ Cargar TODO desde Firebase
+    const ok = await cargarDatosDesdeFirebase();
+    if (!ok) {
+        console.warn('⚠️ No se pudieron cargar datos de Firebase. El boletín quedará vacío.');
+    }
+
+    // 4️⃣ Resolver grado/sección/tanda
+    cargarGradoGuardado();
+    inicializarGradoBloqueado();
+
+    // 5️⃣ Inicializar generadores y canal de sync
     inicializarGeneradorObservaciones();
     inicializarCanalSync();
 
-    cargarGradoGuardado();
-    inicializarGradoBloqueado();
+    // 6️⃣ Generar toda la UI
     generarFirmaPeriodos();
     generarLineasAvance();
     generarObservacionesLineas();
@@ -2603,13 +2671,16 @@ async function init() {
     aplicarClaseGrado();
     agregarBotonRecargarDatos();
 
+    // 7️⃣ Aplicar mayúsculas
     setTimeout(function() {
         aplicarMayusculasATodosLosCampos();
         aplicarMayusculasACamposDinamicos();
     }, 200);
 
+    // 8️⃣ Cargar lista de estudiantes (ya con grado resuelto)
     cargarEstudiantesDesdeListado();
 
+    // 9️⃣ Seleccionar estudiante por defecto y procesar observaciones
     setTimeout(function() {
         cargarEstudiantePorDefecto();
         setTimeout(function() {
@@ -2624,8 +2695,10 @@ async function init() {
         }, 500);
     }, 300);
 
+    // 🔟 Aplicar datos del centro
     setTimeout(aplicarDatosCentroAlBoletin, 800);
 
+    // 🔁 Sincronización periódica
     if (intervaloGrado) clearInterval(intervaloGrado);
     intervaloGrado = setInterval(function() {
         if (_procesando) return;
@@ -2657,28 +2730,6 @@ async function init() {
 // ====================================================================
 function migrarDatosViejosABoletin() { /* sin localStorage: no-op */ }
 function eliminarDatosHuerfanosBoletin() { /* sin localStorage: no-op */ }
-
-// ====================================================================
-// OPCIONAL: persistir en Firebase (comentado)
-// ====================================================================
-/*
-async function persistirOpcionalEnFirebase() {
-    try {
-        const cedula = _mem.cedulaDocente;
-        if (!cedula) return;
-        await window.setDoc(
-            window.doc(window.db, 'boletines_cache', cedula),
-            {
-                observaciones: _mem.obsGeneral,
-                observacionesPeriodo: _mem.obsPeriodo,
-                situacion: _mem.situacion,
-                actualizado: new Date().toISOString()
-            },
-            { merge: true }
-        );
-    } catch (e) { console.warn('⚠️ No se pudo persistir (opcional):', e); }
-}
-*/
 
 // ====================================================================
 // ARRANQUE
