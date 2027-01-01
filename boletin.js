@@ -6,13 +6,9 @@
 // ✅ FILTRADO POR CÉDULA DEL DOCENTE CON SESIÓN ACTIVA
 // ✅ TABLA SE GENERA SIEMPRE PRIMERO
 // ✅ PORTADA MULTI-RUTA (misma carpeta / imagenes/)
+// ✅ REINTENTO 60 INTENTOS (30s) + MENSAJE DE ERROR
+// ✅ BADGE DE GRADO EN #boletinBadgeContainer
 // ✅ CONSERVA TODAS LAS FUNCIONES ORIGINALES
-// ✅ ASISTENCIA: 3 FORMATOS DE CLAVE
-// ✅ C1, C2, C3 SOLO SI COMPETENCIA COMPLETA (4 períodos)
-// ✅ REGLA RP: Si P < 65 usa RP
-// ✅ ORDEN APROBACIÓN: FINAL ≥ 65 → REC_FINAL ≥ 65 → REC_ESPECIAL ≥ 65
-// ✅ OBSERVACIÓN GENERAL: si TODAS las finales completas
-// ✅ OBSERVACIONES POR PERÍODO (P1–P4)
 // ========================================================================
 (function() {
 'use strict';
@@ -39,10 +35,11 @@ const ASISTENCIA_MINIMA_PORCENTAJE = 70;
 const NOTA_MINIMA_APROBATORIA = 65;
 
 // ====================================================================
-// SESIÓN DOCENTE ACTIVA (lectura)
+// SESIÓN DOCENTE ACTIVA (búsqueda amplia, solo lectura)
 // ====================================================================
 function obtenerCedulaDocenteActiva() {
     try {
+        // 1. AuthSystem (múltiples métodos)
         if (typeof AuthSystem !== 'undefined') {
             if (typeof AuthSystem.obtenerSesion === 'function') {
                 const s = AuthSystem.obtenerSesion();
@@ -56,39 +53,56 @@ function obtenerCedulaDocenteActiva() {
                 const u = AuthSystem.obtenerUsuarioActual();
                 if (u && u.cedula) return String(u.cedula).trim();
             }
+            if (typeof AuthSystem.getSesion === 'function') {
+                const s = AuthSystem.getSesion();
+                if (s && s.cedula) return String(s.cedula).trim();
+            }
+            if (typeof AuthSystem.getUsuario === 'function') {
+                const u = AuthSystem.getUsuario();
+                if (u && u.cedula) return String(u.cedula).trim();
+            }
         }
-        if (window.__sesion && window.__sesion.cedula) return String(window.__sesion.cedula).trim();
 
+        // 2. Variables globales expuestas
+        if (window.__sesion && window.__sesion.cedula) return String(window.__sesion.cedula).trim();
+        if (window.__cedulaDocente) return String(window.__cedulaDocente).trim();
+        if (window.cedulaDocente) return String(window.cedulaDocente).trim();
+        if (window.docenteActual && window.docenteActual.cedula) return String(window.docenteActual.cedula).trim();
+
+        // 3. sessionStorage (sesión de pestaña)
         try {
             const ss = sessionStorage.getItem('sesion_docente') ||
                        sessionStorage.getItem('sesionActual') ||
                        sessionStorage.getItem('cedulaDocenteActiva') ||
-                       sessionStorage.getItem('docenteActivo');
+                       sessionStorage.getItem('docenteActivo') ||
+                       sessionStorage.getItem('usuarioActual');
             if (ss) {
                 try { const o = JSON.parse(ss); if (o && o.cedula) return String(o.cedula).trim(); }
                 catch (e) { return String(ss).trim(); }
             }
         } catch (e) {}
 
-        // Lectura puntual de la sesión que guarda el login (solo lectura, no se escribe nada)
+        // 4. localStorage (SOLO LECTURA de la sesión que guarda el login)
         try {
             const ls = localStorage.getItem('sesion_docente') ||
                        localStorage.getItem('sesionActual') ||
                        localStorage.getItem('cedulaDocenteActiva') ||
                        localStorage.getItem('docenteActivo') ||
                        localStorage.getItem('minerd_sesion_actual') ||
-                       localStorage.getItem('usuarioActual');
+                       localStorage.getItem('usuarioActual') ||
+                       localStorage.getItem('sesion') ||
+                       localStorage.getItem('usuario');
             if (ls) {
                 try { const o = JSON.parse(ls); if (o && o.cedula) return String(o.cedula).trim(); }
                 catch (e) { return String(ls).trim(); }
             }
         } catch (e) {}
 
+        // 5. URL params
         const urlParams = new URLSearchParams(window.location.search);
         const cUrl = urlParams.get('cedula') || urlParams.get('docente');
         if (cUrl) return decodeURIComponent(cUrl).trim();
 
-        if (window.cedulaDocente) return String(window.cedulaDocente).trim();
         return null;
     } catch (e) {
         console.error('❌ Error obteniendo cédula docente activa:', e);
@@ -485,13 +499,17 @@ function cargarGradoGuardado() {
     } catch (e) { currentGrade = 1; }
 }
 
+// ✅ CORREGIDO: usa #boletinBadgeContainer (que sí existe en el HTML)
 function inicializarGradoBloqueado() {
-    const el = document.getElementById('gradeDisplay');
-    if (!el) return;
+    actualizarGradoBloqueado();
+}
+
+function actualizarGradoBloqueado() {
+    const cont = document.getElementById('boletinBadgeContainer');
+    if (!cont) return;
     const nombres = {1:'1er Grado',2:'2do Grado',3:'3er Grado',4:'4to Grado',5:'5to Grado',6:'6to Grado'};
     const colores = {1:'#F7941D',2:'#1E78C2',3:'#299888',4:'#FD82B3',5:'#B9A044',6:'#793007'};
-    el.value = nombres[currentGrade] || '1er Grado';
-    el.style.color = colores[currentGrade] || '#E91E8C';
+    cont.innerHTML = `<div class="badge-grado" style="background:${colores[currentGrade]};color:#fff;padding:8px 16px;border-radius:8px;font-weight:bold;font-size:16px;">📚 ${nombres[currentGrade]}</div>`;
 }
 
 function filtrarEstudiantes(registros) {
@@ -527,13 +545,11 @@ function getMemoriaObsSituacion(uid) { return _memoriaObs.obsSituacion[uid] || '
 function setMemoriaObsSituacion(uid, v) { if (v) _memoriaObs.obsSituacion[uid] = v; else delete _memoriaObs.obsSituacion[uid]; }
 
 // ====================================================================
-// MIGRACIÓN / LIMPIEZA EN MEMORIA (equivalentes a las versiones previas)
+// MIGRACIÓN / LIMPIEZA EN MEMORIA
 // ====================================================================
 function migrarDatosViejosABoletin() {
-    // En memoria: normaliza claves heredadas si existieran
     try {
-        const uids = new Set(Object.keys(_notasPorUID));
-        uids.forEach(uid => {
+        Object.keys(_notasPorUID).forEach(uid => {
             const map = _notasPorUID[uid];
             Object.keys(map).forEach(k => {
                 if (/^m(\d+)c(\d+)(p|rp)(\d+)$/i.test(k)) {
@@ -548,11 +564,12 @@ function migrarDatosViejosABoletin() {
 function eliminarDatosHuerfanosBoletin() {
     try {
         const uidsValidos = new Set(estudiantesLista.map(e => e.uid).filter(Boolean));
-        Object.keys(_memoriaObs.situacion).forEach(uid => { if (uidsValidos.size && !uidsValidos.has(uid)) delete _memoriaObs.situacion[uid]; });
-        Object.keys(_memoriaObs.obsGeneral).forEach(uid => { if (uidsValidos.size && !uidsValidos.has(uid)) delete _memoriaObs.obsGeneral[uid]; });
+        if (!uidsValidos.size) return;
+        Object.keys(_memoriaObs.situacion).forEach(uid => { if (!uidsValidos.has(uid)) delete _memoriaObs.situacion[uid]; });
+        Object.keys(_memoriaObs.obsGeneral).forEach(uid => { if (!uidsValidos.has(uid)) delete _memoriaObs.obsGeneral[uid]; });
         Object.keys(_memoriaObs.obsPeriodo).forEach(k => {
             const uid = k.split('_')[0];
-            if (uidsValidos.size && !uidsValidos.has(uid)) delete _memoriaObs.obsPeriodo[k];
+            if (!uidsValidos.has(uid)) delete _memoriaObs.obsPeriodo[k];
         });
     } catch (e) { console.warn('⚠️ eliminarDatosHuerfanosBoletin:', e); }
 }
@@ -1368,7 +1385,6 @@ function actualizarObservacionPorSituacion(uid, numeroOrden) {
 // ====================================================================
 function guardarObservacionesPorPeriodo() {
     // ✅ SOLO CARGA: no persiste en localStorage ni Firestore.
-    // (Si deseas persistir luego, aquí iría un setDoc a Firestore.)
     if (!estudianteSeleccionado || !estudianteSeleccionado.uid) return;
     const uid = estudianteSeleccionado.uid;
     const orden = parseInt(estudianteSeleccionado.orden, 10) || 1;
@@ -1709,15 +1725,6 @@ function sincronizarGradoDesdeRegistro() {
         }
         sincronizarDatosDelRegistro();
     } catch (e) { console.error('❌ Error sincronizando grado:', e); }
-}
-
-function actualizarGradoBloqueado() {
-    const el = document.getElementById('gradeDisplay');
-    if (!el) return;
-    const nombres = {1:'1er Grado',2:'2do Grado',3:'3er Grado',4:'4to Grado',5:'5to Grado',6:'6to Grado'};
-    const colores = {1:'#F7941D',2:'#1E78C2',3:'#299888',4:'#FD82B3',5:'#B9A044',6:'#793007'};
-    el.value = nombres[currentGrade] || '1er Grado';
-    el.style.color = colores[currentGrade] || '#E91E8C';
 }
 
 function sincronizarDatosDelRegistro() {
@@ -2338,14 +2345,21 @@ function generarEstructuraDOMBoletin() {
     }, 200);
 }
 
+// ✅ CORREGIDO: 60 intentos (30s) + mensaje de error al agotarse
 let _reintentoInit = null;
 function reintentarCargaHastaListo(intento) {
     intento = intento || 0;
-    if (intento > 30) return;
+    if (intento > 60) {
+        console.error('❌ Tiempo de espera agotado para cargar sesión/Firebase');
+        mostrarMensaje('❌ No se pudo cargar la sesión del docente. Refresque la página.', 'error');
+        return;
+    }
+
     const ced = obtenerCedulaDocenteActiva();
     const fbListo = !!(window.__datosFirebase && window.__datosFirebase.listo);
 
     if (ced && fbListo) {
+        console.log('✅ SESIÓN DETECTADA:', ced);
         _cedulaDocenteActiva = ced;
         _datosFirebaseLocal = window.__datosFirebase || {};
 
@@ -2380,18 +2394,23 @@ function reintentarCargaHastaListo(intento) {
         }, 200);
         return;
     }
+
     if (intento === 0) console.log('⏳ Esperando sesión / datos de Firebase...');
     _reintentoInit = setTimeout(() => reintentarCargaHastaListo(intento + 1), 500);
 }
 
 async function init() {
     console.log('🚀 ===== INICIANDO BOLETÍN (SOLO FIREBASE) =====');
+    console.log('🔎 Debug: AuthSystem?', typeof AuthSystem, '| __datosFirebase?', !!window.__datosFirebase);
+
+    // 1) DOM primero: tabla, portada, etc.
     generarEstructuraDOMBoletin();
 
+    // 2) Cargar colecciones Firebase
     cargarTodasLasColeccionesDesdeFirebase().then(() => {
         _cedulaDocenteActiva = obtenerCedulaDocenteActiva();
         if (!_cedulaDocenteActiva) {
-            console.warn('⚠️ Sesión no detectada aún.');
+            console.warn('⚠️ Sesión no detectada aún. Se reintentará.');
             mostrarMensaje('⏳ Esperando sesión del docente...', 'warning');
         }
 

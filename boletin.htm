@@ -5,17 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Informe de Aprendizaje</title>
     <link rel="stylesheet" href="boletin.css">
-    
+
     <!-- Librería para PDF -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    
+
     <!-- ============================================================
-    SISTEMA DE OBSERVACIONES AUTOMÁTICAS
-    ⚠️ ORDEN CRÍTICO - NO CAMBIAR:
-    1. observaciones.js          → Define OBSERVACIONES_BANCO
-    2. generadorObservaciones.js → Usa OBSERVACIONES_BANCO (obs generales)
-    3. observacionesPeriodo.js   → Usa OBSERVACIONES_BANCO (obs P1-P4)
+    ⚠️ ORDEN CRÍTICO - NO CAMBIAR
+    1. firebase-config.js / firebase.js  → expone window.__datosFirebase
+    2. observaciones.js                  → OBSERVACIONES_BANCO
+    3. generadorObservaciones.js         → obs generales
+    4. observacionesPeriodo.js           → obs P1-P4
+    5. AuthSystem (si existe)            → sesión del docente
     ============================================================ -->
+    <script type="module" src="firebase-config.js"></script>
+
     <script src="observaciones.js"></script>
     <script src="generadorObservaciones.js"></script>
     <script src="observacionesPeriodo.js"></script>
@@ -27,7 +30,7 @@
         BARRA DE HERRAMIENTAS
         ============================================================ -->
         <div class="toolbar">
-            <!-- 🔒 GRADO BLOQUEADO - Solo lectura -->
+            <!-- 🔒 GRADO BLOQUEADO - Solo lectura (lo llena boletin.js) -->
             <div id="boletinBadgeContainer"></div>
 
             <!-- SELECTOR DE ESTUDIANTES -->
@@ -39,41 +42,29 @@
                 <button id="btnSeleccionar" class="btn btn-seleccionar">👤 Cargar</button>
             </div>
 
-            <!-- BOTONES FIJOS DEBAJO DEL SELECTOR -->
+            <!-- BOTONES -->
             <div class="botones-container">
                 <button id="btnImprimir" class="btn btn-primary">🖨️ Imprimir</button>
                 <button id="btnPDF" class="btn btn-success">📄 PDF Todos</button>
                 <button id="btnPDFSeleccionado" class="btn btn-pdf-seleccionado">📄 PDF Seleccionado</button>
                 <button id="btnLimpiar" class="btn btn-warning">🧹 Limpiar</button>
-                <!-- ✅ Botón para reiniciar observaciones -->
                 <button id="btnReiniciarObservaciones" class="btn btn-info" style="background:#17a2b8;">
                     🔄 Reiniciar Observaciones
                 </button>
             </div>
         </div>
 
-        <!-- ============================================================
-        PANEL DE SITUACIÓN - FUERA DEL BOLETÍN
-        ============================================================ -->
-        <div id="panelSituacionExterno" class="panel-situacion-externo" style="display: none;">
-            <!-- Se llena dinámicamente desde JavaScript -->
-        </div>
+        <!-- PANEL DE SITUACIÓN - FUERA DEL BOLETÍN -->
+        <div id="panelSituacionExterno" class="panel-situacion-externo" style="display: none;"></div>
 
-        <!-- ============================================================
-        CONTENEDOR DEL DOCUMENTO
-        ============================================================ -->
+        <!-- CONTENEDOR DEL DOCUMENTO -->
         <div class="documento-con-flechas">
-            <!-- FLECHA IZQUIERDA -->
-            <button id="btnAnterior" class="btn-flecha btn-flecha-izquierda" title="Estudiante anterior (←)">
-                ◀
-            </button>
+            <button id="btnAnterior" class="btn-flecha btn-flecha-izquierda" title="Estudiante anterior (←)">◀</button>
 
-            <!-- DOCUMENTO -->
             <div id="documentoAExportar" class="document-wrapper">
                 <!-- PÁGINA 1 -->
                 <div class="page page1" id="page1">
                     <div class="page1-left">
-                        <!-- FIRMA DEL PADRE, MADRE O TUTOR -->
                         <div class="firma-box">
                             <div class="firma-box-header">FIRMA DEL PADRE, MADRE O TUTOR</div>
                             <div class="firma-box-content">
@@ -82,7 +73,6 @@
                             </div>
                         </div>
 
-                        <!-- SITUACIÓN DEL ESTUDIANTE - CON RADIO BUTTONS -->
                         <div id="situacionBox" style="display: none;">
                             <table class="situacion-tabla">
                                 <thead>
@@ -113,8 +103,7 @@
                                     </tr>
                                 </tbody>
                             </table>
-                            
-                            <!-- ✅ CONDICIÓN FINAL - 3 LÍNEAS -->
+
                             <div class="condicion-final-box">
                                 <label>Condición final del/de la estudiante:</label>
                                 <div class="lineas-condicion">
@@ -131,7 +120,6 @@
                             </div>
                         </div>
 
-                        <!-- CAJA DE AVANCE (para 1ro y 2do) -->
                         <div id="avanceBox" class="avance-box">
                             <div class="avance-box-header">Información sobre el nivel de avance de los aprendizajes y los apoyos que necesita para la mejora de sus aprendizajes.</div>
                             <div class="avance-box-content">
@@ -139,7 +127,6 @@
                             </div>
                         </div>
 
-                        <!-- CAJA DE OBSERVACIONES (para 3ro en adelante) -->
                         <div id="observacionesBox" class="observaciones-box" style="display: none;">
                             <div class="observaciones-box-header">Observaciones:</div>
                             <div class="observaciones-box-content">
@@ -147,7 +134,6 @@
                             </div>
                         </div>
 
-                        <!-- FIRMAS FOOTER -->
                         <div class="firmas-footer">
                             <div class="firma-linea">
                                 <div class="linea-firma"><input type="text" placeholder=""></div>
@@ -160,7 +146,6 @@
                         </div>
                     </div>
 
-                    <!-- COLUMNA DERECHA DE LA PÁGINA 1 -->
                     <div class="page1-right">
                         <div id="portadaCompletaContainer" class="portada-completa-container"></div>
                         <div class="anio-escolar">
@@ -183,21 +168,16 @@
                 </div>
             </div>
 
-            <!-- FLECHA DERECHA -->
-            <button id="btnSiguiente" class="btn-flecha btn-flecha-derecha" title="Estudiante siguiente (→)">
-                ▶
-            </button>
+            <button id="btnSiguiente" class="btn-flecha btn-flecha-derecha" title="Estudiante siguiente (→)">▶</button>
         </div>
 
-        <!-- INDICADOR DE POSICIÓN -->
         <div class="indicador-posicion" id="indicadorPosicion">
             Estudiante <span id="posicionActual">0</span> de <span id="totalEstudiantes">0</span>
         </div>
     </div>
 
     <!-- ============================================================
-    SCRIPT PRINCIPAL DEL BOLETÍN
-    ⚠️ DEBE IR AL FINAL (después de todo el HTML)
+    SCRIPT PRINCIPAL DEL BOLETÍN (ÚLTIMO)
     ============================================================ -->
     <script src="boletin.js"></script>
 </body>
