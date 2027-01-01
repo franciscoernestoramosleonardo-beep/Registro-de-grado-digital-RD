@@ -1,18 +1,18 @@
 // ========================================================================
 // CÓDIGO JAVASCRIPT COMPLETO - BOLETÍN (INFORME DE APRENDIZAJE)
-// ✅ 100% FIREBASE - SIN localStorage
-// ✅ SOLO CARGA (no guarda el boletín)
+// ✅ 100% FIREBASE (sin localStorage de escritura)
+// ✅ SOLO CARGA - no guarda el boletín
 // ✅ RECORRE TODAS LAS COLECCIONES DE FIREBASE
 // ✅ FILTRADO POR CÉDULA DEL DOCENTE CON SESIÓN ACTIVA
-// ✅ TABLA SE GENERA SIEMPRE PRIMERO (nunca queda vacía)
-// ✅ ASISTENCIA: SOPORTA 3 FORMATOS DE CLAVE (desde Firestore)
-// ✅ CALIFICACIONES VINCULADAS POR UID (desde Firestore)
-// ✅ SITUACIÓN SEGÚN NORMATIVA MINERD
-// ✅ C1, C2, C3 SOLO SI SU COMPETENCIA ESTÁ COMPLETA (4 períodos)
-// ✅ REGLA RP: Si P < 65, cuenta el RP correspondiente
-// ✅ ORDEN APROBACIÓN: FINAL >= 65 → REC_FINAL >= 65 → REC_ESPECIAL >= 65
-// ✅ OBSERVACIÓN GENERAL: si TODAS las calificaciones finales están completas
-// ✅ OBSERVACIONES POR PERÍODO (P1-P4)
+// ✅ TABLA SE GENERA SIEMPRE PRIMERO
+// ✅ PORTADA MULTI-RUTA (misma carpeta / imagenes/)
+// ✅ CONSERVA TODAS LAS FUNCIONES ORIGINALES
+// ✅ ASISTENCIA: 3 FORMATOS DE CLAVE
+// ✅ C1, C2, C3 SOLO SI COMPETENCIA COMPLETA (4 períodos)
+// ✅ REGLA RP: Si P < 65 usa RP
+// ✅ ORDEN APROBACIÓN: FINAL ≥ 65 → REC_FINAL ≥ 65 → REC_ESPECIAL ≥ 65
+// ✅ OBSERVACIÓN GENERAL: si TODAS las finales completas
+// ✅ OBSERVACIONES POR PERÍODO (P1–P4)
 // ========================================================================
 (function() {
 'use strict';
@@ -39,15 +39,14 @@ const ASISTENCIA_MINIMA_PORCENTAJE = 70;
 const NOTA_MINIMA_APROBATORIA = 65;
 
 // ====================================================================
-// ✅ OBTENER SESIÓN DEL DOCENTE ACTIVO (SIN localStorage directo)
+// SESIÓN DOCENTE ACTIVA (lectura)
 // ====================================================================
 function obtenerCedulaDocenteActiva() {
     try {
-        // 1. AuthSystem
         if (typeof AuthSystem !== 'undefined') {
             if (typeof AuthSystem.obtenerSesion === 'function') {
-                const sesion = AuthSystem.obtenerSesion();
-                if (sesion && sesion.cedula) return String(sesion.cedula).trim();
+                const s = AuthSystem.obtenerSesion();
+                if (s && s.cedula) return String(s.cedula).trim();
             }
             if (typeof AuthSystem.obtenerCedulaActiva === 'function') {
                 const c = AuthSystem.obtenerCedulaActiva();
@@ -58,36 +57,38 @@ function obtenerCedulaDocenteActiva() {
                 if (u && u.cedula) return String(u.cedula).trim();
             }
         }
+        if (window.__sesion && window.__sesion.cedula) return String(window.__sesion.cedula).trim();
 
-        // 2. window.__sesion
-        if (window.__sesion && window.__sesion.cedula) {
-            return String(window.__sesion.cedula).trim();
-        }
-
-        // 3. sessionStorage (sesión de pestaña, no persistente)
         try {
             const ss = sessionStorage.getItem('sesion_docente') ||
                        sessionStorage.getItem('sesionActual') ||
                        sessionStorage.getItem('cedulaDocenteActiva') ||
                        sessionStorage.getItem('docenteActivo');
             if (ss) {
-                try {
-                    const obj = JSON.parse(ss);
-                    if (obj && obj.cedula) return String(obj.cedula).trim();
-                } catch (e) {
-                    return String(ss).trim();
-                }
+                try { const o = JSON.parse(ss); if (o && o.cedula) return String(o.cedula).trim(); }
+                catch (e) { return String(ss).trim(); }
             }
         } catch (e) {}
 
-        // 4. URL param
+        // Lectura puntual de la sesión que guarda el login (solo lectura, no se escribe nada)
+        try {
+            const ls = localStorage.getItem('sesion_docente') ||
+                       localStorage.getItem('sesionActual') ||
+                       localStorage.getItem('cedulaDocenteActiva') ||
+                       localStorage.getItem('docenteActivo') ||
+                       localStorage.getItem('minerd_sesion_actual') ||
+                       localStorage.getItem('usuarioActual');
+            if (ls) {
+                try { const o = JSON.parse(ls); if (o && o.cedula) return String(o.cedula).trim(); }
+                catch (e) { return String(ls).trim(); }
+            }
+        } catch (e) {}
+
         const urlParams = new URLSearchParams(window.location.search);
-        const cedulaUrl = urlParams.get('cedula') || urlParams.get('docente');
-        if (cedulaUrl) return decodeURIComponent(cedulaUrl).trim();
+        const cUrl = urlParams.get('cedula') || urlParams.get('docente');
+        if (cUrl) return decodeURIComponent(cUrl).trim();
 
-        // 5. window.cedulaDocente
         if (window.cedulaDocente) return String(window.cedulaDocente).trim();
-
         return null;
     } catch (e) {
         console.error('❌ Error obteniendo cédula docente activa:', e);
@@ -96,55 +97,25 @@ function obtenerCedulaDocenteActiva() {
 }
 
 // ====================================================================
-// ✅ PARSEAR CLAVE DE ASISTENCIA (soporta 3 formatos)
+// PARSEAR CLAVE ASISTENCIA (3 formatos)
 // ====================================================================
 function parsearClaveAsistenciaBoletin(key) {
     if (!key || !key.startsWith('att')) return null;
 
-    let match = key.match(/^att\|g(\d+)\|s([A-F])\|uid(.+?)\|d(\d+)\|m(\d+)\|t(.+)$/);
-    if (match) {
-        return {
-            formato: 'nuevo_pipe',
-            grado: parseInt(match[1]),
-            seccion: match[2],
-            uid: match[3],
-            dia: parseInt(match[4]),
-            mes: parseInt(match[5]),
-            tanda: match[6]
-        };
-    }
+    let m = key.match(/^att\|g(\d+)\|s([A-F])\|uid(.+?)\|d(\d+)\|m(\d+)\|t(.+)$/);
+    if (m) return { formato:'nuevo_pipe', grado:+m[1], seccion:m[2], uid:m[3], dia:+m[4], mes:+m[5], tanda:m[6] };
 
-    match = key.match(/^att_g(\d+)_s([A-F])_t(.+?)_(.+)_d(\d+)_m(\d+)$/);
-    if (match) {
-        return {
-            formato: 'intermedio',
-            grado: parseInt(match[1]),
-            seccion: match[2],
-            tanda: match[3],
-            uid: match[4],
-            dia: parseInt(match[5]),
-            mes: parseInt(match[6])
-        };
-    }
+    m = key.match(/^att_g(\d+)_s([A-F])_t(.+?)_(.+)_d(\d+)_m(\d+)$/);
+    if (m) return { formato:'intermedio', grado:+m[1], seccion:m[2], tanda:m[3], uid:m[4], dia:+m[5], mes:+m[6] };
 
-    match = key.match(/^att_(.+)_d(\d+)_m(\d+)$/);
-    if (match) {
-        return {
-            formato: 'viejo',
-            grado: null,
-            seccion: null,
-            tanda: null,
-            uid: match[1],
-            dia: parseInt(match[2]),
-            mes: parseInt(match[3])
-        };
-    }
+    m = key.match(/^att_(.+)_d(\d+)_m(\d+)$/);
+    if (m) return { formato:'viejo', grado:null, seccion:null, tanda:null, uid:m[1], dia:+m[2], mes:+m[3] };
 
     return null;
 }
 
 // ====================================================================
-// ✅ CONSTRUIR MAPA DE NOTAS DESDE FIREBASE (evaluaciones)
+// CONSTRUIR MAPAS DE NOTAS DESDE FIREBASE (evaluaciones)
 // ====================================================================
 function construirMapasNotasDesdeFirebase() {
     _notasPorUID = {};
@@ -152,430 +123,284 @@ function construirMapasNotasDesdeFirebase() {
 
     try {
         const fb = _datosFirebaseLocal || window.__datosFirebase || {};
-        const coleccionEval = fb.evaluaciones || {};
+        const col = fb.evaluaciones || {};
 
-        Object.keys(coleccionEval).forEach(function(docId) {
-            const docData = coleccionEval[docId] || {};
+        const absorber = (obj, uid) => {
+            if (!obj || typeof obj !== 'object' || !uid) return;
+            _notasPorUID[uid] = Object.assign({}, _notasPorUID[uid] || {}, obj);
+        };
 
-            if (docData.porUID && typeof docData.porUID === 'object') {
-                Object.keys(docData.porUID).forEach(uid => {
-                    _notasPorUID[uid] = Object.assign({}, _notasPorUID[uid] || {}, docData.porUID[uid] || {});
-                });
+        Object.keys(col).forEach(docId => {
+            const doc = col[docId] || {};
+
+            if (doc.porUID && typeof doc.porUID === 'object') {
+                Object.keys(doc.porUID).forEach(uid => absorber(doc.porUID[uid], uid));
             }
-
-            if (docData.porFila && typeof docData.porFila === 'object') {
-                Object.keys(docData.porFila).forEach(k => {
-                    _notasPorFila[k] = docData.porFila[k];
-                });
+            if (doc.porFila && typeof doc.porFila === 'object') {
+                Object.keys(doc.porFila).forEach(k => { _notasPorFila[k] = doc.porFila[k]; });
             }
-
-            if (Array.isArray(docData.registros)) {
-                docData.registros.forEach(reg => {
+            if (Array.isArray(doc.registros)) {
+                doc.registros.forEach(reg => {
                     if (!reg || typeof reg !== 'object') return;
                     const uid = reg.uid || reg.uidEstudiante || '';
-                    const grado = (reg.grado || docData.grado || '').toString();
-                    const seccion = (reg.seccion || docData.seccion || '').toString();
+                    const grado = (reg.grado || doc.grado || '').toString();
+                    const seccion = (reg.seccion || doc.seccion || '').toString();
                     const orden = reg.orden || reg.fila || reg.numeroOrden || '';
                     const notas = reg.notas || reg.calificaciones || {};
 
-                    if (uid && notas && typeof notas === 'object') {
-                        _notasPorUID[uid] = Object.assign({}, _notasPorUID[uid] || {}, notas);
-                    }
+                    if (uid && notas && typeof notas === 'object') absorber(notas, uid);
 
                     if (notas && typeof notas === 'object' && grado && seccion && orden) {
-                        const gradoNum = convertirGradoANumero(grado) || grado;
+                        const gNum = convertirGradoANumero(grado) || grado;
                         Object.keys(notas).forEach(k => {
-                            const keyFila = `evalNota_g${gradoNum}_s${seccion}_${k.replace(/^m(\d+)c(\d+)(p|rp)(\d+)$/, 'm$1_r' + orden + '_c$2_$3$4')}`;
+                            const keyFila = `evalNota_g${gNum}_s${seccion}_${k.replace(/^m(\d+)c(\d+)(p|rp)(\d+)$/, 'm$1_r' + orden + '_c$2_$3$4')}`;
                             _notasPorFila[keyFila] = notas[k];
                         });
                     }
                 });
             }
+            if (doc.notas && typeof doc.notas === 'object') absorber(doc.notas, doc.uid || docId);
 
-            if (docData.notas && typeof docData.notas === 'object') {
-                const uid = docData.uid || docId;
-                if (uid) {
-                    _notasPorUID[uid] = Object.assign({}, _notasPorUID[uid] || {}, docData.notas);
-                }
-            }
-
-            if (Array.isArray(docData.recuperaciones)) {
-                docData.recuperaciones.forEach(rec => {
-                    if (!rec || typeof rec !== 'object') return;
-                    const uid = rec.uid || rec.uidEstudiante || '';
-                    const materia = rec.materia || rec.m;
-                    const valor = rec.valor || rec.nota || rec.puntaje;
-                    const tipo = (rec.tipo || 'rec_final').toLowerCase();
-                    if (uid && materia && valor !== undefined) {
-                        const sufijo = tipo === 'especial' || tipo === 'rec_especial'
-                            ? 'rec_especial'
-                            : 'rec_final';
+            if (Array.isArray(doc.recuperaciones)) {
+                doc.recuperaciones.forEach(r => {
+                    if (!r || typeof r !== 'object') return;
+                    const uid = r.uid || r.uidEstudiante || '';
+                    const mat = r.materia || r.m;
+                    const val = r.valor || r.nota || r.puntaje;
+                    const tipo = (r.tipo || 'rec_final').toLowerCase();
+                    if (uid && mat && val !== undefined) {
+                        const suf = tipo.includes('especial') ? 'rec_especial' : 'rec_final';
                         _notasPorUID[uid] = _notasPorUID[uid] || {};
-                        _notasPorUID[uid][`m${materia}${sufijo}`] = String(valor);
+                        _notasPorUID[uid][`m${mat}${suf}`] = String(val);
                     }
                 });
             }
-
-            if (docData.recFinalPorUID && typeof docData.recFinalPorUID === 'object') {
-                Object.keys(docData.recFinalPorUID).forEach(uid => {
-                    const obj = docData.recFinalPorUID[uid] || {};
+            if (doc.recFinalPorUID && typeof doc.recFinalPorUID === 'object') {
+                Object.keys(doc.recFinalPorUID).forEach(uid => {
+                    const obj = doc.recFinalPorUID[uid] || {};
                     _notasPorUID[uid] = _notasPorUID[uid] || {};
-                    Object.keys(obj).forEach(m => {
-                        _notasPorUID[uid][`m${m}rec_final`] = String(obj[m]);
-                    });
+                    Object.keys(obj).forEach(m => { _notasPorUID[uid][`m${m}rec_final`] = String(obj[m]); });
                 });
             }
-            if (docData.recEspecialPorUID && typeof docData.recEspecialPorUID === 'object') {
-                Object.keys(docData.recEspecialPorUID).forEach(uid => {
-                    const obj = docData.recEspecialPorUID[uid] || {};
+            if (doc.recEspecialPorUID && typeof doc.recEspecialPorUID === 'object') {
+                Object.keys(doc.recEspecialPorUID).forEach(uid => {
+                    const obj = doc.recEspecialPorUID[uid] || {};
                     _notasPorUID[uid] = _notasPorUID[uid] || {};
-                    Object.keys(obj).forEach(m => {
-                        _notasPorUID[uid][`m${m}rec_especial`] = String(obj[m]);
-                    });
+                    Object.keys(obj).forEach(m => { _notasPorUID[uid][`m${m}rec_especial`] = String(obj[m]); });
                 });
+            }
+
+            if (docId && !doc.cedulaDocente) {
+                const llaves = Object.keys(doc).filter(k => /^m\d+c\d+(p|rp)\d+$/i.test(k));
+                if (llaves.length > 0) absorber(doc, docId);
             }
         });
 
-        console.log('✅ Mapas de notas:',
-            Object.keys(_notasPorUID).length, 'UID(s) |',
-            Object.keys(_notasPorFila).length, 'fila(s)');
-    } catch (e) {
-        console.error('❌ Error construyendo mapas de notas:', e);
-    }
+        console.log('✅ Mapas notas:', Object.keys(_notasPorUID).length, 'UID(s) |',
+                    Object.keys(_notasPorFila).length, 'fila(s)');
+    } catch (e) { console.error('❌ Error construyendo mapas de notas:', e); }
 }
 
 // ====================================================================
-// ✅ LECTURA DE NOTAS (SOLO MEMORIA)
+// LECTURA DE NOTAS
 // ====================================================================
 function leerNotaBoletin(uid, orden, materia, competencia, periodo, esRP) {
     const sufijo = esRP ? `rp${periodo}` : `p${periodo}`;
+    if (_debugNotas) console.log('🔍', {uid, orden, materia, competencia, periodo, esRP});
 
-    if (_debugNotas) {
-        console.log(`🔍 Buscando nota: UID=${uid}, Orden=${orden}, M=${materia}, C=${competencia}, P=${periodo}, RP=${esRP}`);
+    if (uid && _notasPorUID[uid]) {
+        const map = _notasPorUID[uid];
+        const k1 = `m${materia}c${competencia}${sufijo}`;
+        if (map[k1] !== undefined && map[k1] !== '') return String(map[k1]);
+        const k2 = `m${materia}_c${competencia}_${sufijo}`;
+        if (map[k2] !== undefined && map[k2] !== '') return String(map[k2]);
     }
-
     if (uid) {
-        const mapaUID = _notasPorUID[uid];
-        if (mapaUID) {
-            const keyUID = `m${materia}c${competencia}${sufijo}`;
-            if (mapaUID[keyUID] !== undefined && mapaUID[keyUID] !== '') {
-                return String(mapaUID[keyUID]);
-            }
-            const keyUIDAlt = `m${materia}_c${competencia}_${sufijo}`;
-            if (mapaUID[keyUIDAlt] !== undefined && mapaUID[keyUIDAlt] !== '') {
-                return String(mapaUID[keyUIDAlt]);
-            }
+        const base = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}`;
+        const tries = [`${base}_${sufijo}`, `${base}_${periodo}`, `${base}_P${periodo}`];
+        if (esRP) tries.push(`${base}_RP${periodo}`);
+        tries.push(`${base}_p-${periodo}`);
+        for (const k of tries) {
+            if (_notasPorFila[k] !== undefined && _notasPorFila[k] !== '') return String(_notasPorFila[k]);
         }
     }
-
-    if (uid) {
-        const keyPrincipal = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_${sufijo}`;
-        if (_notasPorFila[keyPrincipal] !== undefined && _notasPorFila[keyPrincipal] !== '') {
-            return String(_notasPorFila[keyPrincipal]);
-        }
-
-        const keySinSufijo = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_${periodo}`;
-        if (_notasPorFila[keySinSufijo] !== undefined && _notasPorFila[keySinSufijo] !== '') {
-            return String(_notasPorFila[keySinSufijo]);
-        }
-
-        const keyMayus = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_P${periodo}`;
-        if (_notasPorFila[keyMayus] !== undefined && _notasPorFila[keyMayus] !== '') {
-            return String(_notasPorFila[keyMayus]);
-        }
-
-        if (esRP) {
-            const keyMayusRP = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_RP${periodo}`;
-            if (_notasPorFila[keyMayusRP] !== undefined && _notasPorFila[keyMayusRP] !== '') {
-                return String(_notasPorFila[keyMayusRP]);
-            }
-        }
-
-        const keyGuion = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_p-${periodo}`;
-        if (_notasPorFila[keyGuion] !== undefined && _notasPorFila[keyGuion] !== '') {
-            return String(_notasPorFila[keyGuion]);
-        }
-    }
-
     return null;
 }
 
 function leerRecFinalBoletin(uid, orden, materia) {
     if (!uid) return null;
-
-    const mapaUID = _notasPorUID[uid];
-    if (mapaUID) {
+    const map = _notasPorUID[uid];
+    if (map) {
         const k1 = `m${materia}rec_final`;
-        if (mapaUID[k1] !== undefined && mapaUID[k1] !== '') return String(mapaUID[k1]);
-
+        if (map[k1] !== undefined && map[k1] !== '') return String(map[k1]);
         const k2 = `m${materia}_rec_final`;
-        if (mapaUID[k2] !== undefined && mapaUID[k2] !== '') return String(mapaUID[k2]);
+        if (map[k2] !== undefined && map[k2] !== '') return String(map[k2]);
     }
-
-    const keyPrincipal = `evalRec_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}`;
-    if (_notasPorFila[keyPrincipal] !== undefined && _notasPorFila[keyPrincipal] !== '') {
-        return String(_notasPorFila[keyPrincipal]);
-    }
-
+    const kp = `evalRec_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}`;
+    if (_notasPorFila[kp] !== undefined && _notasPorFila[kp] !== '') return String(_notasPorFila[kp]);
     return null;
 }
 
 function leerRecEspecialBoletin(uid, orden, materia) {
     if (!uid) return null;
-
-    const mapaUID = _notasPorUID[uid];
-    if (mapaUID) {
+    const map = _notasPorUID[uid];
+    if (map) {
         const k1 = `m${materia}rec_especial`;
-        if (mapaUID[k1] !== undefined && mapaUID[k1] !== '') return String(mapaUID[k1]);
-
+        if (map[k1] !== undefined && map[k1] !== '') return String(map[k1]);
         const k2 = `m${materia}_rec_especial`;
-        if (mapaUID[k2] !== undefined && mapaUID[k2] !== '') return String(mapaUID[k2]);
+        if (map[k2] !== undefined && map[k2] !== '') return String(map[k2]);
     }
-
-    const keyPrincipal = `evalRecEsp_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}`;
-    if (_notasPorFila[keyPrincipal] !== undefined && _notasPorFila[keyPrincipal] !== '') {
-        return String(_notasPorFila[keyPrincipal]);
-    }
-
+    const kp = `evalRecEsp_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}`;
+    if (_notasPorFila[kp] !== undefined && _notasPorFila[kp] !== '') return String(_notasPorFila[kp]);
     return null;
 }
 
 // ====================================================================
-// ✅ ASISTENCIA DESDE FIREBASE
+// ASISTENCIA DESDE FIREBASE
 // ====================================================================
 function obtenerRegistrosAsistenciaFirebase() {
-    const resultado = [];
+    const out = [];
     try {
         const fb = _datosFirebaseLocal || window.__datosFirebase || {};
-        const coleccion = fb.asistencia || {};
+        const col = fb.asistencia || {};
 
-        Object.keys(coleccion).forEach(docId => {
-            const docData = coleccion[docId] || {};
+        Object.keys(col).forEach(docId => {
+            const doc = col[docId] || {};
 
             if (_cedulaDocenteActiva &&
-                docData.cedulaDocente &&
-                docData.cedulaDocente !== _cedulaDocenteActiva &&
-                docId !== _cedulaDocenteActiva) {
-                return;
-            }
+                doc.cedulaDocente &&
+                doc.cedulaDocente !== _cedulaDocenteActiva &&
+                docId !== _cedulaDocenteActiva) return;
 
-            const registros = Array.isArray(docData.registros) ? docData.registros : [];
-            registros.forEach(reg => {
+            const regs = Array.isArray(doc.registros) ? doc.registros : [];
+            regs.forEach(reg => {
                 if (!reg) return;
-
                 if (reg.key && typeof reg.key === 'string' && reg.key.startsWith('att')) {
                     const info = parsearClaveAsistenciaBoletin(reg.key);
-                    if (info) {
-                        resultado.push({
-                            uid: info.uid,
-                            grado: info.grado,
-                            seccion: info.seccion,
-                            tanda: info.tanda,
-                            dia: info.dia,
-                            mes: info.mes,
-                            valor: String(reg.valor || reg.value || '').toUpperCase()
-                        });
-                    }
+                    if (info) out.push({...info, valor: String(reg.valor || reg.value || '').toUpperCase()});
                     return;
                 }
-
                 if (reg.uid && reg.mes !== undefined && reg.dia !== undefined) {
-                    resultado.push({
+                    out.push({
+                        formato:'estructurado',
                         uid: reg.uid,
-                        grado: reg.grado !== undefined ? reg.grado : docData.grado,
-                        seccion: reg.seccion !== undefined ? reg.seccion : docData.seccion,
-                        tanda: reg.tanda !== undefined ? reg.tanda : docData.tanda,
+                        grado: reg.grado !== undefined ? reg.grado : doc.grado,
+                        seccion: reg.seccion !== undefined ? reg.seccion : doc.seccion,
+                        tanda: reg.tanda !== undefined ? reg.tanda : doc.tanda,
                         dia: parseInt(reg.dia, 10),
                         mes: parseInt(reg.mes, 10),
                         valor: String(reg.valor || reg.value || reg.estado || '').toUpperCase()
                     });
                     return;
                 }
-
                 Object.keys(reg).forEach(k => {
-                    if (k.startsWith('att')) {
-                        const info = parsearClaveAsistenciaBoletin(k);
-                        if (info) {
-                            resultado.push({
-                                uid: info.uid,
-                                grado: info.grado,
-                                seccion: info.seccion,
-                                tanda: info.tanda,
-                                dia: info.dia,
-                                mes: info.mes,
-                                valor: String(reg[k] || '').toUpperCase()
-                            });
-                        }
-                    }
+                    if (!k.startsWith('att')) return;
+                    const info = parsearClaveAsistenciaBoletin(k);
+                    if (info) out.push({...info, valor: String(reg[k] || '').toUpperCase()});
                 });
             });
 
-            const mapaDirecto = docData.asistencia || docData.mapa;
-            if (mapaDirecto && typeof mapaDirecto === 'object') {
-                Object.keys(mapaDirecto).forEach(k => {
+            const mapa = doc.asistencia || doc.mapa;
+            if (mapa && typeof mapa === 'object') {
+                Object.keys(mapa).forEach(k => {
                     if (!k.startsWith('att')) return;
                     const info = parsearClaveAsistenciaBoletin(k);
-                    if (info) {
-                        resultado.push({
-                            uid: info.uid,
-                            grado: info.grado,
-                            seccion: info.seccion,
-                            tanda: info.tanda,
-                            dia: info.dia,
-                            mes: info.mes,
-                            valor: String(mapaDirecto[k] || '').toUpperCase()
-                        });
-                    }
+                    if (info) out.push({...info, valor: String(mapa[k] || '').toUpperCase()});
                 });
             }
         });
-    } catch (e) {
-        console.error('❌ Error obteniendo registros de asistencia:', e);
-    }
-    return resultado;
+    } catch (e) { console.error('❌ Error obteniendo registros asistencia:', e); }
+    return out;
 }
 
 // ====================================================================
-// ✅ PERÍODOS Y COMPETENCIAS
+// PERÍODOS / COMPETENCIAS
 // ====================================================================
 function obtenerValorPeriodoCompetencia(uid, orden, materia, competencia, periodo) {
-    const pValStr = leerNotaBoletin(uid, orden, materia, competencia, periodo, false);
-    const pVal = (pValStr !== null && pValStr !== '') ? parseFloat(pValStr) : null;
+    const pStr = leerNotaBoletin(uid, orden, materia, competencia, periodo, false);
+    const pVal = (pStr !== null && pStr !== '') ? parseFloat(pStr) : null;
 
     if (currentGrade < 3) {
-        if (pVal !== null && !isNaN(pVal)) {
-            return pVal > 100 ? 100 : pVal;
-        }
+        if (pVal !== null && !isNaN(pVal)) return pVal > 100 ? 100 : pVal;
         return null;
     }
-
     if (pVal !== null && !isNaN(pVal)) {
-        if (pVal >= NOTA_MINIMA_APROBATORIA) {
-            return pVal > 100 ? 100 : pVal;
-        } else {
-            const rpValStr = leerNotaBoletin(uid, orden, materia, competencia, periodo, true);
-            const rpVal = (rpValStr !== null && rpValStr !== '') ? parseFloat(rpValStr) : null;
-
-            if (rpVal !== null && !isNaN(rpVal)) {
-                return rpVal > 100 ? 100 : rpVal;
-            } else {
-                return null;
-            }
-        }
+        if (pVal >= NOTA_MINIMA_APROBATORIA) return pVal > 100 ? 100 : pVal;
+        const rpStr = leerNotaBoletin(uid, orden, materia, competencia, periodo, true);
+        const rpVal = (rpStr !== null && rpStr !== '') ? parseFloat(rpStr) : null;
+        if (rpVal !== null && !isNaN(rpVal)) return rpVal > 100 ? 100 : rpVal;
+        return null;
     }
-
-    const rpValStr2 = leerNotaBoletin(uid, orden, materia, competencia, periodo, true);
-    const rpVal2 = (rpValStr2 !== null && rpValStr2 !== '') ? parseFloat(rpValStr2) : null;
-    if (rpVal2 !== null && !isNaN(rpVal2)) {
-        return rpVal2 > 100 ? 100 : rpVal2;
-    }
-
+    const rpStr2 = leerNotaBoletin(uid, orden, materia, competencia, periodo, true);
+    const rpVal2 = (rpStr2 !== null && rpStr2 !== '') ? parseFloat(rpStr2) : null;
+    if (rpVal2 !== null && !isNaN(rpVal2)) return rpVal2 > 100 ? 100 : rpVal2;
     return null;
 }
 
 function calcularCompetenciaSiCompleta(uid, orden, materia, competencia) {
-    const valores = [];
-
+    const vals = [];
     for (let p = 1; p <= 4; p++) {
-        const valor = obtenerValorPeriodoCompetencia(uid, orden, materia, competencia, p);
-        if (valor === null) return null;
-        valores.push(valor);
+        const v = obtenerValorPeriodoCompetencia(uid, orden, materia, competencia, p);
+        if (v === null) return null;
+        vals.push(v);
     }
-
-    if (valores.length !== 4) return null;
-
-    const suma = valores.reduce((a, b) => a + b, 0);
-    let promedio = Math.round(suma / 4);
-    if (promedio > 100) promedio = 100;
-
-    return promedio;
+    let prom = Math.round(vals.reduce((a,b)=>a+b,0) / 4);
+    if (prom > 100) prom = 100;
+    return prom;
 }
 
 function verificarPeriodoCompleto(uid, periodoNum, totalMaterias, orden) {
     try {
         if (!uid) return false;
-
         const ordenFinal = orden || parseInt(estudianteSeleccionado?.orden, 10) || 1;
         const periodo = parseInt(periodoNum, 10);
-
         if (isNaN(periodo) || periodo < 1 || periodo > 4) return false;
 
         for (let m = 1; m <= totalMaterias; m++) {
             for (let c = 1; c <= 3; c++) {
-                const nota = leerNotaBoletin(uid, ordenFinal, m, c, periodo, false);
-
-                if (nota === null || nota === '' || nota === undefined) {
-                    return false;
-                }
-
-                const notaNum = parseFloat(nota);
-                if (isNaN(notaNum) || notaNum < 0 || notaNum > 100) {
-                    return false;
-                }
+                const n = leerNotaBoletin(uid, ordenFinal, m, c, periodo, false);
+                if (n === null || n === '' || n === undefined) return false;
+                const num = parseFloat(n);
+                if (isNaN(num) || num < 0 || num > 100) return false;
             }
         }
-
         return true;
-    } catch (e) {
-        console.error('❌ Error verificando período completo:', e);
-        return false;
-    }
+    } catch (e) { return false; }
 }
 
 // ====================================================================
 // MAYÚSCULAS
 // ====================================================================
 function aplicarMayusculasATodosLosCampos() {
-    const inputs = document.querySelectorAll('input[type="text"], input:not([type]), textarea');
-    inputs.forEach(function(input) {
-        if (!input.readOnly && !input.disabled) {
-            if (!input._mayusListener) {
-                input._mayusListener = true;
-
-                input.addEventListener('input', function(e) {
-                    const inicio = this.selectionStart;
-                    const fin = this.selectionEnd;
-                    const valorAnterior = this.value;
-                    const valorMayusculas = this.value.toUpperCase();
-
-                    if (valorAnterior !== valorMayusculas) {
-                        this.value = valorMayusculas;
-                        this.setSelectionRange(inicio, fin);
-                    }
-                });
-
-                input.addEventListener('blur', function() {
-                    if (this.value) this.value = this.value.toUpperCase();
-                });
-            }
-
-            if (input.value) input.value = input.value.toUpperCase();
+    document.querySelectorAll('input[type="text"], input:not([type]), textarea').forEach(input => {
+        if (input.readOnly || input.disabled) return;
+        if (!input._mayusListener) {
+            input._mayusListener = true;
+            input.addEventListener('input', function() {
+                const s = this.selectionStart, e = this.selectionEnd;
+                const up = this.value.toUpperCase();
+                if (this.value !== up) { this.value = up; this.setSelectionRange(s, e); }
+            });
+            input.addEventListener('blur', function() { if (this.value) this.value = this.value.toUpperCase(); });
         }
+        if (input.value) input.value = input.value.toUpperCase();
     });
 }
 
 function aplicarMayusculasACamposDinamicos() {
-    const inputsTabla = document.querySelectorAll('.input-observacion, .input-asistencia, .input-situacion');
-    inputsTabla.forEach(function(input) {
-        if (!input.readOnly && !input.disabled) {
-            input.removeEventListener('input', convertirAMayusculas);
-            input.addEventListener('input', convertirAMayusculas);
-            if (input.value) input.value = input.value.toUpperCase();
-        }
+    document.querySelectorAll('.input-observacion, .input-asistencia, .input-situacion').forEach(input => {
+        if (input.readOnly || input.disabled) return;
+        input.removeEventListener('input', convertirAMayusculas);
+        input.addEventListener('input', convertirAMayusculas);
+        if (input.value) input.value = input.value.toUpperCase();
     });
 }
 
 function convertirAMayusculas(e) {
-    const input = e.target;
-    const inicio = input.selectionStart;
-    const fin = input.selectionEnd;
-    const valorAnterior = input.value;
-    const valorMayusculas = input.value.toUpperCase();
-
-    if (valorAnterior !== valorMayusculas) {
-        input.value = valorMayusculas;
-        input.setSelectionRange(inicio, fin);
-    }
+    const i = e.target;
+    const s = i.selectionStart, en = i.selectionEnd;
+    const up = i.value.toUpperCase();
+    if (i.value !== up) { i.value = up; i.setSelectionRange(s, en); }
 }
 
 // ====================================================================
@@ -584,206 +409,169 @@ function convertirAMayusculas(e) {
 function convertirGradoANumero(gradoTexto) {
     if (!gradoTexto) return null;
     const mapa = {
-        'Primer Grado': 1, 'Segundo Grado': 2, 'Tercer Grado': 3,
-        'Cuarto Grado': 4, 'Quinto Grado': 5, 'Sexto Grado': 6,
-        '1er Grado': 1, '2do Grado': 2, '3er Grado': 3,
-        '4to Grado': 4, '5to Grado': 5, '6to Grado': 6,
-        '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6,
-        'PRIMER GRADO': 1, 'SEGUNDO GRADO': 2, 'TERCER GRADO': 3,
-        'CUARTO GRADO': 4, 'QUINTO GRADO': 5, 'SEXTO GRADO': 6
+        'Primer Grado':1, 'Segundo Grado':2, 'Tercer Grado':3,
+        'Cuarto Grado':4, 'Quinto Grado':5, 'Sexto Grado':6,
+        '1er Grado':1, '2do Grado':2, '3er Grado':3,
+        '4to Grado':4, '5to Grado':5, '6to Grado':6,
+        '1':1,'2':2,'3':3,'4':4,'5':5,'6':6,
+        'PRIMER GRADO':1,'SEGUNDO GRADO':2,'TERCER GRADO':3,
+        'CUARTO GRADO':4,'QUINTO GRADO':5,'SEXTO GRADO':6
     };
     return mapa[gradoTexto] || mapa[String(gradoTexto).trim()] || null;
 }
 
+function detectarGrupoDesdeFirebase() {
+    try {
+        const fb = _datosFirebaseLocal || window.__datosFirebase || {};
+        const ced = _cedulaDocenteActiva;
+        if (!ced) return null;
+
+        const asigDoc = (fb.asignaciones || []).find(a => (a.cedula === ced) || (a.id === ced));
+        if (asigDoc && Array.isArray(asigDoc.asignaciones) && asigDoc.asignaciones.length > 0) {
+            const a = asigDoc.asignaciones[0];
+            return { grado: (a.grado || '').trim(), seccion: (a.seccion || 'A').trim(), tanda: (a.tanda || 'Matutina').trim() };
+        }
+
+        const ct = (fb.contrasenas || []).find(c => (c.cedula === ced) || (c.id === ced));
+        if (ct && (ct.grado || ct.seccion || ct.tanda)) {
+            return { grado: (ct.grado || '').trim(), seccion: (ct.seccion || 'A').trim(), tanda: (ct.tanda || 'Matutina').trim() };
+        }
+
+        if (fb.portadas && typeof fb.portadas === 'object') {
+            for (const k of Object.keys(fb.portadas)) {
+                const p = fb.portadas[k];
+                if (p && p.cedulaDocente === ced) {
+                    const d = p.datos || p;
+                    if (d.grado) return { grado: (d.grado || '').trim(), seccion: (d.seccion || 'A').trim(), tanda: (d.tanda || 'Matutina').trim() };
+                }
+            }
+        }
+
+        if (fb.estudiantes && fb.estudiantes[ced]) {
+            const e = fb.estudiantes[ced];
+            if (e.grado) return { grado: (e.grado||'').trim(), seccion: (e.seccion||'A').trim(), tanda: (e.tanda||'Matutina').trim() };
+        }
+    } catch (e) {}
+    return null;
+}
+
 function obtenerGrupoActual() {
     try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const gradoUrl = urlParams.get('grado');
-        const seccionUrl = urlParams.get('seccion');
-        const tandaUrl = urlParams.get('tanda');
-        if (gradoUrl && seccionUrl) {
-            return {
-                grado: decodeURIComponent(gradoUrl).trim(),
-                seccion: decodeURIComponent(seccionUrl).trim(),
-                tanda: (tandaUrl ? decodeURIComponent(tandaUrl) : 'Matutina').trim()
-            };
-        }
+        const u = new URLSearchParams(window.location.search);
+        const g = u.get('grado'), s = u.get('seccion'), t = u.get('tanda');
+        if (g && s) return { grado: decodeURIComponent(g).trim(), seccion: decodeURIComponent(s).trim(), tanda: (t ? decodeURIComponent(t) : 'Matutina').trim() };
     } catch (e) {}
 
     if (window.__grupoActual && window.__grupoActual.grado) {
         return {
-            grado: (window.__grupoActual.grado || '').trim(),
-            seccion: (window.__grupoActual.seccion || 'A').trim(),
-            tanda: (window.__grupoActual.tanda || 'Matutina').trim()
+            grado: (window.__grupoActual.grado||'').trim(),
+            seccion: (window.__grupoActual.seccion||'A').trim(),
+            tanda: (window.__grupoActual.tanda||'Matutina').trim()
         };
     }
 
-    try {
-        const fb = _datosFirebaseLocal || window.__datosFirebase || {};
-        const asignaciones = fb.asignaciones || [];
-        const cedula = _cedulaDocenteActiva;
-
-        const asignacionDocente = asignaciones.find(a => a.cedula === cedula);
-        if (asignacionDocente && Array.isArray(asignacionDocente.asignaciones) &&
-            asignacionDocente.asignaciones.length > 0) {
-            const asig = asignacionDocente.asignaciones[0];
-            return {
-                grado: (asig.grado || 'Primer Grado').trim(),
-                seccion: (asig.seccion || 'A').trim(),
-                tanda: (asig.tanda || 'Matutina').trim()
-            };
-        }
-    } catch (e) {}
-
-    try {
-        const fb = _datosFirebaseLocal || window.__datosFirebase || {};
-        const contrasenas = fb.contrasenas || [];
-        const ct = contrasenas.find(c => c.cedula === _cedulaDocenteActiva);
-        if (ct) {
-            return {
-                grado: (ct.grado || 'Primer Grado').trim(),
-                seccion: (ct.seccion || 'A').trim(),
-                tanda: (ct.tanda || 'Matutina').trim()
-            };
-        }
-    } catch (e) {}
+    const det = detectarGrupoDesdeFirebase();
+    if (det && det.grado) return det;
 
     return { grado: 'Primer Grado', seccion: 'A', tanda: 'Matutina' };
 }
 
 function cargarGradoGuardado() {
     try {
-        const grupo = obtenerGrupoActual();
-        const gradoNumerico = convertirGradoANumero(grupo.grado);
-
-        if (gradoNumerico && gradoNumerico >= 1 && gradoNumerico <= 6) {
-            currentGrade = gradoNumerico;
-            currentSeccion = grupo.seccion;
-            currentTanda = grupo.tanda;
-            return;
-        }
-
+        const g = obtenerGrupoActual();
+        const n = convertirGradoANumero(g.grado);
+        if (n && n >= 1 && n <= 6) { currentGrade = n; currentSeccion = g.seccion; currentTanda = g.tanda; return; }
         currentGrade = 1;
-    } catch (e) {
-        currentGrade = 1;
-    }
+    } catch (e) { currentGrade = 1; }
 }
 
 function inicializarGradoBloqueado() {
-    const gradeDisplay = document.getElementById('gradeDisplay');
-    if (!gradeDisplay) return;
-
-    const nombresGrado = {
-        1: '1er Grado', 2: '2do Grado', 3: '3er Grado',
-        4: '4to Grado', 5: '5to Grado', 6: '6to Grado'
-    };
-
-    const colores = {
-        1: '#F7941D', 2: '#1E78C2', 3: '#299888',
-        4: '#FD82B3', 5: '#B9A044', 6: '#793007'
-    };
-
-    gradeDisplay.value = nombresGrado[currentGrade] || '1er Grado';
-    gradeDisplay.style.color = colores[currentGrade] || '#E91E8C';
+    const el = document.getElementById('gradeDisplay');
+    if (!el) return;
+    const nombres = {1:'1er Grado',2:'2do Grado',3:'3er Grado',4:'4to Grado',5:'5to Grado',6:'6to Grado'};
+    const colores = {1:'#F7941D',2:'#1E78C2',3:'#299888',4:'#FD82B3',5:'#B9A044',6:'#793007'};
+    el.value = nombres[currentGrade] || '1er Grado';
+    el.style.color = colores[currentGrade] || '#E91E8C';
 }
 
 function filtrarEstudiantes(registros) {
-    const grupo = obtenerGrupoActual();
-    const gradoActual = grupo.grado.toUpperCase().trim();
-    const seccionActual = grupo.seccion.toUpperCase().trim();
-    const tandaActual = grupo.tanda.toUpperCase().trim();
+    const g = obtenerGrupoActual();
+    const gA = g.grado.toUpperCase().trim();
+    const sA = g.seccion.toUpperCase().trim();
+    const tA = g.tanda.toUpperCase().trim();
 
     return registros.filter(r => {
-        const gradoRegistro = (r.grado || '').toUpperCase().trim();
-        const seccionRegistro = (r.seccion || '').toUpperCase().trim();
-        const tandaRegistro = (r.tanda || '').toUpperCase().trim();
-
-        if (!gradoRegistro) return false;
-
-        return gradoRegistro === gradoActual &&
-               seccionRegistro === seccionActual &&
-               tandaRegistro === tandaActual;
+        const gR = (r.grado||'').toUpperCase().trim();
+        const sR = (r.seccion||'').toUpperCase().trim();
+        const tR = (r.tanda||'').toUpperCase().trim();
+        if (!gR) return false;
+        return gR === gA && sR === sA && tR === tA;
     });
 }
 
 // ====================================================================
-// CLAVES Y MEMORIA DE OBSERVACIONES (reemplaza localStorage)
+// CLAVES Y MEMORIA DE OBSERVACIONES
 // ====================================================================
-function getClaveSituacion(uid) {
-    if (!uid) return null;
-    return `situacion_${uid}`;
+function getClaveSituacion(uid) { return uid ? `situacion_${uid}` : null; }
+function getClaveObsGeneral(uid) { return uid ? `obs_general_${uid}` : null; }
+function getClaveObsPeriodo(uid, p) { return uid ? `obs_${uid}_${p}` : null; }
+
+const _memoriaObs = { situacion:{}, obsGeneral:{}, obsPeriodo:{}, obsSituacion:{} };
+function getMemoriaSituacion(uid) { return _memoriaObs.situacion[uid] || ''; }
+function setMemoriaSituacion(uid, v) { if (v) _memoriaObs.situacion[uid] = v; else delete _memoriaObs.situacion[uid]; }
+function getMemoriaObsGeneral(uid) { return _memoriaObs.obsGeneral[uid] || ''; }
+function setMemoriaObsGeneral(uid, v) { if (v) _memoriaObs.obsGeneral[uid] = v; else delete _memoriaObs.obsGeneral[uid]; }
+function getMemoriaObsPeriodo(uid, p) { return _memoriaObs.obsPeriodo[`${uid}_${p}`] || ''; }
+function setMemoriaObsPeriodo(uid, p, v) { const k = `${uid}_${p}`; if (v) _memoriaObs.obsPeriodo[k] = v; else delete _memoriaObs.obsPeriodo[k]; }
+function getMemoriaObsSituacion(uid) { return _memoriaObs.obsSituacion[uid] || ''; }
+function setMemoriaObsSituacion(uid, v) { if (v) _memoriaObs.obsSituacion[uid] = v; else delete _memoriaObs.obsSituacion[uid]; }
+
+// ====================================================================
+// MIGRACIÓN / LIMPIEZA EN MEMORIA (equivalentes a las versiones previas)
+// ====================================================================
+function migrarDatosViejosABoletin() {
+    // En memoria: normaliza claves heredadas si existieran
+    try {
+        const uids = new Set(Object.keys(_notasPorUID));
+        uids.forEach(uid => {
+            const map = _notasPorUID[uid];
+            Object.keys(map).forEach(k => {
+                if (/^m(\d+)c(\d+)(p|rp)(\d+)$/i.test(k)) {
+                    const kk = k.toLowerCase();
+                    if (kk !== k) { map[kk] = map[k]; delete map[k]; }
+                }
+            });
+        });
+    } catch (e) { console.warn('⚠️ migrarDatosViejosABoletin:', e); }
 }
 
-function getClaveObsGeneral(uid) {
-    if (!uid) return null;
-    return `obs_general_${uid}`;
-}
-
-function getClaveObsPeriodo(uid, periodo) {
-    if (!uid) return null;
-    return `obs_${uid}_${periodo}`;
-}
-
-const _memoriaObs = {
-    situacion: {},
-    obsGeneral: {},
-    obsPeriodo: {},
-    obsSituacion: {}
-};
-
-function getMemoriaSituacion(uid) {
-    return _memoriaObs.situacion[uid] || '';
-}
-function setMemoriaSituacion(uid, val) {
-    if (val) _memoriaObs.situacion[uid] = val;
-    else delete _memoriaObs.situacion[uid];
-}
-function getMemoriaObsGeneral(uid) {
-    return _memoriaObs.obsGeneral[uid] || '';
-}
-function setMemoriaObsGeneral(uid, val) {
-    if (val) _memoriaObs.obsGeneral[uid] = val;
-    else delete _memoriaObs.obsGeneral[uid];
-}
-function getMemoriaObsPeriodo(uid, periodo) {
-    return _memoriaObs.obsPeriodo[`${uid}_${periodo}`] || '';
-}
-function setMemoriaObsPeriodo(uid, periodo, val) {
-    const k = `${uid}_${periodo}`;
-    if (val) _memoriaObs.obsPeriodo[k] = val;
-    else delete _memoriaObs.obsPeriodo[k];
-}
-function getMemoriaObsSituacion(uid) {
-    return _memoriaObs.obsSituacion[uid] || '';
-}
-function setMemoriaObsSituacion(uid, val) {
-    if (val) _memoriaObs.obsSituacion[uid] = val;
-    else delete _memoriaObs.obsSituacion[uid];
+function eliminarDatosHuerfanosBoletin() {
+    try {
+        const uidsValidos = new Set(estudiantesLista.map(e => e.uid).filter(Boolean));
+        Object.keys(_memoriaObs.situacion).forEach(uid => { if (uidsValidos.size && !uidsValidos.has(uid)) delete _memoriaObs.situacion[uid]; });
+        Object.keys(_memoriaObs.obsGeneral).forEach(uid => { if (uidsValidos.size && !uidsValidos.has(uid)) delete _memoriaObs.obsGeneral[uid]; });
+        Object.keys(_memoriaObs.obsPeriodo).forEach(k => {
+            const uid = k.split('_')[0];
+            if (uidsValidos.size && !uidsValidos.has(uid)) delete _memoriaObs.obsPeriodo[k];
+        });
+    } catch (e) { console.warn('⚠️ eliminarDatosHuerfanosBoletin:', e); }
 }
 
 // ====================================================================
-// ESTUDIANTES DESDE FIREBASE (SOLO DOCENTE ACTIVO)
+// ESTUDIANTES DESDE FIREBASE
 // ====================================================================
 function obtenerEstudiantesDesdeFirebase() {
     try {
         const fb = _datosFirebaseLocal || window.__datosFirebase || {};
-        const coleccion = fb.estudiantes || {};
-        const cedula = _cedulaDocenteActiva;
+        const ced = _cedulaDocenteActiva;
+        if (!ced) { console.warn('⚠️ Sin cédula docente activa.'); return []; }
 
-        if (!cedula) {
-            console.warn('⚠️ No hay cédula de docente activa.');
-            return [];
-        }
-
-        const docEst = coleccion[cedula];
-        if (!docEst) {
-            console.log('📭 [Firebase] No hay estudiantes para docente:', cedula);
-            return [];
-        }
+        const col = fb.estudiantes || {};
+        const docEst = col[ced];
+        if (!docEst) { console.log('📭 Sin estudiantes para', ced); return []; }
 
         const lista = Array.isArray(docEst.lista) ? docEst.lista : [];
-
-        const enriquecidos = lista.map((est, idx) => ({
+        const enr = lista.map((est, idx) => ({
             ...est,
             grado: est.grado || docEst.grado || '',
             seccion: est.seccion || docEst.seccion || '',
@@ -792,49 +580,42 @@ function obtenerEstudiantesDesdeFirebase() {
             uid: est.uid || est.uidEstudiante || est.id || est.cedula || ''
         }));
 
-        const filtrados = filtrarEstudiantes(enriquecidos);
-        filtrados.sort((a, b) => (parseInt(a.orden, 10) || 0) - (parseInt(b.orden, 10) || 0));
+        const filtrados = filtrarEstudiantes(enr);
+        filtrados.sort((a,b) => (parseInt(a.orden,10)||0) - (parseInt(b.orden,10)||0));
 
-        console.log(`✅ [Firebase] ${filtrados.length} estudiante(s) del docente ${cedula}`);
+        console.log(`✅ ${filtrados.length} estudiante(s) del docente ${ced}`);
         return filtrados;
-    } catch (e) {
-        console.error('❌ Error obteniendo estudiantes de Firebase:', e);
-        return [];
-    }
+    } catch (e) { console.error('❌ Error estudiantes:', e); return []; }
 }
 
 function cargarEstudiantesDesdeListado() {
     try {
-        const registrosFiltrados = obtenerEstudiantesDesdeFirebase();
-
-        if (registrosFiltrados.length === 0) {
+        const regs = obtenerEstudiantesDesdeFirebase();
+        if (regs.length === 0) {
             estudiantesLista = [];
             llenarSelectorEstudiantes();
             actualizarIndicadorPosicion();
             actualizarBotonesFlecha();
             return;
         }
-
-        const uidSeleccionadoAntes = estudianteSeleccionado ? estudianteSeleccionado.uid : null;
-
-        estudiantesLista = registrosFiltrados;
+        const uidPrev = estudianteSeleccionado ? estudianteSeleccionado.uid : null;
+        estudiantesLista = regs;
         llenarSelectorEstudiantes();
 
-        if (uidSeleccionadoAntes) {
-            const nuevoIndice = estudiantesLista.findIndex(e => e.uid === uidSeleccionadoAntes);
-            if (nuevoIndice >= 0) {
-                indiceActual = nuevoIndice;
-                const selector = document.getElementById('selectorEstudiante');
-                if (selector) selector.value = nuevoIndice;
-
-                const est = estudiantesLista[nuevoIndice];
+        if (uidPrev) {
+            const idx = estudiantesLista.findIndex(e => e.uid === uidPrev);
+            if (idx >= 0) {
+                indiceActual = idx;
+                const sel = document.getElementById('selectorEstudiante');
+                if (sel) sel.value = idx;
+                const est = estudiantesLista[idx];
                 estudianteSeleccionado = {
                     id: est.id || est.idEstudiante || est.cedula || 'SIN ID',
                     nombre: est.nombre || 'Sin nombre',
                     apellido: est.apellido || 'Sin apellido',
-                    orden: parseInt(est.orden, 10) || (nuevoIndice + 1),
+                    orden: parseInt(est.orden, 10) || (idx + 1),
                     uid: est.uid || '',
-                    index: nuevoIndice
+                    index: idx
                 };
                 actualizarInfoEstudiante();
             } else {
@@ -842,7 +623,6 @@ function cargarEstudiantesDesdeListado() {
                 indiceActual = -1;
             }
         }
-
         actualizarIndicadorPosicion();
         actualizarBotonesFlecha();
     } catch (e) {
@@ -855,246 +635,174 @@ function cargarEstudiantesDesdeListado() {
 }
 
 function llenarSelectorEstudiantes() {
-    const selector = document.getElementById('selectorEstudiante');
-    if (!selector) return;
-
-    const valorActual = selector.value;
-    selector.innerHTML = '<option value="">-- Seleccionar estudiante --</option>';
+    const sel = document.getElementById('selectorEstudiante');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">-- Seleccionar estudiante --</option>';
 
     if (estudiantesLista.length === 0) {
-        const grupo = obtenerGrupoActual();
-        let mensaje = `-- No hay estudiantes para: ${grupo.grado}, Sección ${grupo.seccion}, ${grupo.tanda} --`;
-        selector.innerHTML = `<option value="">${mensaje}</option>`;
+        const g = obtenerGrupoActual();
+        sel.innerHTML = `<option value="">-- No hay estudiantes para: ${g.grado}, Sección ${g.seccion}, ${g.tanda} --</option>`;
         actualizarInfoEstudiante();
         return;
     }
 
-    estudiantesLista.forEach(function(est, index) {
-        const option = document.createElement('option');
+    estudiantesLista.forEach((est, i) => {
+        const opt = document.createElement('option');
         const nombre = est.nombre || 'Sin nombre';
         const apellido = est.apellido || 'Sin apellido';
         const id = est.id || est.idEstudiante || est.cedula || 'SIN ID';
         const uid = est.uid || '';
-        const ordenReal = parseInt(est.orden, 10) || (index + 1);
+        const orden = parseInt(est.orden, 10) || (i + 1);
 
-        option.value = index;
-        option.textContent = `${index + 1}. ${nombre} ${apellido} (${id})`;
-        option.dataset.id = id;
-        option.dataset.nombre = nombre;
-        option.dataset.apellido = apellido;
-        option.dataset.orden = ordenReal;
-        option.dataset.uid = uid;
-
-        selector.appendChild(option);
+        opt.value = i;
+        opt.textContent = `${i+1}. ${nombre} ${apellido} (${id})`;
+        opt.dataset.id = id;
+        opt.dataset.nombre = nombre;
+        opt.dataset.apellido = apellido;
+        opt.dataset.orden = orden;
+        opt.dataset.uid = uid;
+        sel.appendChild(opt);
     });
 
-    if (valorActual && selector.querySelector(`option[value="${valorActual}"]`)) {
-        selector.value = valorActual;
-    } else {
-        selector.value = '';
-    }
-
+    if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
+    else sel.value = '';
     actualizarInfoEstudiante();
 }
 
 function actualizarInfoEstudiante() {
-    const selector = document.getElementById('selectorEstudiante');
-    if (!selector) return;
-
-    const selectedIndex = selector.value;
-    if (selectedIndex === '' || selectedIndex === null || selectedIndex === undefined) {
-        estudianteSeleccionado = null;
-        indiceActual = -1;
-        actualizarIndicadorPosicion();
-        actualizarBotonesFlecha();
+    const sel = document.getElementById('selectorEstudiante');
+    if (!sel) return;
+    const v = sel.value;
+    if (v === '' || v === null || v === undefined) {
+        estudianteSeleccionado = null; indiceActual = -1;
+        actualizarIndicadorPosicion(); actualizarBotonesFlecha();
         return;
     }
-
-    const option = selector.options[selector.selectedIndex];
-    if (!option || !option.dataset) {
-        estudianteSeleccionado = null;
-        indiceActual = -1;
-        actualizarIndicadorPosicion();
-        actualizarBotonesFlecha();
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt || !opt.dataset) {
+        estudianteSeleccionado = null; indiceActual = -1;
+        actualizarIndicadorPosicion(); actualizarBotonesFlecha();
         return;
     }
-
-    const nombre = option.dataset.nombre || 'Sin nombre';
-    const apellido = option.dataset.apellido || 'Sin apellido';
-    const id = option.dataset.id || 'SIN ID';
-    const orden = option.dataset.orden || '?';
-    const uid = option.dataset.uid || '';
-
     estudianteSeleccionado = {
-        id: id,
-        nombre: nombre,
-        apellido: apellido,
-        orden: orden,
-        uid: uid,
-        index: parseInt(selectedIndex, 10)
+        id: opt.dataset.id || 'SIN ID',
+        nombre: opt.dataset.nombre || 'Sin nombre',
+        apellido: opt.dataset.apellido || 'Sin apellido',
+        orden: opt.dataset.orden || '?',
+        uid: opt.dataset.uid || '',
+        index: parseInt(v, 10)
     };
-
-    indiceActual = parseInt(selectedIndex, 10);
+    indiceActual = parseInt(v, 10);
     actualizarIndicadorPosicion();
     actualizarBotonesFlecha();
 }
 
 function actualizarIndicadorPosicion() {
-    const posicionActual = document.getElementById('posicionActual');
-    const totalEstudiantes = document.getElementById('totalEstudiantes');
-    const indicador = document.getElementById('indicadorPosicion');
-
-    if (!posicionActual || !totalEstudiantes || !indicador) return;
-
+    const p = document.getElementById('posicionActual');
+    const t = document.getElementById('totalEstudiantes');
+    const ind = document.getElementById('indicadorPosicion');
+    if (!p || !t || !ind) return;
     if (estudiantesLista.length === 0 || indiceActual < 0 || indiceActual >= estudiantesLista.length) {
-        posicionActual.textContent = '0';
-        totalEstudiantes.textContent = estudiantesLista.length.toString();
-        indicador.style.display = 'none';
-        return;
+        p.textContent = '0'; t.textContent = estudiantesLista.length.toString(); ind.style.display = 'none'; return;
     }
-
-    posicionActual.textContent = (indiceActual + 1).toString();
-    totalEstudiantes.textContent = estudiantesLista.length.toString();
-    indicador.style.display = 'inline-block';
+    p.textContent = (indiceActual + 1).toString();
+    t.textContent = estudiantesLista.length.toString();
+    ind.style.display = 'inline-block';
 }
 
 function actualizarBotonesFlecha() {
-    const btnAnterior = document.getElementById('btnAnterior');
-    const btnSiguiente = document.getElementById('btnSiguiente');
-
-    if (!btnAnterior || !btnSiguiente) return;
-
-    if (estudiantesLista.length === 0 || indiceActual < 0) {
-        btnAnterior.disabled = true;
-        btnSiguiente.disabled = true;
-        return;
-    }
-
-    btnAnterior.disabled = (indiceActual <= 0);
-    btnSiguiente.disabled = (indiceActual >= estudiantesLista.length - 1);
+    const bA = document.getElementById('btnAnterior');
+    const bS = document.getElementById('btnSiguiente');
+    if (!bA || !bS) return;
+    if (estudiantesLista.length === 0 || indiceActual < 0) { bA.disabled = true; bS.disabled = true; return; }
+    bA.disabled = (indiceActual <= 0);
+    bS.disabled = (indiceActual >= estudiantesLista.length - 1);
 }
 
 // ====================================================================
 // NAVEGACIÓN
 // ====================================================================
 function navegarAnterior() {
-    if (indiceActual <= 0 || estudiantesLista.length === 0) {
-        mostrarMensaje('⚠️ Ya estás en el primer estudiante.', 'warning');
-        return;
-    }
-
-    const nuevoIndice = indiceActual - 1;
-    const estudiante = estudiantesLista[nuevoIndice];
-    if (!estudiante) return;
-
-    cargarEstudiantePorIndice(nuevoIndice, estudiante);
+    if (indiceActual <= 0 || estudiantesLista.length === 0) { mostrarMensaje('⚠️ Ya estás en el primer estudiante.', 'warning'); return; }
+    cargarEstudiantePorIndice(indiceActual - 1, estudiantesLista[indiceActual - 1]);
 }
-
 function navegarSiguiente() {
-    if (indiceActual >= estudiantesLista.length - 1 || estudiantesLista.length === 0) {
-        mostrarMensaje('⚠️ Ya estás en el último estudiante.', 'warning');
-        return;
-    }
-
-    const nuevoIndice = indiceActual + 1;
-    const estudiante = estudiantesLista[nuevoIndice];
-    if (!estudiante) return;
-
-    cargarEstudiantePorIndice(nuevoIndice, estudiante);
+    if (indiceActual >= estudiantesLista.length - 1 || estudiantesLista.length === 0) { mostrarMensaje('⚠️ Ya estás en el último estudiante.', 'warning'); return; }
+    cargarEstudiantePorIndice(indiceActual + 1, estudiantesLista[indiceActual + 1]);
 }
-
-function cargarEstudiantePorIndice(indice, estudiante) {
-    if (!estudiante) return;
-
+function cargarEstudiantePorIndice(indice, est) {
+    if (!est) return;
     indiceActual = indice;
-    const selector = document.getElementById('selectorEstudiante');
-    if (selector) selector.value = indice;
-
-    const ordenReal = parseInt(estudiante.orden, 10) || (indice + 1);
+    const sel = document.getElementById('selectorEstudiante');
+    if (sel) sel.value = indice;
 
     estudianteSeleccionado = {
-        id: estudiante.id || estudiante.idEstudiante || estudiante.cedula || 'SIN ID',
-        nombre: estudiante.nombre || 'Sin nombre',
-        apellido: estudiante.apellido || 'Sin apellido',
-        orden: ordenReal,
-        uid: estudiante.uid || '',
+        id: est.id || est.idEstudiante || est.cedula || 'SIN ID',
+        nombre: est.nombre || 'Sin nombre',
+        apellido: est.apellido || 'Sin apellido',
+        orden: parseInt(est.orden, 10) || (indice + 1),
+        uid: est.uid || '',
         index: indice
     };
 
     cargarEstudianteEnBoletin();
     actualizarIndicadorPosicion();
     actualizarBotonesFlecha();
-    mostrarMensaje(`✅ Estudiante ${indice + 1} de ${estudiantesLista.length}: ${estudianteSeleccionado.nombre} ${estudianteSeleccionado.apellido}`, 'info');
+    mostrarMensaje(`✅ Estudiante ${indice+1} de ${estudiantesLista.length}: ${estudianteSeleccionado.nombre} ${estudianteSeleccionado.apellido}`, 'info');
 }
-
 function cargarEstudiantePorDefecto() {
     if (estudiantesLista.length === 0) return;
-
     if (estudianteSeleccionado && estudianteSeleccionado.uid) {
         const idx = estudiantesLista.findIndex(e => e.uid === estudianteSeleccionado.uid);
         if (idx >= 0) {
             indiceActual = idx;
-            const selector = document.getElementById('selectorEstudiante');
-            if (selector) selector.value = idx;
+            const sel = document.getElementById('selectorEstudiante');
+            if (sel) sel.value = idx;
             return;
         }
     }
-
-    const estudiante = estudiantesLista[0];
-    if (!estudiante) return;
-
+    const est = estudiantesLista[0];
+    if (!est) return;
     indiceActual = 0;
-    const ordenReal = parseInt(estudiante.orden, 10) || 1;
-
     estudianteSeleccionado = {
-        id: estudiante.id || estudiante.idEstudiante || estudiante.cedula || 'SIN ID',
-        nombre: estudiante.nombre || 'Sin nombre',
-        apellido: estudiante.apellido || 'Sin apellido',
-        orden: ordenReal,
-        uid: estudiante.uid || '',
+        id: est.id || est.idEstudiante || est.cedula || 'SIN ID',
+        nombre: est.nombre || 'Sin nombre',
+        apellido: est.apellido || 'Sin apellido',
+        orden: parseInt(est.orden, 10) || 1,
+        uid: est.uid || '',
         index: 0
     };
-
-    const selector = document.getElementById('selectorEstudiante');
-    if (selector) selector.value = 0;
-
+    const sel = document.getElementById('selectorEstudiante');
+    if (sel) sel.value = 0;
     cargarEstudianteEnBoletin();
     actualizarIndicadorPosicion();
     actualizarBotonesFlecha();
 }
 
 // ====================================================================
-// CARGAR ESTUDIANTE EN EL BOLETÍN
+// CARGAR ESTUDIANTE
 // ====================================================================
 function cargarEstudianteEnBoletin() {
-    if (!estudianteSeleccionado) {
-        mostrarMensaje('⚠️ Por favor, seleccione un estudiante primero.', 'warning');
-        return;
-    }
+    if (!estudianteSeleccionado) { mostrarMensaje('⚠️ Por favor, seleccione un estudiante primero.', 'warning'); return; }
 
-    const campoId = document.getElementById('campoIdEstudiante');
-    const campoNombres = document.getElementById('campoNombres');
-    const campoApellidos = document.getElementById('campoApellidos');
-    const campoNumeroOrden = document.getElementById('campoNumeroOrden');
+    const cId = document.getElementById('campoIdEstudiante');
+    const cN = document.getElementById('campoNombres');
+    const cA = document.getElementById('campoApellidos');
+    const cO = document.getElementById('campoNumeroOrden');
 
-    if (campoId) campoId.value = String(estudianteSeleccionado.id || '').toUpperCase();
-    if (campoNombres) campoNombres.value = String(estudianteSeleccionado.nombre || '').toUpperCase();
-    if (campoApellidos) campoApellidos.value = String(estudianteSeleccionado.apellido || '').toUpperCase();
-    if (campoNumeroOrden) {
-        campoNumeroOrden.value = estudianteSeleccionado.orden;
-        campoNumeroOrden.readOnly = true;
-    }
+    if (cId) cId.value = String(estudianteSeleccionado.id || '').toUpperCase();
+    if (cN) cN.value = String(estudianteSeleccionado.nombre || '').toUpperCase();
+    if (cA) cA.value = String(estudianteSeleccionado.apellido || '').toUpperCase();
+    if (cO) { cO.value = estudianteSeleccionado.orden; cO.readOnly = true; }
 
     const uid = estudianteSeleccionado.uid;
     const orden = parseInt(estudianteSeleccionado.orden, 10);
 
     if (!uid) {
         console.warn('⚠️ Estudiante sin UID.');
-        limpiarCasillasCalificacion();
-        limpiarAsistencia();
-        mostrarSituacionVacia();
-        limpiarTodasLasLineas();
-        limpiarObservacionesPorPeriodo();
+        limpiarCasillasCalificacion(); limpiarAsistencia();
+        mostrarSituacionVacia(); limpiarTodasLasLineas(); limpiarObservacionesPorPeriodo();
         return;
     }
 
@@ -1103,21 +811,15 @@ function cargarEstudianteEnBoletin() {
     calcularYMostrarSituacion(uid, orden);
     asignarYMostrarObservacion(uid, orden);
 
-    requestAnimationFrame(function() {
+    requestAnimationFrame(() => {
         procesarObservacionesEstudianteIndividual(uid, orden);
         cargarObservacionesPorPeriodoUI(uid);
     });
 }
 
-function limpiarAsistencia() {
-    const inputsAsistencia = document.querySelectorAll('.input-asistencia');
-    inputsAsistencia.forEach(input => input.value = '');
-}
-
-function limpiarObservacionesPorPeriodo() {
-    const inputs = document.querySelectorAll('.input-observacion');
-    inputs.forEach(input => input.value = '');
-}
+function limpiarAsistencia() { document.querySelectorAll('.input-asistencia').forEach(i => i.value = ''); }
+function limpiarObservacionesPorPeriodo() { document.querySelectorAll('.input-observacion').forEach(i => i.value = ''); }
+function limpiarCasillasCalificacion() { document.querySelectorAll('.input-calificacion').forEach(i => i.value = ''); }
 
 // ====================================================================
 // CARGAR CALIFICACIONES
@@ -1125,262 +827,153 @@ function limpiarObservacionesPorPeriodo() {
 function cargarCalificacionesDesdeRegistro(uid, numeroOrden) {
     try {
         limpiarCasillasCalificacion();
-
-        console.log('🔍 Cargando calificaciones - UID:', uid, '| Orden:', numeroOrden,
-                    '| Grado:', currentGrade, '| Sección:', currentSeccion);
-
         const hasRP = currentGrade >= 3;
-        const periodsCount = 4;
-        let totalMaterias = (currentGrade >= 4) ? 8 : 7;
-        let notasEncontradas = 0;
+        const total = (currentGrade >= 4) ? 8 : 7;
+        let nEncontradas = 0;
 
-        for (let m = 1; m <= totalMaterias; m++) {
-            const promediosCompetencia = {};
-
+        for (let m = 1; m <= total; m++) {
+            const proms = {};
             for (let c = 1; c <= 3; c++) {
-                for (let p = 1; p <= periodsCount; p++) {
-                    const pValStr = leerNotaBoletin(uid, numeroOrden, m, c, p, false);
-                    const pVal = pValStr !== null && pValStr !== '' ? parseFloat(pValStr) : null;
-
+                for (let p = 1; p <= 4; p++) {
+                    const pStr = leerNotaBoletin(uid, numeroOrden, m, c, p, false);
+                    const pVal = (pStr !== null && pStr !== '') ? parseFloat(pStr) : null;
                     let rpVal = null;
                     if (hasRP) {
-                        const rpValStr = leerNotaBoletin(uid, numeroOrden, m, c, p, true);
-                        rpVal = rpValStr !== null && rpValStr !== '' ? parseFloat(rpValStr) : null;
+                        const rpStr = leerNotaBoletin(uid, numeroOrden, m, c, p, true);
+                        rpVal = (rpStr !== null && rpStr !== '') ? parseFloat(rpStr) : null;
                     }
+                    if (pVal !== null) nEncontradas++;
 
-                    if (pVal !== null) notasEncontradas++;
-
-                    const pCellId = `bol_m${m}_c${c}_p${p}`;
-                    const pCell = document.getElementById(pCellId);
-                    if (pCell) {
-                        pCell.value = (pVal !== null && !isNaN(pVal)) ? pVal : '';
-                    }
+                    const pCell = document.getElementById(`bol_m${m}_c${c}_p${p}`);
+                    if (pCell) pCell.value = (pVal !== null && !isNaN(pVal)) ? pVal : '';
 
                     if (hasRP) {
-                        const rpCellId = `bol_m${m}_c${c}_rp${p}`;
-                        const rpCell = document.getElementById(rpCellId);
-                        if (rpCell) {
-                            rpCell.value = (rpVal !== null && !isNaN(rpVal)) ? rpVal : '';
-                        }
+                        const rpCell = document.getElementById(`bol_m${m}_c${c}_rp${p}`);
+                        if (rpCell) rpCell.value = (rpVal !== null && !isNaN(rpVal)) ? rpVal : '';
                     }
                 }
-
-                const promedioCompetencia = calcularCompetenciaSiCompleta(uid, numeroOrden, m, c);
-                promediosCompetencia[c] = promedioCompetencia;
+                proms[c] = calcularCompetenciaSiCompleta(uid, numeroOrden, m, c);
             }
+            const a1 = proms[1] !== null ? proms[1] : '';
+            const a2 = proms[2] !== null ? proms[2] : '';
+            const a3 = proms[3] !== null ? proms[3] : '';
 
-            const avgC1 = promediosCompetencia[1] !== null ? promediosCompetencia[1] : '';
-            const avgC2 = promediosCompetencia[2] !== null ? promediosCompetencia[2] : '';
-            const avgC3 = promediosCompetencia[3] !== null ? promediosCompetencia[3] : '';
-
-            const avgC1Cell = document.getElementById(`bol_m${m}_avgc1`);
-            const avgC2Cell = document.getElementById(`bol_m${m}_avgc2`);
-            const avgC3Cell = document.getElementById(`bol_m${m}_avgc3`);
-
-            if (avgC1Cell) avgC1Cell.value = avgC1;
-            if (avgC2Cell) avgC2Cell.value = avgC2;
-            if (avgC3Cell) avgC3Cell.value = avgC3;
+            const c1 = document.getElementById(`bol_m${m}_avgc1`);
+            const c2 = document.getElementById(`bol_m${m}_avgc2`);
+            const c3 = document.getElementById(`bol_m${m}_avgc3`);
+            if (c1) c1.value = a1; if (c2) c2.value = a2; if (c3) c3.value = a3;
 
             let finalGrade = '';
-            if (avgC1 !== '' && avgC2 !== '' && avgC3 !== '') {
-                finalGrade = Math.round((parseFloat(avgC1) + parseFloat(avgC2) + parseFloat(avgC3)) / 3);
+            if (a1 !== '' && a2 !== '' && a3 !== '') {
+                finalGrade = Math.round((parseFloat(a1)+parseFloat(a2)+parseFloat(a3))/3);
                 if (finalGrade > 100) finalGrade = 100;
             }
-
-            const finalCell = document.getElementById(`bol_m${m}_final`);
-            if (finalCell) finalCell.value = finalGrade;
+            const fCell = document.getElementById(`bol_m${m}_final`);
+            if (fCell) fCell.value = finalGrade;
 
             const recVal = leerRecFinalBoletin(uid, numeroOrden, m);
-            const recCell = document.getElementById(`bol_m${m}_recfinal`);
-            if (recCell) {
-                recCell.value = (recVal !== null && recVal !== '') ? recVal : '';
-            }
+            const rCell = document.getElementById(`bol_m${m}_recfinal`);
+            if (rCell) rCell.value = (recVal !== null && recVal !== '') ? recVal : '';
 
             if (currentGrade >= 3) {
-                const recEspVal = leerRecEspecialBoletin(uid, numeroOrden, m);
-                const recEspCell = document.getElementById(`bol_m${m}_recespecial`);
-                if (recEspCell) {
-                    recEspCell.value = (recEspVal !== null && recEspVal !== '') ? recEspVal : '';
-                }
+                const rEsp = leerRecEspecialBoletin(uid, numeroOrden, m);
+                const reCell = document.getElementById(`bol_m${m}_recespecial`);
+                if (reCell) reCell.value = (rEsp !== null && rEsp !== '') ? rEsp : '';
             }
         }
-
-        console.log(`✅ ${notasEncontradas} notas encontradas para UID: ${uid}`);
-
-        setTimeout(function() {
-            configurarListenersCalificaciones();
-        }, 200);
-
-    } catch (e) {
-        console.error('❌ Error cargando calificaciones:', e);
-    }
-}
-
-function limpiarCasillasCalificacion() {
-    const inputs = document.querySelectorAll('.input-calificacion');
-    inputs.forEach(function(input) {
-        input.value = '';
-    });
+        console.log(`✅ ${nEncontradas} notas cargadas para UID ${uid}`);
+        setTimeout(configurarListenersCalificaciones, 200);
+    } catch (e) { console.error('❌ Error cargando calificaciones:', e); }
 }
 
 // ====================================================================
-// CARGAR ASISTENCIA (desde Firestore)
+// CARGAR ASISTENCIA
 // ====================================================================
 function cargarAsistenciaDesdeRegistro(uid, numeroOrden) {
-    console.log('🔍 Cargando asistencia - UID:', uid, '| Orden:', numeroOrden,
-                '| Grado:', currentGrade, '| Sección:', currentSeccion, '| Tanda:', currentTanda);
-
     try {
         limpiarAsistencia();
-
-        const datosPeriodos = [
-            { periodo: 1, p: 0, t: 0, a: 0, e: 0, asistencia: 0, ausencia: 0, diasReales: 0 },
-            { periodo: 2, p: 0, t: 0, a: 0, e: 0, asistencia: 0, ausencia: 0, diasReales: 0 },
-            { periodo: 3, p: 0, t: 0, a: 0, e: 0, asistencia: 0, ausencia: 0, diasReales: 0 },
-            { periodo: 4, p: 0, t: 0, a: 0, e: 0, asistencia: 0, ausencia: 0, diasReales: 0 }
+        const datos = [
+            { asistencia:0, ausencia:0, diasReales:0 },
+            { asistencia:0, ausencia:0, diasReales:0 },
+            { asistencia:0, ausencia:0, diasReales:0 },
+            { asistencia:0, ausencia:0, diasReales:0 }
         ];
+        const mesAPeriodo = {0:1,1:1,2:1,3:2,4:2,5:2,6:3,7:3,8:4,9:4,10:4};
+        const tandaNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
 
-        const mesAPeriodo = {
-            0: 1, 1: 1, 2: 1,
-            3: 2, 4: 2, 5: 2,
-            6: 3, 7: 3,
-            8: 4, 9: 4, 10: 4
-        };
-
-        let clavesEncontradas = 0;
-        const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-
-        const registros = obtenerRegistrosAsistenciaFirebase();
-
-        registros.forEach(info => {
+        const regs = obtenerRegistrosAsistenciaFirebase();
+        regs.forEach(info => {
             if (!info) return;
-
             if (uid && info.uid !== uid) return;
-
             if (info.formato !== 'viejo') {
-                if (info.grado !== null && info.grado !== undefined && parseInt(info.grado, 10) !== currentGrade) return;
+                if (info.grado != null && parseInt(info.grado,10) !== currentGrade) return;
                 if (info.seccion && info.seccion !== currentSeccion) return;
-                if (info.tanda && info.tanda !== tandaActualNorm &&
-                    info.tanda.replace(/\s+/g, '_') !== tandaActualNorm) return;
+                if (info.tanda && info.tanda !== tandaNorm && info.tanda.replace(/\s+/g,'_') !== tandaNorm) return;
             }
-
-            const mesIdx = info.mes;
-            if (mesIdx < 0 || mesIdx > 10) return;
-
-            const periodoDestino = mesAPeriodo[mesIdx] || 0;
-            if (periodoDestino === 0) return;
-
-            const val = String(info.valor || '').toUpperCase();
-
-            if (val === 'P' || val === 'T' || val === 'A' || val === 'E') {
-                const idx = periodoDestino - 1;
-                if (val === 'P') datosPeriodos[idx].p++;
-                else if (val === 'T') datosPeriodos[idx].t++;
-                else if (val === 'A') datosPeriodos[idx].a++;
-                else if (val === 'E') datosPeriodos[idx].e++;
-
-                datosPeriodos[idx].diasReales++;
-                if (val === 'A') datosPeriodos[idx].ausencia++;
-                else datosPeriodos[idx].asistencia++;
-
-                clavesEncontradas++;
+            const per = mesAPeriodo[info.mes] || 0;
+            if (!per) return;
+            const v = String(info.valor || '').toUpperCase();
+            if (v === 'P' || v === 'T' || v === 'A' || v === 'E') {
+                datos[per-1].diasReales++;
+                if (v === 'A') datos[per-1].ausencia++; else datos[per-1].asistencia++;
             }
         });
 
-        console.log(`✅ ${clavesEncontradas} asistencias encontradas para UID: ${uid}`);
+        let tA = 0, tAu = 0, tD = 0;
+        for (let i = 0; i < 4; i++) { tA += datos[i].asistencia; tAu += datos[i].ausencia; tD += datos[i].diasReales; }
 
-        let totalAsistenciaAnual = 0;
-        let totalAusenciaAnual = 0;
-        let totalDiasRealesAnual = 0;
-
-        for (let p = 0; p < 4; p++) {
-            totalAsistenciaAnual += datosPeriodos[p].asistencia;
-            totalAusenciaAnual += datosPeriodos[p].ausencia;
-            totalDiasRealesAnual += datosPeriodos[p].diasReales;
-        }
-
-        const tableBody = document.querySelector('.asistencia-tabla tbody');
-        if (tableBody) {
-            const rows = tableBody.querySelectorAll('tr');
+        const tbody = document.querySelector('.asistencia-tabla tbody');
+        if (tbody) {
+            const rows = tbody.querySelectorAll('tr');
             for (let i = 0; i < Math.min(4, rows.length); i++) {
-                const row = rows[i];
-                const inputs = row.querySelectorAll('input');
-
-                if (inputs.length >= 2) {
-                    inputs[0].value = datosPeriodos[i]?.asistencia || '';
-                    inputs[1].value = datosPeriodos[i]?.ausencia || '';
+                const ins = rows[i].querySelectorAll('input');
+                if (ins.length >= 2) {
+                    ins[0].value = datos[i].asistencia || '';
+                    ins[1].value = datos[i].ausencia || '';
                 }
             }
-
             if (rows.length > 0) {
-                const firstRow = rows[0];
-                const inputs = firstRow.querySelectorAll('input');
-
-                if (inputs.length >= 4 && totalDiasRealesAnual > 0) {
-                    const totalPctAsist = Math.round((totalAsistenciaAnual / totalDiasRealesAnual) * 100);
-                    const totalPctAus = Math.round((totalAusenciaAnual / totalDiasRealesAnual) * 100);
-
-                    inputs[2].value = totalPctAsist > 0 ? totalPctAsist + '%' : '';
-                    inputs[3].value = totalPctAus > 0 ? totalPctAus + '%' : '';
+                const ins = rows[0].querySelectorAll('input');
+                if (ins.length >= 4 && tD > 0) {
+                    const pa = Math.round((tA/tD)*100);
+                    const pu = Math.round((tAu/tD)*100);
+                    ins[2].value = pa > 0 ? pa + '%' : '';
+                    ins[3].value = pu > 0 ? pu + '%' : '';
                 }
             }
         }
-
-        console.log(`✅ Asistencia cargada para UID: ${uid}`);
-    } catch (e) {
-        console.error('❌ Error cargando asistencia:', e);
-    }
+        console.log(`✅ Asistencia cargada para UID ${uid}`);
+    } catch (e) { console.error('❌ Error asistencia:', e); }
 }
 
-function calcularPorcentajeAsistenciaAnual(uid, numeroOrden) {
+function calcularPorcentajeAsistenciaAnual(uid) {
     try {
-        let totalAsistencia = 0;
-        let totalDiasReales = 0;
+        let tA = 0, tD = 0;
+        const mesAPeriodo = {0:1,1:1,2:1,3:2,4:2,5:2,6:3,7:3,8:4,9:4,10:4};
+        const tandaNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
 
-        const mesAPeriodo = {
-            0: 1, 1: 1, 2: 1,
-            3: 2, 4: 2, 5: 2,
-            6: 3, 7: 3,
-            8: 4, 9: 4, 10: 4
-        };
-
-        const tandaActualNorm = (currentTanda || 'Matutina').replace(/\s+/g, '_');
-
-        const registros = obtenerRegistrosAsistenciaFirebase();
-
-        registros.forEach(info => {
+        const regs = obtenerRegistrosAsistenciaFirebase();
+        regs.forEach(info => {
             if (!info) return;
-
             if (uid && info.uid !== uid) return;
-
             if (info.formato !== 'viejo') {
-                if (info.grado !== null && info.grado !== undefined && parseInt(info.grado, 10) !== currentGrade) return;
+                if (info.grado != null && parseInt(info.grado,10) !== currentGrade) return;
                 if (info.seccion && info.seccion !== currentSeccion) return;
-                if (info.tanda && info.tanda !== tandaActualNorm &&
-                    info.tanda.replace(/\s+/g, '_') !== tandaActualNorm) return;
+                if (info.tanda && info.tanda !== tandaNorm && info.tanda.replace(/\s+/g,'_') !== tandaNorm) return;
             }
-
             if (!mesAPeriodo[info.mes]) return;
-
-            const val = String(info.valor || '').toUpperCase();
-
-            if (val === 'P' || val === 'T' || val === 'A' || val === 'E') {
-                totalDiasReales++;
-                if (val !== 'A') totalAsistencia++;
+            const v = String(info.valor || '').toUpperCase();
+            if (v === 'P' || v === 'T' || v === 'A' || v === 'E') {
+                tD++; if (v !== 'A') tA++;
             }
         });
-
-        if (totalDiasReales === 0) return 0;
-
-        return Math.round((totalAsistencia / totalDiasReales) * 100);
-    } catch (e) {
-        console.error('❌ Error calculando porcentaje de asistencia:', e);
-        return 0;
-    }
+        if (tD === 0) return 0;
+        return Math.round((tA/tD)*100);
+    } catch (e) { return 0; }
 }
 
 // ====================================================================
-// CALIFICACIÓN FINAL DE MATERIA (CON REC ESPECIAL)
+// CALIFICACIÓN FINAL DE MATERIA
 // ====================================================================
 function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
     try {
@@ -1388,1253 +981,671 @@ function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
         const c2 = calcularCompetenciaSiCompleta(uid, numeroOrden, materia, 2);
         const c3 = calcularCompetenciaSiCompleta(uid, numeroOrden, materia, 3);
 
-        const resultado = {
-            final: null,
-            recuperacionFinal: null,
-            recuperacionEspecial: null,
-            aprobada: false,
-            razon: 'incompleta',
-            finalOriginal: null
-        };
+        const r = { final:null, recuperacionFinal:null, recuperacionEspecial:null, aprobada:false, razon:'incompleta', finalOriginal:null };
 
         if (c1 === null || c2 === null || c3 === null) {
-            const recFinalStr = leerRecFinalBoletin(uid, numeroOrden, materia);
-            const recEspStr = leerRecEspecialBoletin(uid, numeroOrden, materia);
-
-            if (recFinalStr !== null && recFinalStr !== '') {
-                const recFinalNum = parseFloat(recFinalStr);
-                if (!isNaN(recFinalNum)) resultado.recuperacionFinal = recFinalNum > 100 ? 100 : recFinalNum;
-            }
-            if (recEspStr !== null && recEspStr !== '') {
-                const recEspNum = parseFloat(recEspStr);
-                if (!isNaN(recEspNum)) resultado.recuperacionEspecial = recEspNum > 100 ? 100 : recEspNum;
-            }
-
-            return resultado;
+            const rf = leerRecFinalBoletin(uid, numeroOrden, materia);
+            const re = leerRecEspecialBoletin(uid, numeroOrden, materia);
+            if (rf !== null && rf !== '') { const n = parseFloat(rf); if (!isNaN(n)) r.recuperacionFinal = n > 100 ? 100 : n; }
+            if (re !== null && re !== '') { const n = parseFloat(re); if (!isNaN(n)) r.recuperacionEspecial = n > 100 ? 100 : n; }
+            return r;
         }
 
-        let finalMateria = Math.round((c1 + c2 + c3) / 3);
-        if (finalMateria > 100) finalMateria = 100;
+        let f = Math.round((c1+c2+c3)/3);
+        if (f > 100) f = 100;
+        r.final = f; r.finalOriginal = f;
 
-        resultado.final = finalMateria;
-        resultado.finalOriginal = finalMateria;
+        const rf = leerRecFinalBoletin(uid, numeroOrden, materia);
+        if (rf !== null && rf !== '') { const n = parseFloat(rf); if (!isNaN(n)) r.recuperacionFinal = n > 100 ? 100 : n; }
+        const re = leerRecEspecialBoletin(uid, numeroOrden, materia);
+        if (re !== null && re !== '') { const n = parseFloat(re); if (!isNaN(n)) r.recuperacionEspecial = n > 100 ? 100 : n; }
 
-        const recFinalStr = leerRecFinalBoletin(uid, numeroOrden, materia);
-        if (recFinalStr !== null && recFinalStr !== '') {
-            const recFinalNum = parseFloat(recFinalStr);
-            if (!isNaN(recFinalNum)) {
-                resultado.recuperacionFinal = recFinalNum > 100 ? 100 : recFinalNum;
-            }
-        }
-
-        const recEspStr = leerRecEspecialBoletin(uid, numeroOrden, materia);
-        if (recEspStr !== null && recEspStr !== '') {
-            const recEspNum = parseFloat(recEspStr);
-            if (!isNaN(recEspNum)) {
-                resultado.recuperacionEspecial = recEspNum > 100 ? 100 : recEspNum;
-            }
-        }
-
-        if (finalMateria >= NOTA_MINIMA_APROBATORIA) {
-            resultado.aprobada = true;
-            resultado.razon = 'final';
-            return resultado;
-        }
-
-        if (resultado.recuperacionFinal !== null &&
-            resultado.recuperacionFinal >= NOTA_MINIMA_APROBATORIA) {
-            resultado.aprobada = true;
-            resultado.razon = 'rec_final';
-            return resultado;
-        }
-
-        if (resultado.recuperacionEspecial !== null &&
-            resultado.recuperacionEspecial >= NOTA_MINIMA_APROBATORIA) {
-            resultado.aprobada = true;
-            resultado.razon = 'rec_especial';
-            return resultado;
-        }
-
-        resultado.aprobada = false;
-        resultado.razon = 'reprobada';
-        return resultado;
-
+        if (f >= NOTA_MINIMA_APROBATORIA) { r.aprobada = true; r.razon = 'final'; return r; }
+        if (r.recuperacionFinal !== null && r.recuperacionFinal >= NOTA_MINIMA_APROBATORIA) { r.aprobada = true; r.razon = 'rec_final'; return r; }
+        if (r.recuperacionEspecial !== null && r.recuperacionEspecial >= NOTA_MINIMA_APROBATORIA) { r.aprobada = true; r.razon = 'rec_especial'; return r; }
+        r.razon = 'reprobada';
+        return r;
     } catch (e) {
-        console.error('❌ Error obteniendo calificación final de materia:', e);
-        return {
-            final: null,
-            recuperacionFinal: null,
-            recuperacionEspecial: null,
-            aprobada: false,
-            razon: 'incompleta',
-            finalOriginal: null
-        };
+        return { final:null, recuperacionFinal:null, recuperacionEspecial:null, aprobada:false, razon:'incompleta', finalOriginal:null };
     }
 }
 
-function todasLasCalificacionesFinalesCompletas(uid, numeroOrden) {
+function todasLasCalificacionesFinalesCompletas(uid, orden) {
     try {
-        const totalMaterias = (currentGrade >= 4) ? 8 : 7;
-
-        for (let m = 1; m <= totalMaterias; m++) {
-            const calif = obtenerCalificacionFinalMateria(uid, numeroOrden, m);
-            if (calif.final === null) {
-                return false;
-            }
+        const total = (currentGrade >= 4) ? 8 : 7;
+        for (let m = 1; m <= total; m++) {
+            if (obtenerCalificacionFinalMateria(uid, orden, m).final === null) return false;
         }
-
         return true;
-    } catch (e) {
-        console.error('❌ Error verificando calificaciones finales:', e);
-        return false;
-    }
+    } catch (e) { return false; }
 }
 
 // ====================================================================
 // OBSERVACIÓN GENERAL
 // ====================================================================
-function dividirTextoEnLineas(texto, maxCaracteresPorLinea) {
+function dividirTextoEnLineas(texto, max) {
     if (!texto) return [];
-
-    const limite = maxCaracteresPorLinea || 55;
-
-    if (texto.length <= limite) return [texto];
-
-    const lineas = [];
-    let textoRestante = texto.trim();
-
-    while (textoRestante.length > 0) {
-        if (textoRestante.length <= limite) {
-            lineas.push(textoRestante);
-            break;
-        }
-
-        let corte = limite;
-        while (corte > 0 && textoRestante[corte] !== ' ') corte--;
-
-        if (corte === 0) {
-            corte = limite;
-            while (corte < textoRestante.length && textoRestante[corte] !== ' ') corte++;
-            if (corte >= textoRestante.length) corte = textoRestante.length;
-        }
-
-        const linea = textoRestante.substring(0, corte).trim();
-        if (linea) lineas.push(linea);
-        textoRestante = textoRestante.substring(corte).trim();
+    const lim = max || 55;
+    if (texto.length <= lim) return [texto];
+    const lines = []; let rest = texto.trim();
+    while (rest.length > 0) {
+        if (rest.length <= lim) { lines.push(rest); break; }
+        let cut = lim;
+        while (cut > 0 && rest[cut] !== ' ') cut--;
+        if (cut === 0) { cut = lim; while (cut < rest.length && rest[cut] !== ' ') cut++; if (cut >= rest.length) cut = rest.length; }
+        const l = rest.substring(0, cut).trim();
+        if (l) lines.push(l);
+        rest = rest.substring(cut).trim();
     }
-
-    return lineas;
+    return lines;
 }
 
-function mostrarObservacionEnBoletin(uid, numeroOrden) {
+function mostrarObservacionEnBoletin(uid) {
     try {
         if (!uid) return;
-
         const frase = getMemoriaObsGeneral(uid) || '';
-
-        if (!frase) {
-            limpiarTodasLasLineas();
-            return;
-        }
-
+        if (!frase) { limpiarTodasLasLineas(); return; }
         const lineas = dividirTextoEnLineas(frase, 55);
-
         if (currentGrade <= 2) {
-            const avanceLineas = document.querySelectorAll('.avance-linea input');
-            if (avanceLineas.length > 0) {
-                avanceLineas.forEach(input => input.value = '');
-                const maxLineas = Math.min(lineas.length, avanceLineas.length);
-                for (let i = 0; i < maxLineas; i++) {
-                    avanceLineas[i].value = lineas[i];
-                }
+            const ins = document.querySelectorAll('.avance-linea input');
+            if (ins.length > 0) {
+                ins.forEach(i => i.value = '');
+                for (let i = 0; i < Math.min(lineas.length, ins.length); i++) ins[i].value = lineas[i];
             }
         } else {
-            const obsInputs = document.querySelectorAll('.observaciones-linea input');
-            if (obsInputs.length > 0) {
-                obsInputs.forEach(input => input.value = '');
-                const maxLineas = Math.min(lineas.length, obsInputs.length);
-                for (let i = 0; i < maxLineas; i++) {
-                    obsInputs[i].value = lineas[i];
-                }
+            const ins = document.querySelectorAll('.observaciones-linea input');
+            if (ins.length > 0) {
+                ins.forEach(i => i.value = '');
+                for (let i = 0; i < Math.min(lineas.length, ins.length); i++) ins[i].value = lineas[i];
             }
         }
-    } catch (e) {
-        console.error('❌ Error mostrando observación:', e);
-    }
+    } catch (e) { console.error('❌ Error observación:', e); }
 }
 
 function limpiarTodasLasLineas() {
-    const avanceLineas = document.querySelectorAll('.avance-linea input');
-    avanceLineas.forEach(input => input.value = '');
-
-    const obsInputs = document.querySelectorAll('.observaciones-linea input');
-    obsInputs.forEach(input => input.value = '');
+    document.querySelectorAll('.avance-linea input').forEach(i => i.value = '');
+    document.querySelectorAll('.observaciones-linea input').forEach(i => i.value = '');
 }
 
 function asignarYMostrarObservacion(uid, numeroOrden) {
     try {
         if (!uid) return;
-
-        const todasCompletas = todasLasCalificacionesFinalesCompletas(uid, numeroOrden);
-
-        if (!todasCompletas) {
-            console.log('ℹ️ No todas las calificaciones finales están completas. Observación NO generada.');
+        if (!todasLasCalificacionesFinalesCompletas(uid, numeroOrden)) {
             setMemoriaObsGeneral(uid, '');
             limpiarTodasLasLineas();
             return;
         }
-
-        const totalMaterias = (currentGrade >= 4) ? 8 : 7;
-        let sumaFinales = 0;
-        let materiasConFinal = 0;
-
-        for (let m = 1; m <= totalMaterias; m++) {
-            const calif = obtenerCalificacionFinalMateria(uid, numeroOrden, m);
-            if (calif.final !== null) {
-                sumaFinales += calif.final;
-                materiasConFinal++;
-            }
+        const total = (currentGrade >= 4) ? 8 : 7;
+        let suma = 0, cnt = 0;
+        for (let m = 1; m <= total; m++) {
+            const c = obtenerCalificacionFinalMateria(uid, numeroOrden, m);
+            if (c.final !== null) { suma += c.final; cnt++; }
         }
+        if (cnt === 0) { setMemoriaObsGeneral(uid, ''); limpiarTodasLasLineas(); return; }
 
-        if (materiasConFinal === 0) {
-            console.log('ℹ️ No hay calificaciones finales para asignar observación.');
-            setMemoriaObsGeneral(uid, '');
-            limpiarTodasLasLineas();
-            return;
-        }
-
-        const promedioFinal = Math.round(sumaFinales / materiasConFinal);
-        const situacion = getMemoriaSituacion(uid) || '';
-
-        console.log(`📊 UID ${uid}: Promedio FINAL=${promedioFinal}, Situación=${situacion || 'No definida'}`);
-
+        const prom = Math.round(suma / cnt);
+        const sit = getMemoriaSituacion(uid) || '';
         let frase = '';
-
         if (typeof generadorObservaciones !== 'undefined') {
-            frase = generadorObservaciones.obtenerFraseUnica(uid.toString(), promedioFinal, situacion);
+            frase = generadorObservaciones.obtenerFraseUnica(uid.toString(), prom, sit);
         } else {
-            frase = obtenerFraseFallback(promedioFinal);
+            frase = obtenerFraseFallback(prom);
         }
-
         setMemoriaObsGeneral(uid, frase);
-
-        console.log(`📝 Observación general asignada: "${frase.substring(0, 60)}..."`);
         mostrarObservacionEnBoletin(uid, numeroOrden);
-    } catch (e) {
-        console.error('❌ Error asignando observación:', e);
-    }
+    } catch (e) { console.error('❌ Error asignando observación:', e); }
+}
+
+function obtenerFraseFallback(c) {
+    const n = parseFloat(c);
+    if (n >= 90) return '✅ Excelente desempeño académico. Continúa así.';
+    if (n >= 70) return '📚 Buen rendimiento académico. Sigue esforzándote.';
+    return '📖 Requiere reforzar los contenidos. ¡Tú puedes lograrlo!';
 }
 
 // ====================================================================
 // SITUACIÓN
 // ====================================================================
 function calcularYMostrarSituacion(uid, numeroOrden) {
-    console.log('🔍 Calculando situación - UID:', uid, '| Orden:', numeroOrden);
-
     try {
-        if (!uid) {
-            mostrarSituacionVacia();
-            return;
-        }
+        if (!uid) { mostrarSituacionVacia(); return; }
 
-        let totalMaterias = (currentGrade >= 4) ? 8 : 7;
-        let materiasAprobadas = 0;
-        let materiasReprobadas = 0;
-        let materiasSinNota = 0;
-        let materiasSinCalificacionFinal = 0;
-        let notasPorMateria = [];
+        const total = (currentGrade >= 4) ? 8 : 7;
+        let aprob = 0, reprob = 0, sinNota = 0, sinFinal = 0;
+        const detalle = [];
 
-        for (let m = 1; m <= totalMaterias; m++) {
-            const calif = obtenerCalificacionFinalMateria(uid, numeroOrden, m);
-
-            if (calif.final === null) {
-                let tieneAlgunaNota = false;
-                for (let c = 1; c <= 3; c++) {
-                    for (let p = 1; p <= 4; p++) {
-                        const val = leerNotaBoletin(uid, numeroOrden, m, c, p, false);
-                        if (val !== null && val !== '') {
-                            tieneAlgunaNota = true;
-                            break;
-                        }
+        for (let m = 1; m <= total; m++) {
+            const c = obtenerCalificacionFinalMateria(uid, numeroOrden, m);
+            if (c.final === null) {
+                let tieneAlguna = false;
+                for (let co = 1; co <= 3 && !tieneAlguna; co++) {
+                    for (let p = 1; p <= 4 && !tieneAlguna; p++) {
+                        const v = leerNotaBoletin(uid, numeroOrden, m, co, p, false);
+                        if (v !== null && v !== '') tieneAlguna = true;
                     }
-                    if (tieneAlgunaNota) break;
                 }
-
-                if (!tieneAlgunaNota) {
-                    materiasSinNota++;
-                    notasPorMateria.push({
-                        materia: m,
-                        nota: null,
-                        estado: 'Sin nota',
-                        final: null,
-                        recFinal: null,
-                        recEspecial: null,
-                        razon: 'sin_nota'
-                    });
-                } else {
-                    materiasSinCalificacionFinal++;
-                    notasPorMateria.push({
-                        materia: m,
-                        nota: null,
-                        estado: 'Incompleta',
-                        final: null,
-                        recFinal: calif.recuperacionFinal,
-                        recEspecial: calif.recuperacionEspecial,
-                        razon: 'incompleta'
-                    });
-                }
+                if (!tieneAlguna) { sinNota++; detalle.push({materia:m,nota:null,estado:'Sin nota',final:null,recFinal:null,recEspecial:null,razon:'sin_nota'}); }
+                else { sinFinal++; detalle.push({materia:m,nota:null,estado:'Incompleta',final:null,recFinal:c.recuperacionFinal,recEspecial:c.recuperacionEspecial,razon:'incompleta'}); }
             } else {
-                if (calif.aprobada) {
-                    materiasAprobadas++;
-                    notasPorMateria.push({
-                        materia: m,
-                        nota: calif.final,
-                        estado: 'Aprobada',
-                        final: calif.final,
-                        recFinal: calif.recuperacionFinal,
-                        recEspecial: calif.recuperacionEspecial,
-                        razon: calif.razon
-                    });
-                } else {
-                    materiasReprobadas++;
-                    notasPorMateria.push({
-                        materia: m,
-                        nota: calif.final,
-                        estado: 'Reprobada',
-                        final: calif.final,
-                        recFinal: calif.recuperacionFinal,
-                        recEspecial: calif.recuperacionEspecial,
-                        razon: calif.razon
-                    });
-                }
+                if (c.aprobada) { aprob++; detalle.push({materia:m,nota:c.final,estado:'Aprobada',final:c.final,recFinal:c.recuperacionFinal,recEspecial:c.recuperacionEspecial,razon:c.razon}); }
+                else { reprob++; detalle.push({materia:m,nota:c.final,estado:'Reprobada',final:c.final,recFinal:c.recuperacionFinal,recEspecial:c.recuperacionEspecial,razon:c.razon}); }
             }
         }
 
-        const materiasConNotas = materiasAprobadas + materiasReprobadas;
-        const porcentajeAsistencia = calcularPorcentajeAsistenciaAnual(uid, numeroOrden);
+        const conNotas = aprob + reprob;
+        const pctAsis = calcularPorcentajeAsistenciaAnual(uid);
 
-        console.log(`📊 Total: ${totalMaterias} | Aprobadas: ${materiasAprobadas} | Reprobadas: ${materiasReprobadas} | Sin nota: ${materiasSinNota} | Incompletas: ${materiasSinCalificacionFinal} | Asistencia: ${porcentajeAsistencia}%`);
-
-        if (materiasConNotas === 0 && materiasSinCalificacionFinal === 0) {
-            console.log('ℹ️ No hay calificaciones. No se marca ninguna situación.');
-
+        if (conNotas === 0 && sinFinal === 0) {
             setMemoriaSituacion(uid, '');
             mostrarSituacionVacia();
             setMemoriaObsGeneral(uid, '');
             limpiarTodasLasLineas();
-
             return null;
         }
 
-        if (materiasSinNota > 0 || materiasSinCalificacionFinal > 0) {
-            console.log(`⚠️ Faltan ${materiasSinNota} materia(s) sin nota y ${materiasSinCalificacionFinal} con calificación final incompleta. Situación PENDIENTE.`);
-
+        if (sinNota > 0 || sinFinal > 0) {
             setMemoriaSituacion(uid, '');
             setMemoriaObsGeneral(uid, '');
             limpiarTodasLasLineas();
-
-            mostrarSituacionIncompleta({
-                aprobadas: materiasAprobadas,
-                reprobadas: materiasReprobadas,
-                sinNota: materiasSinNota,
-                sinCalificacionFinal: materiasSinCalificacionFinal,
-                total: totalMaterias,
-                detalle: notasPorMateria,
-                asistencia: porcentajeAsistencia
-            });
-
+            mostrarSituacionIncompleta({ aprobadas:aprob, reprobadas:reprob, sinNota, sinCalificacionFinal:sinFinal, total, detalle, asistencia:pctAsis });
             return null;
         }
 
-        let situacion = '';
-        let mensaje = '';
-        let icono = '';
-        let color = '';
-
-        if (porcentajeAsistencia < ASISTENCIA_MINIMA_PORCENTAJE) {
-            situacion = 'repitente';
-            icono = '🔄';
-            color = '#dc3545';
-            mensaje = `Repitente - Asistencia anual insuficiente (${porcentajeAsistencia}% < 70%). No cumple con el requisito mínimo de asistencia.`;
+        let sit = '', msg = '', icon = '', color = '';
+        if (pctAsis < ASISTENCIA_MINIMA_PORCENTAJE) {
+            sit = 'repitente'; icon = '🔄'; color = '#dc3545';
+            msg = `Repitente - Asistencia anual insuficiente (${pctAsis}% < 70%). No cumple con el requisito mínimo de asistencia.`;
+        } else if (reprob === 0) {
+            sit = 'promovido'; icon = '🎓'; color = '#28a745';
+            msg = 'Promovido/a - Aprobó todas las áreas con calificaciones ≥ 65 (incluyendo recuperaciones).';
+        } else if (reprob >= 1 && reprob <= 4) {
+            sit = 'aplazado'; icon = '📝'; color = '#ffc107';
+            msg = `Aplazado/a - Tiene ${reprob} área(s) reprobada(s) incluso después de recuperaciones. Tiene oportunidad de recuperación pedagógica.`;
         } else {
-            if (materiasReprobadas === 0) {
-                situacion = 'promovido';
-                icono = '🎓';
-                color = '#28a745';
-                mensaje = 'Promovido/a - Aprobó todas las áreas con calificaciones ≥ 65 (incluyendo recuperaciones).';
-            } else if (materiasReprobadas >= 1 && materiasReprobadas <= 4) {
-                situacion = 'aplazado';
-                icono = '📝';
-                color = '#ffc107';
-                mensaje = `Aplazado/a - Tiene ${materiasReprobadas} área(s) reprobada(s) incluso después de recuperaciones. Tiene oportunidad de recuperación pedagógica.`;
-            } else {
-                situacion = 'repitente';
-                icono = '🔄';
-                color = '#dc3545';
-                mensaje = `Repitente - Tiene ${materiasReprobadas} área(s) reprobada(s). No cumple con los requisitos mínimos de promoción.`;
-            }
+            sit = 'repitente'; icon = '🔄'; color = '#dc3545';
+            msg = `Repitente - Tiene ${reprob} área(s) reprobada(s). No cumple con los requisitos mínimos de promoción.`;
         }
 
-        setMemoriaSituacion(uid, situacion);
+        setMemoriaSituacion(uid, sit);
 
-        const resultado = {
-            situacion: situacion,
-            mensaje: mensaje,
-            icono: icono,
-            color: color,
-            aprobadas: materiasAprobadas,
-            reprobadas: materiasReprobadas,
-            sinNota: 0,
-            sinCalificacionFinal: 0,
-            total: totalMaterias,
-            totalConNotas: materiasConNotas,
-            detalle: notasPorMateria,
-            asistencia: porcentajeAsistencia
+        const result = {
+            situacion: sit, mensaje: msg, icono: icon, color,
+            aprobadas: aprob, reprobadas: reprob, sinNota: 0, sinCalificacionFinal: 0,
+            total, totalConNotas: conNotas, detalle, asistencia: pctAsis
         };
 
-        actualizarRadioSituacion(situacion);
-        mostrarDetalleSituacion(resultado);
-        actualizarCondicionFinal(situacion, currentGrade);
+        actualizarRadioSituacion(sit);
+        mostrarDetalleSituacion(result);
+        actualizarCondicionFinal(sit, currentGrade);
         actualizarObservacionPorSituacion(uid, numeroOrden);
-
-        console.log(`✅ Situación calculada: ${situacion.toUpperCase()} (${materiasReprobadas} reprobadas, asistencia ${porcentajeAsistencia}%)`);
-
-        return resultado;
+        return result;
     } catch (e) {
-        console.error('❌ Error calculando situación:', e);
+        console.error('❌ Error situación:', e);
         mostrarSituacionVacia();
         return null;
     }
 }
 
-function actualizarCondicionFinal(situacion, gradoActual) {
-    if (gradoActual < 3) {
-        const linea1 = document.getElementById('condicionFinalLinea1');
-        const linea2 = document.getElementById('condicionFinalLinea2');
-        const linea3 = document.getElementById('condicionFinalLinea3');
-        if (linea1) linea1.value = '';
-        if (linea2) linea2.value = '';
-        if (linea3) linea3.value = '';
-        return;
+function actualizarCondicionFinal(sit, grado) {
+    const l1 = document.getElementById('condicionFinalLinea1');
+    const l2 = document.getElementById('condicionFinalLinea2');
+    const l3 = document.getElementById('condicionFinalLinea3');
+    if (!l1 || !l2 || !l3) return;
+    l1.value = ''; l2.value = ''; l3.value = '';
+    if (grado < 3) return;
+
+    l1.style.fontWeight = 'bold'; l2.style.fontWeight = 'bold'; l3.style.fontWeight = 'bold'; l3.style.display = 'block';
+
+    let txt = [];
+    if (sit === 'promovido') {
+        l1.style.color = l2.style.color = l3.style.color = '#28a745';
+        txt = ['PROMOVIDO/A AL GRADO INMEDIATO SUPERIOR.', 'HA ALCANZADO SATISFACTORIAMENTE LAS COMPETENCIAS', 'ESTABLECIDAS PARA EL GRADO CURSADO.'];
+    } else if (sit === 'aplazado') {
+        l1.style.color = l2.style.color = l3.style.color = '#ffc107';
+        txt = ['APLAZADO/A. PENDIENTE DE LA EVALUACIÓN COMPLEMENTARIA.', 'DEBE PRESENTARSE A LA RECUPERACIÓN PEDAGÓGICA PARA', 'SUPERAR LAS ÁREAS PENDIENTES.'];
+    } else if (sit === 'repitente') {
+        l1.style.color = l2.style.color = l3.style.color = '#dc3545';
+        txt = ['REPITENTE. DEBE CURSAR NUEVAMENTE EL GRADO.', 'NO CUMPLE CON LOS REQUISITOS MÍNIMOS DE PROMOCIÓN', 'ESTABLECIDOS POR LA NORMATIVA MINERD.'];
     }
-
-    const linea1 = document.getElementById('condicionFinalLinea1');
-    const linea2 = document.getElementById('condicionFinalLinea2');
-    const linea3 = document.getElementById('condicionFinalLinea3');
-
-    if (!linea1 || !linea2 || !linea3) return;
-
-    linea1.value = '';
-    linea2.value = '';
-    linea3.value = '';
-
-    linea1.style.fontWeight = 'bold';
-    linea2.style.fontWeight = 'bold';
-    linea3.style.fontWeight = 'bold';
-    linea3.style.display = 'block';
-
-    let lineasTexto = [];
-
-    switch (situacion) {
-        case 'promovido':
-            linea1.style.color = '#28a745';
-            linea2.style.color = '#28a745';
-            linea3.style.color = '#28a745';
-            lineasTexto = [
-                'PROMOVIDO/A AL GRADO INMEDIATO SUPERIOR.',
-                'HA ALCANZADO SATISFACTORIAMENTE LAS COMPETENCIAS',
-                'ESTABLECIDAS PARA EL GRADO CURSADO.'
-            ];
-            break;
-        case 'aplazado':
-            linea1.style.color = '#ffc107';
-            linea2.style.color = '#ffc107';
-            linea3.style.color = '#ffc107';
-            lineasTexto = [
-                'APLAZADO/A. PENDIENTE DE LA EVALUACIÓN COMPLEMENTARIA.',
-                'DEBE PRESENTARSE A LA RECUPERACIÓN PEDAGÓGICA PARA',
-                'SUPERAR LAS ÁREAS PENDIENTES.'
-            ];
-            break;
-        case 'repitente':
-            linea1.style.color = '#dc3545';
-            linea2.style.color = '#dc3545';
-            linea3.style.color = '#dc3545';
-            lineasTexto = [
-                'REPITENTE. DEBE CURSAR NUEVAMENTE EL GRADO.',
-                'NO CUMPLE CON LOS REQUISITOS MÍNIMOS DE PROMOCIÓN',
-                'ESTABLECIDOS POR LA NORMATIVA MINERD.'
-            ];
-            break;
-        default:
-            lineasTexto = ['', '', ''];
-            break;
-    }
-
-    linea1.value = lineasTexto[0] || '';
-    linea2.value = lineasTexto[1] || '';
-    linea3.value = lineasTexto[2] || '';
+    l1.value = txt[0] || ''; l2.value = txt[1] || ''; l3.value = txt[2] || '';
 }
 
-function actualizarRadioSituacion(situacion) {
-    document.querySelectorAll('input[name="situacion"]').forEach(radio => {
-        radio.checked = false;
-        radio.removeAttribute('checked');
-        const label = radio.closest('.situacion-radio');
-        if (label) {
-            label.style.border = 'none';
-            label.style.background = '#f8f9fa';
+function actualizarRadioSituacion(sit) {
+    document.querySelectorAll('input[name="situacion"]').forEach(r => {
+        r.checked = false; r.removeAttribute('checked');
+        const lb = r.closest('.situacion-radio');
+        if (lb) { lb.style.border = 'none'; lb.style.background = '#f8f9fa'; }
+    });
+    if (!sit) return;
+    const map = { promovido:'radioPromovido', aplazado:'radioAplazado', repitente:'radioRepitente' };
+    const id = map[sit]; if (!id) return;
+    const r = document.getElementById(id);
+    if (r) {
+        r.checked = true;
+        const lb = r.closest('.situacion-radio');
+        if (lb) {
+            const c = { promovido:'#28a745', aplazado:'#ffc107', repitente:'#dc3545' };
+            lb.style.border = `2px solid ${c[sit]}`;
+            lb.style.background = `${c[sit]}20`;
         }
+        r.dispatchEvent(new Event('change'));
+    }
+}
+
+function mostrarDetalleSituacion(res) {
+    const p = document.getElementById('panelSituacionExterno');
+    if (!p) return;
+    if (!res || !res.situacion) { p.style.display = 'none'; return; }
+
+    const sit = res.situacion;
+    const nom = estudianteSeleccionado ? `${estudianteSeleccionado.nombre} ${estudianteSeleccionado.apellido}` : 'Estudiante';
+    const icon = { promovido:'🎓', aplazado:'📝', repitente:'🔄' };
+    const etiq = { promovido:'PROMOVIDO/A', aplazado:'APLAZADO/A', repitente:'REPITENTE' };
+    const col = { promovido:'#28a745', aplazado:'#ffc107', repitente:'#dc3545' };
+    const msg = { promovido:'Cumple con todos los requisitos de promoción según normativa MINERD.', aplazado:'Tiene oportunidad de recuperación pedagógica en las áreas reprobadas.', repitente:'Debe repetir el grado según normativa MINERD.' };
+
+    const nombres = (currentGrade >= 4)
+        ? ['Lengua Española','Matemática','Ciencias Sociales','Ciencias de la Naturaleza','Lenguas Extranjeras (Inglés)','Educación Física','Formación Integral Humana y Religiosa','Educación Artística']
+        : ['Lengua Española','Matemática','Ciencias Sociales','Ciencias de la Naturaleza','Educación Física','Formación Integral, Humana y Religiosa','Educación Artística'];
+
+    let grid = '';
+    (res.detalle || []).forEach((it, idx) => {
+        const nombre = nombres[idx] || `Área ${idx+1}`;
+        const esAp = it.estado === 'Aprobada';
+        const esSin = it.estado === 'Sin nota';
+        const esInc = it.estado === 'Incompleta';
+        let nd = '—'; if (it.nota !== null && !isNaN(it.nota)) nd = it.nota;
+        let cls = 'sin-nota';
+        if (esAp) cls = 'aprobada'; else if (!esSin && !esInc) cls = 'reprobada'; else if (esInc) cls = 'reprobada';
+
+        let badge = '';
+        if (it.razon === 'rec_final') badge = ' <span style="font-size:10px; color:#e65100; font-weight:bold;">🔄 RF</span>';
+        else if (it.razon === 'rec_especial') badge = ' <span style="font-size:10px; color:#1565c0; font-weight:bold;">🌟 RE</span>';
+        else if (it.razon === 'final') badge = ' <span style="font-size:10px; color:#28a745; font-weight:bold;">✓</span>';
+
+        let recInfo = '';
+        if (it.final !== null && it.final < NOTA_MINIMA_APROBATORIA) {
+            if (it.recFinal !== null) recInfo += ` <span style="font-size:10px; color:#e65100;">RF:${it.recFinal}</span>`;
+            if (it.recEspecial !== null) recInfo += ` <span style="font-size:10px; color:#1565c0;">RE:${it.recEspecial}</span>`;
+        }
+        grid += `<div class="materia-item ${cls}"><span class="nombre">${nombre}${badge}${recInfo}</span><span class="nota">${nd}</span></div>`;
     });
 
-    if (!situacion) return;
+    const stats = `<span class="aprobadas">✅ Aprobadas: ${res.aprobadas}</span>
+        <span class="reprobadas">❌ Reprobadas: ${res.reprobadas}</span>
+        <span class="total">📚 Total: ${res.total}</span>
+        <span class="asistencia-stat">📅 Asistencia: ${res.asistencia || 0}%</span>`;
 
-    const radioMap = {
-        'promovido': 'radioPromovido',
-        'aplazado': 'radioAplazado',
-        'repitente': 'radioRepitente'
-    };
-
-    const radioId = radioMap[situacion];
-    if (radioId) {
-        const radio = document.getElementById(radioId);
-        if (radio) {
-            radio.checked = true;
-            const label = radio.closest('.situacion-radio');
-            if (label) {
-                const colores = {
-                    'promovido': '#28a745',
-                    'aplazado': '#ffc107',
-                    'repitente': '#dc3545'
-                };
-                label.style.border = `2px solid ${colores[situacion]}`;
-                label.style.background = `${colores[situacion]}20`;
-            }
-            radio.dispatchEvent(new Event('change'));
-        }
-    }
+    p.innerHTML = `<div class="panel-header"><div class="titulo">${icon[sit]} Situación Académica <span class="badge-situacion ${sit}">${etiq[sit]}</span></div><div class="estudiante-info">👨‍🎓 ${nom}</div></div>
+        <div class="panel-body"><div class="resumen"><div class="estado ${sit}">${res.mensaje}</div><div class="stats">${stats}</div>
+        <div style="font-size:11px; color:#666; margin-top:8px; padding:6px 8px; background:#f0f4f8; border-radius:6px; line-height:1.5;"><strong>Leyenda:</strong> ✓ Aprobada por final · 🔄 RF Aprobada por Rec. Final · 🌟 RE Aprobada por Rec. Especial</div></div>
+        <div class="detalle-materias"><div style="font-size:12px; font-weight:600; color:#555; margin-bottom:6px;">📋 Detalle por áreas curriculares (calificación final):</div><div class="grid-materias">${grid}</div></div></div>
+        <div class="panel-footer">${msg[sit]} ${sit==='aplazado' ? ' 📌 Las áreas reprobadas deben ser recuperadas.' : ''}</div>`;
+    p.style.display = 'block';
+    p.style.borderColor = col[sit];
 }
 
-function mostrarDetalleSituacion(resultado) {
-    const panel = document.getElementById('panelSituacionExterno');
-    if (!panel) return;
+function mostrarSituacionIncompleta(res) {
+    const p = document.getElementById('panelSituacionExterno');
+    if (!p) return;
+    const nom = estudianteSeleccionado ? `${estudianteSeleccionado.nombre} ${estudianteSeleccionado.apellido}` : 'Estudiante';
+    const nombres = (currentGrade >= 4)
+        ? ['Lengua Española','Matemática','Ciencias Sociales','Ciencias de la Naturaleza','Lenguas Extranjeras (Inglés)','Educación Física','Formación Integral Humana y Religiosa','Educación Artística']
+        : ['Lengua Española','Matemática','Ciencias Sociales','Ciencias de la Naturaleza','Educación Física','Formación Integral, Humana y Religiosa','Educación Artística'];
 
-    if (!resultado || !resultado.situacion) {
-        panel.style.display = 'none';
-        return;
-    }
-
-    const situacion = resultado.situacion;
-    const nombreEstudiante = estudianteSeleccionado
-        ? `${estudianteSeleccionado.nombre} ${estudianteSeleccionado.apellido}`
-        : 'Estudiante';
-
-    const iconos = { 'promovido': '🎓', 'aplazado': '📝', 'repitente': '🔄' };
-    const etiquetas = { 'promovido': 'PROMOVIDO/A', 'aplazado': 'APLAZADO/A', 'repitente': 'REPITENTE' };
-    const colores = { 'promovido': '#28a745', 'aplazado': '#ffc107', 'repitente': '#dc3545' };
-    const mensajes = {
-        'promovido': 'Cumple con todos los requisitos de promoción según normativa MINERD.',
-        'aplazado': 'Tiene oportunidad de recuperación pedagógica en las áreas reprobadas.',
-        'repitente': 'Debe repetir el grado según normativa MINERD.'
-    };
-
-    let gridMaterias = '';
-    const nombresMaterias = (currentGrade >= 4)
-        ? ['Lengua Española', 'Matemática', 'Ciencias Sociales', 'Ciencias de la Naturaleza',
-           'Lenguas Extranjeras (Inglés)', 'Educación Física', 'Formación Integral Humana y Religiosa', 'Educación Artística']
-        : ['Lengua Española', 'Matemática', 'Ciencias Sociales', 'Ciencias de la Naturaleza',
-           'Educación Física', 'Formación Integral, Humana y Religiosa', 'Educación Artística'];
-
-    if (resultado.detalle && resultado.detalle.length > 0) {
-        resultado.detalle.forEach((item, idx) => {
-            const nombre = nombresMaterias[idx] || `Área ${idx + 1}`;
-            const esAprobada = item.estado === 'Aprobada';
-            const esSinNota = item.estado === 'Sin nota';
-            const esIncompleta = item.estado === 'Incompleta';
-
-            let notaDisplay = '—';
-            if (item.nota !== null && !isNaN(item.nota)) {
-                notaDisplay = item.nota;
-            }
-
-            let clase = 'sin-nota';
-            if (esAprobada) clase = 'aprobada';
-            else if (!esSinNota && !esIncompleta) clase = 'reprobada';
-            else if (esIncompleta) clase = 'reprobada';
-
-            let razonBadge = '';
-            if (item.razon === 'rec_final') {
-                razonBadge = ' <span style="font-size:10px; color:#e65100; font-weight:bold;" title="Aprobada por Recuperación Final">🔄 RF</span>';
-            } else if (item.razon === 'rec_especial') {
-                razonBadge = ' <span style="font-size:10px; color:#1565c0; font-weight:bold;" title="Aprobada por Recuperación Especial">🌟 RE</span>';
-            } else if (item.razon === 'final') {
-                razonBadge = ' <span style="font-size:10px; color:#28a745; font-weight:bold;" title="Aprobada por calificación final">✓</span>';
-            }
-
-            let recInfo = '';
-            if (item.final !== null && item.final < NOTA_MINIMA_APROBATORIA) {
-                if (item.recFinal !== null) {
-                    recInfo += ` <span style="font-size:10px; color:#e65100;">RF:${item.recFinal}</span>`;
-                }
-                if (item.recEspecial !== null) {
-                    recInfo += ` <span style="font-size:10px; color:#1565c0;">RE:${item.recEspecial}</span>`;
-                }
-            }
-
-            gridMaterias += `
-                <div class="materia-item ${clase}">
-                    <span class="nombre">${nombre}${razonBadge}${recInfo}</span>
-                    <span class="nota">${notaDisplay}</span>
-                </div>
-            `;
-        });
-    }
-
-    let statsHTML = `
-        <span class="aprobadas">✅ Aprobadas: ${resultado.aprobadas}</span>
-        <span class="reprobadas">❌ Reprobadas: ${resultado.reprobadas}</span>
-        <span class="total">📚 Total: ${resultado.total}</span>
-        <span class="asistencia-stat">📅 Asistencia: ${resultado.asistencia || 0}%</span>
-    `;
-
-    panel.innerHTML = `
-        <div class="panel-header">
-            <div class="titulo">
-                ${iconos[situacion]} Situación Académica
-                <span class="badge-situacion ${situacion}">${etiquetas[situacion]}</span>
-            </div>
-            <div class="estudiante-info">👨‍🎓 ${nombreEstudiante}</div>
-        </div>
-        <div class="panel-body">
-            <div class="resumen">
-                <div class="estado ${situacion}">
-                    ${resultado.mensaje}
-                </div>
-                <div class="stats">
-                    ${statsHTML}
-                </div>
-                <div style="font-size:11px; color:#666; margin-top:8px; padding:6px 8px; background:#f0f4f8; border-radius:6px; line-height:1.5;">
-                    <strong>Leyenda:</strong> ✓ Aprobada por final · 🔄 RF Aprobada por Rec. Final · 🌟 RE Aprobada por Rec. Especial
-                </div>
-            </div>
-            <div class="detalle-materias">
-                <div style="font-size: 12px; font-weight: 600; color: #555; margin-bottom: 6px;">
-                    📋 Detalle por áreas curriculares (calificación final):
-                </div>
-                <div class="grid-materias">
-                    ${gridMaterias}
-                </div>
-            </div>
-        </div>
-        <div class="panel-footer">
-            ${mensajes[situacion]}
-            ${situacion === 'aplazado' ? ' 📌 Las áreas reprobadas deben ser recuperadas.' : ''}
-        </div>
-    `;
-
-    panel.style.display = 'block';
-    panel.style.borderColor = colores[situacion];
-}
-
-function mostrarSituacionIncompleta(resultado) {
-    const panel = document.getElementById('panelSituacionExterno');
-    if (!panel) return;
-
-    const nombreEstudiante = estudianteSeleccionado
-        ? `${estudianteSeleccionado.nombre} ${estudianteSeleccionado.apellido}`
-        : 'Estudiante';
-
-    let gridMaterias = '';
-    const nombresMaterias = (currentGrade >= 4)
-        ? ['Lengua Española', 'Matemática', 'Ciencias Sociales', 'Ciencias de la Naturaleza',
-           'Lenguas Extranjeras (Inglés)', 'Educación Física', 'Formación Integral Humana y Religiosa', 'Educación Artística']
-        : ['Lengua Española', 'Matemática', 'Ciencias Sociales', 'Ciencias de la Naturaleza',
-           'Educación Física', 'Formación Integral, Humana y Religiosa', 'Educación Artística'];
-
-    if (resultado.detalle && resultado.detalle.length > 0) {
-        resultado.detalle.forEach((item, idx) => {
-            const nombre = nombresMaterias[idx] || `Área ${idx + 1}`;
-            const esAprobada = item.estado === 'Aprobada';
-            const esSinNota = item.estado === 'Sin nota';
-            const esIncompleta = item.estado === 'Incompleta';
-
-            let notaDisplay = '—';
-            if (item.nota !== null && !isNaN(item.nota)) {
-                notaDisplay = item.nota;
-            }
-
-            let clase = 'sin-nota';
-            if (esAprobada) clase = 'aprobada';
-            else if (!esSinNota && !esIncompleta) clase = 'reprobada';
-            else if (esIncompleta) clase = 'reprobada';
-
-            gridMaterias += `
-                <div class="materia-item ${clase}">
-                    <span class="nombre">${nombre}</span>
-                    <span class="nota">${notaDisplay}</span>
-                </div>
-            `;
-        });
-    }
-
-    let mensajePrincipal = '';
-    let razonHTML = '';
+    let grid = '';
+    (res.detalle || []).forEach((it, idx) => {
+        const nombre = nombres[idx] || `Área ${idx+1}`;
+        const esAp = it.estado === 'Aprobada';
+        const esSin = it.estado === 'Sin nota';
+        const esInc = it.estado === 'Incompleta';
+        let nd = '—'; if (it.nota !== null && !isNaN(it.nota)) nd = it.nota;
+        let cls = 'sin-nota';
+        if (esAp) cls = 'aprobada'; else if (!esSin && !esInc) cls = 'reprobada'; else if (esInc) cls = 'reprobada';
+        grid += `<div class="materia-item ${cls}"><span class="nombre">${nombre}</span><span class="nota">${nd}</span></div>`;
+    });
 
     const partes = [];
-    if (resultado.sinNota > 0) partes.push(`<strong>${resultado.sinNota}</strong> materia(s) sin calificar`);
-    if (resultado.sinCalificacionFinal > 0) partes.push(`<strong>${resultado.sinCalificacionFinal}</strong> materia(s) con calificación final incompleta`);
+    if (res.sinNota > 0) partes.push(`<strong>${res.sinNota}</strong> materia(s) sin calificar`);
+    if (res.sinCalificacionFinal > 0) partes.push(`<strong>${res.sinCalificacionFinal}</strong> materia(s) con calificación final incompleta`);
+    const mp = `⚠️ Aún no se puede determinar la situación del estudiante porque faltan ${partes.join(' y ')}.`;
+    const rh = '📌 Complete las calificaciones de todas las materias (las 3 competencias) para determinar la situación académica.';
 
-    mensajePrincipal = `⚠️ Aún no se puede determinar la situación del estudiante porque faltan ${partes.join(' y ')}.`;
-    razonHTML = '📌 Complete las calificaciones de todas las materias (las 3 competencias) para determinar la situación académica.';
+    p.innerHTML = `<div class="panel-header"><div class="titulo">⏳ Situación Pendiente <span class="badge-situacion pendiente">PENDIENTE</span></div><div class="estudiante-info">👨‍🎓 ${nom}</div></div>
+        <div class="panel-body"><div class="resumen"><div class="estado pendiente">${mp}</div><div class="stats">
+        <span class="aprobadas">✅ Aprobadas: ${res.aprobadas}</span>
+        <span class="reprobadas">❌ Reprobadas: ${res.reprobadas}</span>
+        ${res.sinNota > 0 ? `<span class="sin-nota-stat">⚪ Sin nota: ${res.sinNota}</span>` : ''}
+        ${res.sinCalificacionFinal > 0 ? `<span class="sin-nota-stat">⚠️ Incompletas: ${res.sinCalificacionFinal}</span>` : ''}
+        <span class="total">📚 Total: ${res.total}</span>
+        <span class="asistencia-stat">📅 Asistencia: ${res.asistencia || 0}%</span></div></div>
+        <div class="detalle-materias"><div style="font-size:12px; font-weight:600; color:#555; margin-bottom:6px;">📋 Detalle por áreas curriculares (calificación final):</div><div class="grid-materias">${grid}</div></div></div>
+        <div class="panel-footer" style="background:#fff3cd; color:#856404;">${rh}</div>`;
+    p.style.display = 'block';
+    p.style.borderColor = '#ffc107';
 
-    panel.innerHTML = `
-        <div class="panel-header">
-            <div class="titulo">
-                ⏳ Situación Pendiente
-                <span class="badge-situacion pendiente">PENDIENTE</span>
-            </div>
-            <div class="estudiante-info">👨‍🎓 ${nombreEstudiante}</div>
-        </div>
-        <div class="panel-body">
-            <div class="resumen">
-                <div class="estado pendiente">
-                    ${mensajePrincipal}
-                </div>
-                <div class="stats">
-                    <span class="aprobadas">✅ Aprobadas: ${resultado.aprobadas}</span>
-                    <span class="reprobadas">❌ Reprobadas: ${resultado.reprobadas}</span>
-                    ${resultado.sinNota > 0 ? `<span class="sin-nota-stat">⚪ Sin nota: ${resultado.sinNota}</span>` : ''}
-                    ${resultado.sinCalificacionFinal > 0 ? `<span class="sin-nota-stat">⚠️ Incompletas: ${resultado.sinCalificacionFinal}</span>` : ''}
-                    <span class="total">📚 Total: ${resultado.total}</span>
-                    <span class="asistencia-stat">📅 Asistencia: ${resultado.asistencia || 0}%</span>
-                </div>
-            </div>
-            <div class="detalle-materias">
-                <div style="font-size: 12px; font-weight: 600; color: #555; margin-bottom: 6px;">
-                    📋 Detalle por áreas curriculares (calificación final):
-                </div>
-                <div class="grid-materias">
-                    ${gridMaterias}
-                </div>
-            </div>
-        </div>
-        <div class="panel-footer" style="background: #fff3cd; color: #856404;">
-            ${razonHTML}
-        </div>
-    `;
-
-    panel.style.display = 'block';
-    panel.style.borderColor = '#ffc107';
-
-    document.querySelectorAll('input[name="situacion"]').forEach(radio => {
-        radio.checked = false;
-        radio.removeAttribute('checked');
-        const label = radio.closest('.situacion-radio');
-        if (label) {
-            label.style.border = 'none';
-            label.style.background = '#f8f9fa';
-        }
+    document.querySelectorAll('input[name="situacion"]').forEach(r => {
+        r.checked = false; r.removeAttribute('checked');
+        const lb = r.closest('.situacion-radio');
+        if (lb) { lb.style.border = 'none'; lb.style.background = '#f8f9fa'; }
     });
-
-    const linea1 = document.getElementById('condicionFinalLinea1');
-    const linea2 = document.getElementById('condicionFinalLinea2');
-    const linea3 = document.getElementById('condicionFinalLinea3');
-    if (linea1) linea1.value = '';
-    if (linea2) linea2.value = '';
-    if (linea3) linea3.value = '';
+    ['condicionFinalLinea1','condicionFinalLinea2','condicionFinalLinea3'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = '';
+    });
 }
 
 function mostrarSituacionVacia() {
-    const panel = document.getElementById('panelSituacionExterno');
-    if (panel) panel.style.display = 'none';
-
-    const linea1 = document.getElementById('condicionFinalLinea1');
-    const linea2 = document.getElementById('condicionFinalLinea2');
-    const linea3 = document.getElementById('condicionFinalLinea3');
-
-    if (linea1) linea1.value = '';
-    if (linea2) linea2.value = '';
-    if (linea3) linea3.value = '';
-
-    document.querySelectorAll('input[name="situacion"]').forEach(radio => {
-        radio.checked = false;
-        radio.removeAttribute('checked');
-        const label = radio.closest('.situacion-radio');
-        if (label) {
-            label.style.border = 'none';
-            label.style.background = '#f8f9fa';
-        }
+    const p = document.getElementById('panelSituacionExterno');
+    if (p) p.style.display = 'none';
+    ['condicionFinalLinea1','condicionFinalLinea2','condicionFinalLinea3'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = '';
     });
-
+    document.querySelectorAll('input[name="situacion"]').forEach(r => {
+        r.checked = false; r.removeAttribute('checked');
+        const lb = r.closest('.situacion-radio');
+        if (lb) { lb.style.border = 'none'; lb.style.background = '#f8f9fa'; }
+    });
     limpiarTodasLasLineas();
 }
 
 function actualizarObservacionPorSituacion(uid, numeroOrden) {
     try {
         if (!uid) return;
-
-        const situacionActual = getMemoriaSituacion(uid) || '';
-        const situacionAnterior = getMemoriaObsSituacion(uid) || '';
-
-        if (!getMemoriaObsGeneral(uid) || situacionActual !== situacionAnterior) {
+        const sa = getMemoriaSituacion(uid) || '';
+        const sp = getMemoriaObsSituacion(uid) || '';
+        if (!getMemoriaObsGeneral(uid) || sa !== sp) {
             setMemoriaObsGeneral(uid, '');
-            setMemoriaObsSituacion(uid, situacionActual);
+            setMemoriaObsSituacion(uid, sa);
             asignarYMostrarObservacion(uid, numeroOrden);
         } else {
-            console.log(`ℹ️ Observación sin cambios para UID ${uid} (situación: ${situacionActual})`);
             mostrarObservacionEnBoletin(uid, numeroOrden);
         }
-    } catch (e) {
-        console.error('❌ Error actualizando observación por situación:', e);
-    }
+    } catch (e) { console.error('❌ Error obs situación:', e); }
 }
 
 // ====================================================================
-// OBSERVACIONES POR PERÍODO - SOLO LECTURA / MEMORIA
+// OBSERVACIONES POR PERÍODO (SOLO MEMORIA)
 // ====================================================================
 function guardarObservacionesPorPeriodo() {
-    // ✅ SOLO CARGA: NO escribe en localStorage ni Firestore.
-    // Mantiene los valores en memoria para la sesión de la vista.
-    //
-    // 🔧 OPCIÓN FUTURA (COMENTADA): persistir en Firestore si se desea
-    // if (!estudianteSeleccionado || !estudianteSeleccionado.uid) return;
-    // const uid = estudianteSeleccionado.uid;
-    // const orden = parseInt(estudianteSeleccionado.orden, 10) || 1;
-    // const totalMaterias = (currentGrade >= 4) ? 8 : 7;
-    // const periodos = ['P1', 'P2', 'P3', 'P4'];
-    // const inputs = document.querySelectorAll('.input-observacion');
-    // inputs.forEach((input, index) => {
-    //   if (index < periodos.length) {
-    //     const periodo = periodos[index];
-    //     const periodoNum = periodo.replace('P', '');
-    //     const periodoCompleto = verificarPeriodoCompleto(uid, periodoNum, totalMaterias, orden);
-    //     if (periodoCompleto && input.value) setMemoriaObsPeriodo(uid, periodo, input.value);
-    //     else setMemoriaObsPeriodo(uid, periodo, '');
-    //   }
-    // });
-
+    // ✅ SOLO CARGA: no persiste en localStorage ni Firestore.
+    // (Si deseas persistir luego, aquí iría un setDoc a Firestore.)
     if (!estudianteSeleccionado || !estudianteSeleccionado.uid) return;
     const uid = estudianteSeleccionado.uid;
     const orden = parseInt(estudianteSeleccionado.orden, 10) || 1;
-    const totalMaterias = (currentGrade >= 4) ? 8 : 7;
-    const periodos = ['P1', 'P2', 'P3', 'P4'];
+    const total = (currentGrade >= 4) ? 8 : 7;
+    const ps = ['P1','P2','P3','P4'];
     const inputs = document.querySelectorAll('.input-observacion');
 
-    inputs.forEach((input, index) => {
-        if (index < periodos.length) {
-            const periodo = periodos[index];
-            const periodoNum = periodo.replace('P', '');
-            const periodoCompleto = verificarPeriodoCompleto(uid, periodoNum, totalMaterias, orden);
-            if (periodoCompleto && input.value) {
-                setMemoriaObsPeriodo(uid, periodo, input.value);
-            } else {
-                setMemoriaObsPeriodo(uid, periodo, '');
-            }
-        }
+    inputs.forEach((inp, idx) => {
+        if (idx >= ps.length) return;
+        const p = ps[idx];
+        const pNum = p.replace('P','');
+        const completo = verificarPeriodoCompleto(uid, pNum, total, orden);
+        if (completo && inp.value) setMemoriaObsPeriodo(uid, p, inp.value);
+        else setMemoriaObsPeriodo(uid, p, '');
     });
 }
 
 function cargarObservacionesPorPeriodoUI(uid) {
     try {
         if (!uid) return;
-
-        const periodos = ['P1', 'P2', 'P3', 'P4'];
+        const ps = ['P1','P2','P3','P4'];
         const inputs = document.querySelectorAll('.input-observacion');
-
-        if (inputs.length === 0) {
-            console.warn('⚠️ No hay inputs de observación disponibles');
-            return;
-        }
-
-        const totalMaterias = (currentGrade >= 4) ? 8 : 7;
+        if (inputs.length === 0) return;
+        const total = (currentGrade >= 4) ? 8 : 7;
         const orden = parseInt(estudianteSeleccionado?.orden, 10) || 1;
 
-        inputs.forEach((input, index) => {
-            if (index < periodos.length) {
-                const periodo = periodos[index];
-                const periodoNum = periodo.replace('P', '');
-                const periodoCompleto = verificarPeriodoCompleto(uid, periodoNum, totalMaterias, orden);
-
-                if (periodoCompleto) {
-                    input.value = getMemoriaObsPeriodo(uid, periodo) || '';
-                } else {
-                    setMemoriaObsPeriodo(uid, periodo, '');
-                    input.value = '';
-                }
-            }
+        inputs.forEach((inp, idx) => {
+            if (idx >= ps.length) return;
+            const p = ps[idx];
+            const pNum = p.replace('P','');
+            const completo = verificarPeriodoCompleto(uid, pNum, total, orden);
+            if (completo) inp.value = getMemoriaObsPeriodo(uid, p) || '';
+            else { setMemoriaObsPeriodo(uid, p, ''); inp.value = ''; }
         });
-
-        console.log(`✅ Observaciones por período cargadas en UI para UID: ${uid}`);
-    } catch (e) {
-        console.error('❌ Error cargando observaciones:', e);
-    }
+    } catch (e) { console.error('❌ Error obs UI:', e); }
 }
 
 function procesarObservacionesEstudianteIndividual(uid, numeroOrden) {
     try {
-        if (!uid) return null;
+        if (!uid || typeof generadorPeriodo === 'undefined') return null;
+        const g = obtenerGrupoActual();
+        const gn = convertirGradoANumero(g.grado) || currentGrade;
+        const sec = g.seccion || currentSeccion;
+        const tan = g.tanda || currentTanda;
+        const total = (gn >= 4) ? 8 : 7;
 
-        if (typeof generadorPeriodo === 'undefined') {
-            console.warn('⚠️ generadorPeriodo no está cargado.');
-            return null;
-        }
+        generadorPeriodo.cargarAsignaciones(gn, sec, tan);
+        const res = generadorPeriodo.procesarEstudianteIndividualPorUid(uid, gn, sec, tan);
+        if (!res) return null;
 
-        const grupo = obtenerGrupoActual();
-        const gradoNum = convertirGradoANumero(grupo.grado) || currentGrade;
-        const seccion = grupo.seccion || currentSeccion;
-        const tanda = grupo.tanda || currentTanda;
-        const totalMaterias = (gradoNum >= 4) ? 8 : 7;
-
-        generadorPeriodo.cargarAsignaciones(gradoNum, seccion, tanda);
-
-        const resultados = generadorPeriodo.procesarEstudianteIndividualPorUid(
-            uid, gradoNum, seccion, tanda
-        );
-
-        console.log('🔍 Resultados observaciones por período:', resultados);
-
-        if (!resultados) {
-            console.warn('⚠️ No se obtuvieron resultados del generadorPeriodo');
-            return null;
-        }
-
-        const periodos = ['P1', 'P2', 'P3', 'P4'];
+        const ps = ['P1','P2','P3','P4'];
         const inputs = document.querySelectorAll('.input-observacion');
-
-        inputs.forEach((input, index) => {
-            if (index < periodos.length) {
-                const periodo = periodos[index];
-                const periodoNum = periodo.replace('P', '');
-                const resultado = resultados[periodo];
-                const periodoCompleto = verificarPeriodoCompleto(uid, periodoNum, totalMaterias, numeroOrden);
-
-                if (periodoCompleto && resultado && resultado.frase) {
-                    setMemoriaObsPeriodo(uid, periodo, resultado.frase);
-                    input.value = resultado.frase;
-                } else if (periodoCompleto) {
-                    input.value = getMemoriaObsPeriodo(uid, periodo) || '';
-                } else {
-                    setMemoriaObsPeriodo(uid, periodo, '');
-                    input.value = '';
-                }
-            }
+        inputs.forEach((inp, idx) => {
+            if (idx >= ps.length) return;
+            const p = ps[idx];
+            const pNum = p.replace('P','');
+            const completo = verificarPeriodoCompleto(uid, pNum, total, numeroOrden);
+            const r = res[p];
+            if (completo && r && r.frase) { setMemoriaObsPeriodo(uid, p, r.frase); inp.value = r.frase; }
+            else if (completo) inp.value = getMemoriaObsPeriodo(uid, p) || '';
+            else { setMemoriaObsPeriodo(uid, p, ''); inp.value = ''; }
         });
 
-        generadorPeriodo.guardarAsignaciones(gradoNum, seccion, tanda);
-
-        console.log(`✅ Observaciones por período procesadas para UID: ${uid}`);
-        return resultados;
-    } catch (e) {
-        console.error('❌ Error procesando observaciones por período:', e);
-        return null;
-    }
+        generadorPeriodo.guardarAsignaciones(gn, sec, tan);
+        return res;
+    } catch (e) { console.error('❌ Error obs período:', e); return null; }
 }
 
 function configurarListenersCalificaciones() {
-    const inputs = document.querySelectorAll('.input-calificacion');
-
-    inputs.forEach(function(input) {
-        if (!input._listenerAdded) {
-            input._listenerAdded = true;
-
-            input.addEventListener('change', function(e) {
-                if (estudianteSeleccionado && estudianteSeleccionado.uid) {
-                    const uid = estudianteSeleccionado.uid;
-                    const orden = parseInt(estudianteSeleccionado.orden, 10);
-                    setTimeout(function() {
-                        verificarYActualizarObservaciones(uid, orden);
-                        calcularYMostrarSituacion(uid, orden);
-                    }, 300);
-                }
-            });
-        }
+    document.querySelectorAll('.input-calificacion').forEach(inp => {
+        if (inp._listenerAdded) return;
+        inp._listenerAdded = true;
+        inp.addEventListener('change', () => {
+            if (!estudianteSeleccionado || !estudianteSeleccionado.uid) return;
+            const uid = estudianteSeleccionado.uid;
+            const orden = parseInt(estudianteSeleccionado.orden, 10);
+            setTimeout(() => {
+                verificarYActualizarObservaciones(uid, orden);
+                calcularYMostrarSituacion(uid, orden);
+            }, 300);
+        });
     });
 }
 
 function verificarYActualizarObservaciones(uid, numeroOrden) {
     try {
-        if (!uid) return;
+        if (!uid || typeof generadorPeriodo === 'undefined') return;
+        const g = obtenerGrupoActual();
+        const gn = convertirGradoANumero(g.grado) || currentGrade;
+        const total = (gn >= 4) ? 8 : 7;
+        const ps = ['P1','P2','P3','P4'];
+        const comps = [];
 
-        if (typeof generadorPeriodo === 'undefined') return;
-
-        const grupo = obtenerGrupoActual();
-        const gradoNum = convertirGradoANumero(grupo.grado) || currentGrade;
-        const totalMaterias = (gradoNum >= 4) ? 8 : 7;
-
-        const periodos = ['P1', 'P2', 'P3', 'P4'];
-        let periodosCompletos = [];
-
-        periodos.forEach((periodo) => {
-            const periodoNum = periodo.replace('P', '');
-            if (verificarPeriodoCompleto(uid, periodoNum, totalMaterias, numeroOrden)) {
-                periodosCompletos.push(periodo);
-            }
+        ps.forEach(p => {
+            if (verificarPeriodoCompleto(uid, p.replace('P',''), total, numeroOrden)) comps.push(p);
         });
 
-        if (periodosCompletos.length > 0) {
-            procesarObservacionesEstudianteIndividual(uid, numeroOrden);
-        } else {
-            const inputs = document.querySelectorAll('.input-observacion');
-            inputs.forEach((input, index) => {
-                if (index < periodos.length) {
-                    const periodo = periodos[index];
-                    setMemoriaObsPeriodo(uid, periodo, '');
-                    input.value = '';
-                }
+        if (comps.length > 0) procesarObservacionesEstudianteIndividual(uid, numeroOrden);
+        else {
+            document.querySelectorAll('.input-observacion').forEach((inp, idx) => {
+                if (idx < ps.length) { setMemoriaObsPeriodo(uid, ps[idx], ''); inp.value = ''; }
             });
         }
-    } catch (e) {
-        console.error('❌ Error verificando observaciones:', e);
-    }
+    } catch (e) { console.error('❌ Error verificando obs:', e); }
 }
 
 function inicializarGeneradorObservaciones() {
-    if (typeof generadorObservaciones === 'undefined') {
-        console.warn('⚠️ generadorObservaciones no está definido.');
-        return;
-    }
-
-    const grupo = obtenerGrupoActual();
-    const gradoNum = convertirGradoANumero(grupo.grado) || currentGrade;
-    const seccion = grupo.seccion || currentSeccion;
-    const tanda = grupo.tanda || currentTanda;
-
-    generadorObservaciones.cargarAsignaciones(gradoNum, seccion, tanda);
+    if (typeof generadorObservaciones === 'undefined') return;
+    const g = obtenerGrupoActual();
+    const gn = convertirGradoANumero(g.grado) || currentGrade;
+    generadorObservaciones.cargarAsignaciones(gn, g.seccion || currentSeccion, g.tanda || currentTanda);
 }
 
 function reiniciarObservaciones() {
-    const grupo = obtenerGrupoActual();
-    const gradoNum = convertirGradoANumero(grupo.grado) || currentGrade;
-    const seccion = grupo.seccion || currentSeccion;
-    const tanda = grupo.tanda || currentTanda;
+    const g = obtenerGrupoActual();
+    const gn = convertirGradoANumero(g.grado) || currentGrade;
+    const sec = g.seccion || currentSeccion;
+    const tan = g.tanda || currentTanda;
 
     if (typeof generadorObservaciones !== 'undefined') {
         generadorObservaciones.reiniciar();
-        generadorObservaciones.guardarAsignaciones(gradoNum, seccion, tanda);
+        generadorObservaciones.guardarAsignaciones(gn, sec, tan);
     }
-
     if (typeof generadorPeriodo !== 'undefined' && typeof generadorPeriodo.reiniciar === 'function') {
-        generadorPeriodo.reiniciar(gradoNum, seccion, tanda);
+        generadorPeriodo.reiniciar(gn, sec, tan);
     }
-
     _memoriaObs.obsPeriodo = {};
     _memoriaObs.obsGeneral = {};
     _memoriaObs.obsSituacion = {};
     _memoriaObs.situacion = {};
-
-    console.log('🔄 Observaciones reiniciadas completamente (memoria).');
-}
-
-function obtenerFraseFallback(calificacion) {
-    const nota = parseFloat(calificacion);
-    if (nota >= 90) return '✅ Excelente desempeño académico. Continúa así.';
-    if (nota >= 70) return '📚 Buen rendimiento académico. Sigue esforzándote.';
-    return '📖 Requiere reforzar los contenidos. ¡Tú puedes lograrlo!';
 }
 
 function procesarObservacionesDeEstudiantes() {
     if (!estudiantesLista || estudiantesLista.length === 0) return;
-
-    console.log(`📝 Procesando observaciones generales para ${estudiantesLista.length} estudiantes...`);
-
-    estudiantesLista.forEach((est, index) => {
-        const uid = est.uid;
-        if (!uid) return;
-
-        const orden = parseInt(est.orden, 10) || (index + 1);
-        asignarYMostrarObservacion(uid, orden);
+    estudiantesLista.forEach((est, i) => {
+        if (!est.uid) return;
+        asignarYMostrarObservacion(est.uid, parseInt(est.orden, 10) || (i + 1));
     });
 }
 
 function procesarObservacionesPorPeriodoCompleto() {
     if (!estudiantesLista || estudiantesLista.length === 0) return;
+    if (typeof generadorPeriodo === 'undefined') return;
+    const g = obtenerGrupoActual();
+    const gn = convertirGradoANumero(g.grado) || currentGrade;
+    const sec = g.seccion || currentSeccion;
+    const tan = g.tanda || currentTanda;
+    const total = (gn >= 4) ? 8 : 7;
 
-    if (typeof generadorPeriodo === 'undefined') {
-        console.warn('⚠️ generadorPeriodo no disponible');
-        return;
-    }
-
-    const grupo = obtenerGrupoActual();
-    const gradoNum = convertirGradoANumero(grupo.grado) || currentGrade;
-    const seccion = grupo.seccion || currentSeccion;
-    const tanda = grupo.tanda || currentTanda;
-    const totalMaterias = (gradoNum >= 4) ? 8 : 7;
-
-    generadorPeriodo.cargarAsignaciones(gradoNum, seccion, tanda);
-
-    estudiantesLista.forEach((est) => {
+    generadorPeriodo.cargarAsignaciones(gn, sec, tan);
+    estudiantesLista.forEach(est => {
         if (!est.uid) return;
         const orden = parseInt(est.orden, 10) || 1;
-
-        const resultados = generadorPeriodo.procesarEstudianteIndividualPorUid(
-            est.uid, gradoNum, seccion, tanda
-        );
-
-        if (resultados) {
-            ['P1', 'P2', 'P3', 'P4'].forEach(p => {
-                const periodoNum = p.replace('P', '');
-                const periodoCompleto = verificarPeriodoCompleto(est.uid, periodoNum, totalMaterias, orden);
-
-                if (periodoCompleto && resultados[p] && resultados[p].frase) {
-                    setMemoriaObsPeriodo(est.uid, p, resultados[p].frase);
-                } else {
-                    setMemoriaObsPeriodo(est.uid, p, '');
-                }
+        const res = generadorPeriodo.procesarEstudianteIndividualPorUid(est.uid, gn, sec, tan);
+        if (res) {
+            ['P1','P2','P3','P4'].forEach(p => {
+                const completo = verificarPeriodoCompleto(est.uid, p.replace('P',''), total, orden);
+                if (completo && res[p] && res[p].frase) setMemoriaObsPeriodo(est.uid, p, res[p].frase);
+                else setMemoriaObsPeriodo(est.uid, p, '');
             });
         }
     });
-
-    generadorPeriodo.guardarAsignaciones(gradoNum, seccion, tanda);
-    console.log('✅ Observaciones por período procesadas para todos.');
-
-    if (estudianteSeleccionado && estudianteSeleccionado.uid) {
-        cargarObservacionesPorPeriodoUI(estudianteSeleccionado.uid);
-    }
+    generadorPeriodo.guardarAsignaciones(gn, sec, tan);
+    if (estudianteSeleccionado && estudianteSeleccionado.uid) cargarObservacionesPorPeriodoUI(estudianteSeleccionado.uid);
 }
 
 function recargarDatosEstudianteSeleccionado() {
     if (!estudianteSeleccionado || !estudianteSeleccionado.uid) return;
-
     const uid = estudianteSeleccionado.uid;
-
-    const estActualizado = estudiantesLista.find(e => e.uid === uid);
-    if (!estActualizado) {
-        console.warn('⚠️ Estudiante seleccionado ya no existe en la lista');
-        estudianteSeleccionado = null;
-        indiceActual = -1;
-        actualizarIndicadorPosicion();
-        actualizarBotonesFlecha();
+    const est = estudiantesLista.find(e => e.uid === uid);
+    if (!est) {
+        estudianteSeleccionado = null; indiceActual = -1;
+        actualizarIndicadorPosicion(); actualizarBotonesFlecha();
         return;
     }
+    const orden = parseInt(est.orden, 10);
 
-    const orden = parseInt(estActualizado.orden, 10);
+    const cId = document.getElementById('campoIdEstudiante');
+    const cN = document.getElementById('campoNombres');
+    const cA = document.getElementById('campoApellidos');
+    const cO = document.getElementById('campoNumeroOrden');
+    if (cId) cId.value = String(est.id || '').toUpperCase();
+    if (cN) cN.value = String(est.nombre || '').toUpperCase();
+    if (cA) cA.value = String(est.apellido || '').toUpperCase();
+    if (cO) cO.value = orden;
 
-    const campoId = document.getElementById('campoIdEstudiante');
-    const campoNombres = document.getElementById('campoNombres');
-    const campoApellidos = document.getElementById('campoApellidos');
-    const campoNumeroOrden = document.getElementById('campoNumeroOrden');
-
-    if (campoId) campoId.value = String(estActualizado.id || '').toUpperCase();
-    if (campoNombres) campoNombres.value = String(estActualizado.nombre || '').toUpperCase();
-    if (campoApellidos) campoApellidos.value = String(estActualizado.apellido || '').toUpperCase();
-    if (campoNumeroOrden) campoNumeroOrden.value = orden;
-
-    estudianteSeleccionado.orden = orden;
-    estudianteSeleccionado.id = estActualizado.id || estActualizado.idEstudiante || estActualizado.cedula || 'SIN ID';
-    estudianteSeleccionado.nombre = estActualizado.nombre || 'Sin nombre';
-    estudianteSeleccionado.apellido = estActualizado.apellido || 'Sin apellido';
+    Object.assign(estudianteSeleccionado, {
+        orden, id: est.id || est.idEstudiante || est.cedula || 'SIN ID',
+        nombre: est.nombre || 'Sin nombre', apellido: est.apellido || 'Sin apellido'
+    });
 
     cargarCalificacionesDesdeRegistro(uid, orden);
     cargarAsistenciaDesdeRegistro(uid, orden);
     calcularYMostrarSituacion(uid, orden);
 
-    setTimeout(function() {
+    setTimeout(() => {
         procesarObservacionesEstudianteIndividual(uid, orden);
         cargarObservacionesPorPeriodoUI(uid);
         mostrarObservacionEnBoletin(uid, orden);
     }, 300);
-
-    console.log(`🔄 Datos recargados para UID: ${uid} (${estudianteSeleccionado.nombre} ${estudianteSeleccionado.apellido})`);
 }
 
 function agregarBotonRecargarDatos() {
-    const botonesContainer = document.querySelector('.botones-container');
-    if (!botonesContainer) return;
-    if (document.getElementById('btnRecargarDatos')) return;
-
+    const cont = document.querySelector('.botones-container');
+    if (!cont || document.getElementById('btnRecargarDatos')) return;
     const btn = document.createElement('button');
     btn.id = 'btnRecargarDatos';
     btn.className = 'btn btn-info';
     btn.style.background = '#6f42c1';
     btn.innerHTML = '🔄 Recargar Datos';
     btn.title = 'Recarga los datos del estudiante seleccionado desde Firebase';
-
-    btn.addEventListener('click', function() {
-        recargarDesdeFirebaseYRefrescar();
-    });
-
-    botonesContainer.appendChild(btn);
+    btn.addEventListener('click', () => recargarDesdeFirebaseYRefrescar());
+    cont.appendChild(btn);
 }
 
 // ====================================================================
 // PDF
 // ====================================================================
 function generarPDFTodos() {
-    if (estudiantesLista.length === 0) {
-        mostrarMensaje('⚠️ No hay estudiantes registrados.', 'warning');
-        return;
-    }
-
+    if (estudiantesLista.length === 0) { mostrarMensaje('⚠️ No hay estudiantes registrados.', 'warning'); return; }
     const btn = document.getElementById('btnPDF');
-    btn.disabled = true;
-    btn.textContent = '⏳ Generando todos...';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Generando todos...'; }
 
-    const uidOriginal = estudianteSeleccionado ? estudianteSeleccionado.uid : null;
+    const uidOrig = estudianteSeleccionado ? estudianteSeleccionado.uid : null;
+    const cola = estudiantesLista.slice();
+    let n = 0;
 
-    let estudiantesPendientes = estudiantesLista.slice();
-    let pdfsGenerados = 0;
-
-    function generarSiguiente() {
-        if (estudiantesPendientes.length === 0) {
-            btn.disabled = false;
-            btn.textContent = '📄 PDF Todos';
-            mostrarMensaje(`✅ ${pdfsGenerados} PDFs generados`, 'exito');
-
-            if (uidOriginal) {
-                const idx = estudiantesLista.findIndex(e => e.uid === uidOriginal);
-                if (idx >= 0) {
-                    cargarEstudiantePorIndice(idx, estudiantesLista[idx]);
-                }
+    const sig = () => {
+        if (cola.length === 0) {
+            if (btn) { btn.disabled = false; btn.textContent = '📄 PDF Todos'; }
+            mostrarMensaje(`✅ ${n} PDFs generados`, 'exito');
+            if (uidOrig) {
+                const idx = estudiantesLista.findIndex(e => e.uid === uidOrig);
+                if (idx >= 0) cargarEstudiantePorIndice(idx, estudiantesLista[idx]);
             }
             return;
         }
-
-        const est = estudiantesPendientes.shift();
+        const est = cola.shift();
         const nombre = est.nombre || 'Sin nombre';
         const apellido = est.apellido || 'Sin apellido';
         const id = est.id || est.idEstudiante || est.cedula || 'SIN_ID';
         const uid = est.uid || '';
         const orden = parseInt(est.orden, 10) || (estudiantesLista.indexOf(est) + 1);
 
-        const campoId = document.getElementById('campoIdEstudiante');
-        const campoNombres = document.getElementById('campoNombres');
-        const campoApellidos = document.getElementById('campoApellidos');
-        const campoNumeroOrden = document.getElementById('campoNumeroOrden');
-
-        if (campoId) campoId.value = String(id).toUpperCase();
-        if (campoNombres) campoNombres.value = String(nombre).toUpperCase();
-        if (campoApellidos) campoApellidos.value = String(apellido).toUpperCase();
-        if (campoNumeroOrden) campoNumeroOrden.value = orden;
+        const cId = document.getElementById('campoIdEstudiante');
+        const cN = document.getElementById('campoNombres');
+        const cA = document.getElementById('campoApellidos');
+        const cO = document.getElementById('campoNumeroOrden');
+        if (cId) cId.value = String(id).toUpperCase();
+        if (cN) cN.value = String(nombre).toUpperCase();
+        if (cA) cA.value = String(apellido).toUpperCase();
+        if (cO) cO.value = orden;
 
         if (uid) {
             cargarCalificacionesDesdeRegistro(uid, orden);
             cargarAsistenciaDesdeRegistro(uid, orden);
             calcularYMostrarSituacion(uid, orden);
             asignarYMostrarObservacion(uid, orden);
-
-            setTimeout(function() {
+            setTimeout(() => {
                 procesarObservacionesEstudianteIndividual(uid, orden);
                 cargarObservacionesPorPeriodoUI(uid);
             }, 200);
         }
 
-        setTimeout(function() {
-            exportarPDFSeleccionado(function() {
-                pdfsGenerados++;
-                setTimeout(generarSiguiente, 500);
+        setTimeout(() => {
+            exportarPDFSeleccionado(() => {
+                n++;
+                setTimeout(sig, 500);
             });
         }, 500);
-    }
-
-    generarSiguiente();
+    };
+    sig();
 }
 
-function exportarPDFSeleccionado(callback) {
-    const elemento = document.getElementById('documentoAExportar');
-    if (!elemento) {
-        if (callback) callback();
-        return;
-    }
+function exportarPDFSeleccionado(cb) {
+    const el = document.getElementById('documentoAExportar');
+    if (!el) { if (cb) cb(); return; }
 
     const nombre = document.getElementById('campoNombres')?.value || 'Sin_nombre';
     const apellido = document.getElementById('campoApellidos')?.value || 'Sin_apellido';
@@ -2643,11 +1654,11 @@ function exportarPDFSeleccionado(callback) {
     if (typeof html2pdf === 'undefined') {
         mostrarMensaje('⚠️ Librería PDF no cargada.', 'warning');
         window.print();
-        if (callback) callback();
+        if (cb) cb();
         return;
     }
 
-    const opciones = {
+    const op = {
         margin: [0.15, 0.2, 0.15, 0.2],
         filename: `Boletin_${nombre}_${apellido}_${id}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
@@ -2655,53 +1666,39 @@ function exportarPDFSeleccionado(callback) {
         jsPDF: { unit: 'in', format: 'letter', orientation: 'landscape', compress: true, putOnlyUsedFonts: true },
         pagebreak: { mode: ['css', 'legacy'], before: '.page2' }
     };
-
-    html2pdf().set(opciones).from(elemento).save()
-        .then(function() { if (callback) callback(); })
-        .catch(function(err) { console.error('Error PDF:', err); if (callback) callback(); });
+    html2pdf().set(op).from(el).save()
+        .then(() => { if (cb) cb(); })
+        .catch(err => { console.error('Error PDF:', err); if (cb) cb(); });
 }
 
 function exportarPDFSeleccionadoBtn() {
-    if (!estudianteSeleccionado) {
-        mostrarMensaje('⚠️ Seleccione un estudiante primero.', 'warning');
-        return;
-    }
-
-    const campoNombres = document.getElementById('campoNombres');
-    if (!campoNombres || !campoNombres.value) {
-        mostrarMensaje('⚠️ Cargue el estudiante primero.', 'warning');
-        return;
-    }
+    if (!estudianteSeleccionado) { mostrarMensaje('⚠️ Seleccione un estudiante primero.', 'warning'); return; }
+    const cN = document.getElementById('campoNombres');
+    if (!cN || !cN.value) { mostrarMensaje('⚠️ Cargue el estudiante primero.', 'warning'); return; }
 
     const btn = document.getElementById('btnPDFSeleccionado');
-    btn.disabled = true;
-    btn.textContent = '⏳ Generando...';
-
-    exportarPDFSeleccionado(function() {
-        btn.disabled = false;
-        btn.textContent = '📄 PDF Seleccionado';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Generando...'; }
+    exportarPDFSeleccionado(() => {
+        if (btn) { btn.disabled = false; btn.textContent = '📄 PDF Seleccionado'; }
         mostrarMensaje('✅ PDF generado', 'exito');
     });
 }
 
 // ====================================================================
-// SINCRONIZACIÓN
+// SINCRONIZACIÓN / DATOS DEL CENTRO
 // ====================================================================
 function sincronizarGradoDesdeRegistro() {
     try {
-        const grupo = obtenerGrupoActual();
-        const gradoNumerico = convertirGradoANumero(grupo.grado);
+        const g = obtenerGrupoActual();
+        const gn = convertirGradoANumero(g.grado);
+        if (!gn || gn < 1 || gn > 6) return;
 
-        if (!gradoNumerico || gradoNumerico < 1 || gradoNumerico > 6) return;
-
-        if (currentGrade !== gradoNumerico || currentSeccion !== grupo.seccion || currentTanda !== grupo.tanda) {
-            currentGrade = gradoNumerico;
-            currentSeccion = grupo.seccion;
-            currentTanda = grupo.tanda;
+        if (currentGrade !== gn || currentSeccion !== g.seccion || currentTanda !== g.tanda) {
+            currentGrade = gn; currentSeccion = g.seccion; currentTanda = g.tanda;
             actualizarGradoBloqueado();
             actualizarSegunGrado();
             aplicarClaseGrado();
-            mostrarMensajeGrado('📚 Grado actualizado: ' + grupo.grado);
+            mostrarMensajeGrado('📚 Grado actualizado: ' + g.grado);
 
             if (estudianteSeleccionado && estudianteSeleccionado.uid) {
                 const orden = parseInt(estudianteSeleccionado.orden, 10);
@@ -2710,575 +1707,382 @@ function sincronizarGradoDesdeRegistro() {
                 calcularYMostrarSituacion(estudianteSeleccionado.uid, orden);
             }
         }
-
         sincronizarDatosDelRegistro();
-    } catch (e) {
-        console.error('❌ Error sincronizando grado:', e);
-    }
+    } catch (e) { console.error('❌ Error sincronizando grado:', e); }
 }
 
 function actualizarGradoBloqueado() {
-    const gradeDisplay = document.getElementById('gradeDisplay');
-    if (!gradeDisplay) return;
-
-    const nombresGrado = {
-        1: '1er Grado', 2: '2do Grado', 3: '3er Grado',
-        4: '4to Grado', 5: '5to Grado', 6: '6to Grado'
-    };
-
-    const colores = {
-        1: '#F7941D', 2: '#1E78C2', 3: '#299888',
-        4: '#FD82B3', 5: '#B9A044', 6: '#793007'
-    };
-
-    gradeDisplay.value = nombresGrado[currentGrade] || '1er Grado';
-    gradeDisplay.style.color = colores[currentGrade] || '#E91E8C';
+    const el = document.getElementById('gradeDisplay');
+    if (!el) return;
+    const nombres = {1:'1er Grado',2:'2do Grado',3:'3er Grado',4:'4to Grado',5:'5to Grado',6:'6to Grado'};
+    const colores = {1:'#F7941D',2:'#1E78C2',3:'#299888',4:'#FD82B3',5:'#B9A044',6:'#793007'};
+    el.value = nombres[currentGrade] || '1er Grado';
+    el.style.color = colores[currentGrade] || '#E91E8C';
 }
 
 function sincronizarDatosDelRegistro() {
     try {
         const fb = _datosFirebaseLocal || window.__datosFirebase || {};
-        const cedula = _cedulaDocenteActiva;
+        const ced = _cedulaDocenteActiva;
 
         let datosDocente = {};
-        if (cedula && Array.isArray(fb.contrasenas)) {
-            const ct = fb.contrasenas.find(c => c.cedula === cedula);
+        if (ced && Array.isArray(fb.contrasenas)) {
+            const ct = fb.contrasenas.find(c => c.cedula === ced || c.id === ced);
             if (ct) datosDocente = ct;
         }
-
         let datosCentro = {};
-        if (cedula && fb.datosCentro && fb.datosCentro[cedula]) {
-            datosCentro = fb.datosCentro[cedula];
-        }
+        if (ced && fb.datosCentro && fb.datosCentro[ced]) datosCentro = fb.datosCentro[ced];
 
         let datosPortada = {};
         if (fb.portadas && typeof fb.portadas === 'object') {
-            const claves = Object.keys(fb.portadas);
-            for (let i = 0; i < claves.length; i++) {
-                const p = fb.portadas[claves[i]];
-                if (p && p.cedulaDocente === cedula) {
-                    datosPortada = p.datos || p;
-                    break;
-                }
+            for (const k of Object.keys(fb.portadas)) {
+                const p = fb.portadas[k];
+                if (p && p.cedulaDocente === ced) { datosPortada = p.datos || p; break; }
             }
         }
         if (!datosPortada || Object.keys(datosPortada).length === 0) {
             if (fb.portadasDatos && typeof fb.portadasDatos === 'object') {
-                const claves = Object.keys(fb.portadasDatos);
-                for (let i = 0; i < claves.length; i++) {
-                    const p = fb.portadasDatos[claves[i]];
-                    if (p && p.datos) {
-                        if (claves[i].startsWith((cedula || '') + '|')) {
-                            datosPortada = p.datos;
-                            break;
-                        }
-                    }
+                for (const k of Object.keys(fb.portadasDatos)) {
+                    const p = fb.portadasDatos[k];
+                    if (p && p.datos && k.startsWith((ced || '') + '|')) { datosPortada = p.datos; break; }
                 }
             }
         }
 
         let nombreDocente = datosDocente.nombreDocente || datosDocente.nombre || '';
-        if (!nombreDocente && typeof AuthSystem !== 'undefined' && cedula) {
-            try {
-                const n = AuthSystem.obtenerNombreDocente(cedula);
-                if (n) nombreDocente = n;
-            } catch (e) {}
+        if (!nombreDocente && typeof AuthSystem !== 'undefined' && ced) {
+            try { const n = AuthSystem.obtenerNombreDocente(ced); if (n) nombreDocente = n; } catch (e) {}
         }
 
-        const grupo = obtenerGrupoActual();
-
-        var mapaCampos = {
-            'campoSeccion': grupo.seccion || datosPortada.seccion || datosDocente.seccion || '',
+        const g = obtenerGrupoActual();
+        const mapa = {
+            'campoSeccion': g.seccion || datosPortada.seccion || datosDocente.seccion || '',
             'campoDocente': nombreDocente,
             'campoCentroEducativo': datosCentro.centroEducativo || datosCentro.centro || datosPortada.centro || datosDocente.centroEducativo || '',
             'campoCodigoCentro': datosCentro.codigoCentro || datosCentro.codigo || datosPortada.codigo || datosDocente.codigoCentro || '',
-            'campoTanda': grupo.tanda || datosPortada.tanda || datosDocente.tanda || '',
+            'campoTanda': g.tanda || datosPortada.tanda || datosDocente.tanda || '',
             'campoDistritoEducativo': datosCentro.distrito || datosCentro.distritoEducativo || datosPortada.distrito || '',
             'campoRegionalEducacion': datosCentro.regional || datosCentro.regionalEducacion || datosPortada.regional || ''
         };
 
-        Object.keys(mapaCampos).forEach(function(idCampo) {
-            var valor = mapaCampos[idCampo];
-            if (valor) {
-                var input = document.getElementById(idCampo);
-                if (input) input.value = String(valor).toUpperCase();
-            }
+        Object.keys(mapa).forEach(id => {
+            const v = mapa[id];
+            if (v) { const el = document.getElementById(id); if (el) el.value = String(v).toUpperCase(); }
         });
 
-        sincronizarAnioEscolar(datosPortada.anioInicio && datosPortada.anioFin
-            ? `${datosPortada.anioInicio}-${datosPortada.anioFin}`
-            : (datosCentro.anioEscolar || datosDocente.anioEscolar || ''));
-    } catch (e) {
-        console.error('❌ Error al sincronizar datos:', e);
-    }
+        sincronizarAnioEscolar(
+            datosPortada.anioInicio && datosPortada.anioFin
+                ? `${datosPortada.anioInicio}-${datosPortada.anioFin}`
+                : (datosCentro.anioEscolar || datosDocente.anioEscolar || '')
+        );
+    } catch (e) { console.error('❌ Error sincronizando datos:', e); }
 }
 
-function sincronizarAnioEscolar(anioEscolar) {
-    if (!anioEscolar) return;
-
-    var partes = String(anioEscolar).split('-');
-    if (partes.length !== 2) return;
-
-    var ultimos1 = partes[0].trim().slice(-2);
-    var ultimos2 = partes[1].trim().slice(-2);
-
-    var seccionAnio = document.querySelector('.anio-escolar');
-    if (!seccionAnio) return;
-
-    var inputsAnio = seccionAnio.querySelectorAll('input');
-    if (inputsAnio.length >= 1) inputsAnio[0].value = ultimos1;
-    if (inputsAnio.length >= 2) inputsAnio[1].value = ultimos2;
+function sincronizarAnioEscolar(anio) {
+    if (!anio) return;
+    const p = String(anio).split('-');
+    if (p.length !== 2) return;
+    const u1 = p[0].trim().slice(-2), u2 = p[1].trim().slice(-2);
+    const sec = document.querySelector('.anio-escolar');
+    if (!sec) return;
+    const ins = sec.querySelectorAll('input');
+    if (ins.length >= 1) ins[0].value = u1;
+    if (ins.length >= 2) ins[1].value = u2;
 }
 
 function aplicarDatosCentroAlBoletin() {
     try {
         const fb = _datosFirebaseLocal || window.__datosFirebase || {};
-        const cedula = _cedulaDocenteActiva;
-
-        let datos = null;
-        if (cedula && fb.datosCentro && fb.datosCentro[cedula]) {
-            datos = fb.datosCentro[cedula];
-        }
-
-        if (!datos) return;
-
-        if (datos.provincia) {
-            var campo = document.getElementById('campoProvincia');
-            if (campo) campo.value = String(datos.provincia).toUpperCase();
-        }
-        if (datos.municipio) {
-            var campo = document.getElementById('campoMunicipio');
-            if (campo) campo.value = String(datos.municipio).toUpperCase();
-        }
-        if (datos.telefono || datos.telefonoCentro) {
-            var campo = document.getElementById('campoTelefonoCentro');
-            if (campo) campo.value = datos.telefono || datos.telefonoCentro;
-        }
-    } catch (e) {
-        console.error('❌ Error al aplicar datos del centro:', e);
-    }
+        const ced = _cedulaDocenteActiva;
+        const d = (ced && fb.datosCentro && fb.datosCentro[ced]) || null;
+        if (!d) return;
+        if (d.provincia) { const c = document.getElementById('campoProvincia'); if (c) c.value = String(d.provincia).toUpperCase(); }
+        if (d.municipio) { const c = document.getElementById('campoMunicipio'); if (c) c.value = String(d.municipio).toUpperCase(); }
+        if (d.telefono || d.telefonoCentro) { const c = document.getElementById('campoTelefonoCentro'); if (c) c.value = d.telefono || d.telefonoCentro; }
+    } catch (e) { console.error('❌ Error datos centro:', e); }
 }
 
 function aplicarClaseGrado() {
-    var elementos = document.querySelectorAll('.page, .document-wrapper');
-    for (var i = 0; i < elementos.length; i++) {
-        var el = elementos[i];
-        el.classList.remove('grado-1', 'grado-2', 'grado-3', 'grado-4', 'grado-5', 'grado-6');
-    }
-
-    var wrapper = document.querySelector('.document-wrapper');
-    var pages = document.querySelectorAll('.page');
-
-    if (wrapper) wrapper.classList.add('grado-' + currentGrade);
-    for (var j = 0; j < pages.length; j++) {
-        pages[j].classList.add('grado-' + currentGrade);
-    }
+    document.querySelectorAll('.page, .document-wrapper').forEach(el => {
+        el.classList.remove('grado-1','grado-2','grado-3','grado-4','grado-5','grado-6');
+    });
+    const w = document.querySelector('.document-wrapper');
+    if (w) w.classList.add('grado-' + currentGrade);
+    document.querySelectorAll('.page').forEach(p => p.classList.add('grado-' + currentGrade));
 }
 
 // ====================================================================
-// GENERACIÓN DE ELEMENTOS DOM
+// DOM
 // ====================================================================
 function generarFirmaPeriodos() {
-    var contenedor = document.getElementById('firmaPeriodos');
-    if (!contenedor) return;
-
-    contenedor.innerHTML = '';
-    var periodos = ['Ago-Sept-Oct', 'Nov-Dic-Ene', 'Feb-Mar', 'Abr-May-Jun'];
-
-    for (var i = 0; i < periodos.length; i++) {
-        var linea = document.createElement('div');
-        linea.className = 'periodo-linea';
-        linea.innerHTML = '<span>' + periodos[i] + '</span><div class="linea"><input type="text" placeholder=""></div>';
-        contenedor.appendChild(linea);
-    }
+    const c = document.getElementById('firmaPeriodos');
+    if (!c) return;
+    c.innerHTML = '';
+    ['Ago-Sept-Oct','Nov-Dic-Ene','Feb-Mar','Abr-May-Jun'].forEach(per => {
+        const d = document.createElement('div');
+        d.className = 'periodo-linea';
+        d.innerHTML = `<span>${per}</span><div class="linea"><input type="text" placeholder=""></div>`;
+        c.appendChild(d);
+    });
 }
 
 function generarLineasAvance() {
-    var contenedor = document.getElementById('avanceLineas');
-    if (!contenedor) return;
-
-    contenedor.innerHTML = '';
-    for (var i = 0; i < 12; i++) {
-        var linea = document.createElement('div');
-        linea.className = 'avance-linea';
-        linea.innerHTML = '<input type="text" placeholder="">';
-        contenedor.appendChild(linea);
+    const c = document.getElementById('avanceLineas');
+    if (!c) return;
+    c.innerHTML = '';
+    for (let i = 0; i < 12; i++) {
+        const d = document.createElement('div');
+        d.className = 'avance-linea';
+        d.innerHTML = '<input type="text" placeholder="">';
+        c.appendChild(d);
     }
 }
 
 function generarObservacionesLineas() {
-    var contenedor = document.getElementById('observacionesLineas');
-    if (!contenedor) return;
-
-    contenedor.innerHTML = '';
-    for (var i = 0; i < 12; i++) {
-        var linea = document.createElement('div');
-        linea.className = 'observaciones-linea';
-        linea.innerHTML = '<input type="text" placeholder="">';
-        contenedor.appendChild(linea);
+    const c = document.getElementById('observacionesLineas');
+    if (!c) return;
+    c.innerHTML = '';
+    for (let i = 0; i < 12; i++) {
+        const d = document.createElement('div');
+        d.className = 'observaciones-linea';
+        d.innerHTML = '<input type="text" placeholder="">';
+        c.appendChild(d);
     }
 }
 
 function generarCamposInfo() {
-    var contenedor = document.getElementById('camposInfo');
-    if (!contenedor) return;
-
-    contenedor.innerHTML = '';
-
-    var campos = [
-        { tipo: 'dos', label1: 'Sección:', id1: 'campoSeccion', label2: 'Número de orden:', id2: 'campoNumeroOrden' },
-        { tipo: 'uno', label: 'Nombre(s):', id: 'campoNombres' },
-        { tipo: 'uno', label: 'Apellido(s):', id: 'campoApellidos' },
-        { tipo: 'uno', label: 'ID estudiante', labelExtra: '(Número de identificación SIGERD):', id: 'campoIdEstudiante' },
-        { tipo: 'uno', label: 'Docente:', id: 'campoDocente' },
-        { tipo: 'uno', label: 'Centro educativo:', id: 'campoCentroEducativo' },
-        { tipo: 'uno', label: 'Código del centro:', id: 'campoCodigoCentro' },
-        { tipo: 'uno', label: 'Tanda:', id: 'campoTanda' },
-        { tipo: 'uno', label: 'Teléfono del centro:', id: 'campoTelefonoCentro' },
-        { tipo: 'uno', label: 'Distrito educativo:', id: 'campoDistritoEducativo' },
-        { tipo: 'uno', label: 'Regional de educación:', id: 'campoRegionalEducacion' },
-        { tipo: 'uno', label: 'Provincia:', id: 'campoProvincia' },
-        { tipo: 'uno', label: 'Municipio:', id: 'campoMunicipio' }
+    const c = document.getElementById('camposInfo');
+    if (!c) return;
+    c.innerHTML = '';
+    const campos = [
+        { tipo:'dos', l1:'Sección:', id1:'campoSeccion', l2:'Número de orden:', id2:'campoNumeroOrden' },
+        { tipo:'uno', l:'Nombre(s):', id:'campoNombres' },
+        { tipo:'uno', l:'Apellido(s):', id:'campoApellidos' },
+        { tipo:'uno', l:'ID estudiante', lExtra:'(Número de identificación SIGERD):', id:'campoIdEstudiante' },
+        { tipo:'uno', l:'Docente:', id:'campoDocente' },
+        { tipo:'uno', l:'Centro educativo:', id:'campoCentroEducativo' },
+        { tipo:'uno', l:'Código del centro:', id:'campoCodigoCentro' },
+        { tipo:'uno', l:'Tanda:', id:'campoTanda' },
+        { tipo:'uno', l:'Teléfono del centro:', id:'campoTelefonoCentro' },
+        { tipo:'uno', l:'Distrito educativo:', id:'campoDistritoEducativo' },
+        { tipo:'uno', l:'Regional de educación:', id:'campoRegionalEducacion' },
+        { tipo:'uno', l:'Provincia:', id:'campoProvincia' },
+        { tipo:'uno', l:'Municipio:', id:'campoMunicipio' }
     ];
-
-    for (var i = 0; i < campos.length; i++) {
-        var campo = campos[i];
-        var row = document.createElement('div');
-
-        if (campo.tipo === 'dos') {
+    campos.forEach(cp => {
+        const row = document.createElement('div');
+        if (cp.tipo === 'dos') {
             row.className = 'campo-row dos-campos';
-
-            var group1 = document.createElement('div');
-            group1.className = 'campo-group';
-            group1.innerHTML = '<label>' + campo.label1 + '</label><div class="campo-linea"><input type="text" id="' + campo.id1 + '" placeholder=""></div>';
-
-            var group2 = document.createElement('div');
-            group2.className = 'campo-group';
-            group2.innerHTML = '<label>' + campo.label2 + '</label><div class="campo-linea"><input type="text" id="' + campo.id2 + '" placeholder="" readonly style="background:#f0f0f0; font-weight:bold;"></div>';
-
-            row.appendChild(group1);
-            row.appendChild(group2);
+            const g1 = document.createElement('div'); g1.className = 'campo-group';
+            g1.innerHTML = `<label>${cp.l1}</label><div class="campo-linea"><input type="text" id="${cp.id1}" placeholder=""></div>`;
+            const g2 = document.createElement('div'); g2.className = 'campo-group';
+            g2.innerHTML = `<label>${cp.l2}</label><div class="campo-linea"><input type="text" id="${cp.id2}" placeholder="" readonly style="background:#f0f0f0; font-weight:bold;"></div>`;
+            row.appendChild(g1); row.appendChild(g2);
         } else {
             row.className = 'campo-row';
-
-            var labelHTML = '<label>' + campo.label + '</label>';
-            if (campo.labelExtra) labelHTML += '<span class="label-extra">' + campo.labelExtra + '</span>';
-
-            row.innerHTML = labelHTML + '<div class="campo-linea"><input type="text" id="' + campo.id + '" placeholder=""></div>';
+            let lh = `<label>${cp.l}</label>`;
+            if (cp.lExtra) lh += `<span class="label-extra">${cp.lExtra}</span>`;
+            row.innerHTML = `${lh}<div class="campo-linea"><input type="text" id="${cp.id}" placeholder=""></div>`;
         }
-
-        contenedor.appendChild(row);
-    }
+        c.appendChild(row);
+    });
 }
 
 function generarTablaDesempeno() {
-    var contenedor = document.getElementById('tablaDesempenoContainer');
-    if (!contenedor) {
-        console.warn('⚠️ No existe #tablaDesempenoContainer en el DOM.');
-        return;
-    }
-
-    if (currentGrade <= 2) {
-        generarTabla1ro2do(contenedor);
-    } else {
-        generarTabla3ro6to(contenedor);
-    }
-
-    setTimeout(function() {
-        aplicarMayusculasACamposDinamicos();
-    }, 100);
+    const cont = document.getElementById('tablaDesempenoContainer');
+    if (!cont) { console.warn('⚠️ #tablaDesempenoContainer no existe.'); return; }
+    if (currentGrade <= 2) generarTabla1ro2do(cont); else generarTabla3ro6to(cont);
+    setTimeout(aplicarMayusculasACamposDinamicos, 100);
 }
 
-function generarTabla1ro2do(contenedor) {
-    var areas = [
-        'Lengua Española', 'Matemática', 'Ciencias Sociales', 'Ciencias de la Naturaleza',
-        'Educación Física', 'Formación Integral, Humana y Religiosa', 'Educación Artística'
-    ];
+function generarTabla1ro2do(cont) {
+    const areas = ['Lengua Española','Matemática','Ciencias Sociales','Ciencias de la Naturaleza','Educación Física','Formación Integral, Humana y Religiosa','Educación Artística'];
+    let h = '<table class="tabla-1ro-2do"><thead><tr>';
+    h += '<th colspan="2" class="competencia-header">COMPETENCIAS FUNDAMENTALES</th>';
+    h += '<th colspan="4" class="competencia-header">Comunicativa</th>';
+    h += '<th colspan="4" class="competencia-header">Pensamiento Lógico, Creativo y Crítico; Resolución de Problemas; Científica y Tecnológica</th>';
+    h += '<th colspan="4" class="competencia-header">Ética y Ciudadana; Desarrollo Personal y Espiritual; Ambiental y de la Salud</th>';
+    h += '<th colspan="3" class="calif-final-header">Calificación final por competencia</th>';
+    h += '<th rowspan="2" class="th-vertical">Calificación<br>final del área</th>';
+    h += '<th rowspan="2" class="th-vertical-ultima">Calificación<br>recuperación final</th>';
+    h += '</tr><tr><th colspan="2" class="periodo-header">PERÍODOS</th>';
+    for (let p = 1; p <= 4; p++) h += `<th>P${p}</th>`;
+    for (let p = 1; p <= 4; p++) h += `<th>P${p}</th>`;
+    for (let p = 1; p <= 4; p++) h += `<th>P${p}</th>`;
+    h += '<th>C1</th><th>C2</th><th>C3</th></tr></thead><tbody>';
 
-    var html = '<table class="tabla-1ro-2do"><thead><tr>';
-    html += '<th colspan="2" class="competencia-header">COMPETENCIAS FUNDAMENTALES</th>';
-    html += '<th colspan="4" class="competencia-header">Comunicativa</th>';
-    html += '<th colspan="4" class="competencia-header">Pensamiento Lógico, Creativo y Crítico; Resolución de Problemas; Científica y Tecnológica</th>';
-    html += '<th colspan="4" class="competencia-header">Ética y Ciudadana; Desarrollo Personal y Espiritual; Ambiental y de la Salud</th>';
-    html += '<th colspan="3" class="calif-final-header">Calificación final por competencia</th>';
-    html += '<th rowspan="2" class="th-vertical">Calificación<br>final del área</th>';
-    html += '<th rowspan="2" class="th-vertical-ultima">Calificación<br>recuperación final</th>';
-    html += '</tr><tr>';
-    html += '<th colspan="2" class="periodo-header">PERÍODOS</th>';
-
-    for (var p = 1; p <= 4; p++) html += '<th>P' + p + '</th>';
-    for (var p = 1; p <= 4; p++) html += '<th>P' + p + '</th>';
-    for (var p = 1; p <= 4; p++) html += '<th>P' + p + '</th>';
-
-    html += '<th>C1</th><th>C2</th><th>C3</th></tr></thead><tbody>';
-
-    for (var i = 0; i < areas.length; i++) {
-        var area = areas[i];
-        var materiaIndex = i + 1;
-
-        html += '<tr>';
-        if (i === 0) html += '<td class="area-label-cell" rowspan="' + areas.length + '">ÁREAS CURRICULARES</td>';
-        html += '<td class="area-nombre">' + area + '</td>';
-
-        for (var p = 1; p <= 4; p++) {
-            var claseExtra = (p === 4) ? ' borde-grueso-derecha' : '';
-            html += '<td class="celda-vacia' + claseExtra + '"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c1_p' + p + '" readonly></td>';
-        }
-        for (var p = 1; p <= 4; p++) {
-            var claseExtra = (p === 4) ? ' borde-grueso-derecha' : '';
-            html += '<td class="celda-vacia' + claseExtra + '"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c2_p' + p + '" readonly></td>';
-        }
-        for (var p = 1; p <= 4; p++) {
-            var claseExtra = (p === 4) ? ' borde-grueso-derecha' : '';
-            html += '<td class="celda-vacia' + claseExtra + '"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c3_p' + p + '" readonly></td>';
-        }
-
-        for (var j = 1; j <= 3; j++) {
-            var claseExtra = (j < 3) ? ' borde-grueso-derecha' : '';
-            html += '<td class="celda-vacia calif-final-data' + claseExtra + '"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_avgc' + j + '" readonly></td>';
-        }
-
-        html += '<td class="celda-vacia calif-num-data"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_final" readonly></td>';
-        html += '<td class="celda-vacia calif-cual-data"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_recfinal" readonly></td>';
-        html += '</tr>';
-    }
-
-    html += '</tbody></table>';
-    contenedor.innerHTML = html;
+    areas.forEach((area, i) => {
+        const mi = i + 1;
+        h += '<tr>';
+        if (i === 0) h += `<td class="area-label-cell" rowspan="${areas.length}">ÁREAS CURRICULARES</td>`;
+        h += `<td class="area-nombre">${area}</td>`;
+        for (let p = 1; p <= 4; p++) h += `<td class="celda-vacia${p===4?' borde-grueso-derecha':''}"><input type="text" class="input-calificacion" id="bol_m${mi}_c1_p${p}" readonly></td>`;
+        for (let p = 1; p <= 4; p++) h += `<td class="celda-vacia${p===4?' borde-grueso-derecha':''}"><input type="text" class="input-calificacion" id="bol_m${mi}_c2_p${p}" readonly></td>`;
+        for (let p = 1; p <= 4; p++) h += `<td class="celda-vacia${p===4?' borde-grueso-derecha':''}"><input type="text" class="input-calificacion" id="bol_m${mi}_c3_p${p}" readonly></td>`;
+        for (let j = 1; j <= 3; j++) h += `<td class="celda-vacia calif-final-data${j<3?' borde-grueso-derecha':''}"><input type="text" class="input-calificacion" id="bol_m${mi}_avgc${j}" readonly></td>`;
+        h += `<td class="celda-vacia calif-num-data"><input type="text" class="input-calificacion" id="bol_m${mi}_final" readonly></td>`;
+        h += `<td class="celda-vacia calif-cual-data"><input type="text" class="input-calificacion" id="bol_m${mi}_recfinal" readonly></td></tr>`;
+    });
+    h += '</tbody></table>';
+    cont.innerHTML = h;
 }
 
-function generarTabla3ro6to(contenedor) {
-    var areas;
-    if (currentGrade >= 4) {
-        areas = ['Lengua Española', 'Matemática', 'Ciencias Sociales', 'Ciencias de la Naturaleza',
-                 'Lenguas Extranjeras (Inglés)', 'Educación Física', 'Formación Integral Humana y Religiosa', 'Educación Artística'];
-    } else {
-        areas = ['Lengua Española', 'Matemática', 'Ciencias Sociales', 'Ciencias de la Naturaleza',
-                 'Educación Física', 'Formación Integral, Humana y Religiosa', 'Educación Artística'];
-    }
+function generarTabla3ro6to(cont) {
+    const areas = (currentGrade >= 4)
+        ? ['Lengua Española','Matemática','Ciencias Sociales','Ciencias de la Naturaleza','Lenguas Extranjeras (Inglés)','Educación Física','Formación Integral Humana y Religiosa','Educación Artística']
+        : ['Lengua Española','Matemática','Ciencias Sociales','Ciencias de la Naturaleza','Educación Física','Formación Integral, Humana y Religiosa','Educación Artística'];
 
-    var html = '<table class="tabla-3ro-6to"><thead><tr>';
-    html += '<th colspan="2" class="competencia-header">COMPETENCIAS FUNDAMENTALES</th>';
-    html += '<th colspan="8" class="competencia-header">Comunicativa</th>';
-    html += '<th colspan="8" class="competencia-header">Pensamiento Lógico, Creativo y Crítico; Resolución de Problemas; Científica y Tecnológica</th>';
-    html += '<th colspan="8" class="competencia-header">Ética y Ciudadana; Desarrollo Personal y Espiritual; Ambiental y de la Salud</th>';
-    html += '<th colspan="3" class="calif-final-header">Calificación final por competencia</th>';
-    html += '<th rowspan="2" class="th-vertical">Calificación<br>final del área</th>';
-    html += '<th rowspan="2" class="th-vertical">Calificación<br>recuperación final</th>';
-    html += '<th rowspan="2" class="th-vertical-ultima">Calificación<br>recuperación especial</th>';
-    html += '</tr><tr>';
-    html += '<th colspan="2" class="periodo-header">PERÍODOS</th>';
+    let h = '<table class="tabla-3ro-6to"><thead><tr>';
+    h += '<th colspan="2" class="competencia-header">COMPETENCIAS FUNDAMENTALES</th>';
+    h += '<th colspan="8" class="competencia-header">Comunicativa</th>';
+    h += '<th colspan="8" class="competencia-header">Pensamiento Lógico, Creativo y Crítico; Resolución de Problemas; Científica y Tecnológica</th>';
+    h += '<th colspan="8" class="competencia-header">Ética y Ciudadana; Desarrollo Personal y Espiritual; Ambiental y de la Salud</th>';
+    h += '<th colspan="3" class="calif-final-header">Calificación final por competencia</th>';
+    h += '<th rowspan="2" class="th-vertical">Calificación<br>final del área</th>';
+    h += '<th rowspan="2" class="th-vertical">Calificación<br>recuperación final</th>';
+    h += '<th rowspan="2" class="th-vertical-ultima">Calificación<br>recuperación especial</th>';
+    h += '</tr><tr><th colspan="2" class="periodo-header">PERÍODOS</th>';
+    for (let c = 0; c < 3; c++) for (let p = 1; p <= 4; p++) h += `<th>P${p}</th><th class="rp-cell-header">RP${p}</th>`;
+    h += '<th>C1</th><th>C2</th><th>C3</th></tr></thead><tbody>';
 
-    for (var c = 0; c < 3; c++) {
-        for (var p = 1; p <= 4; p++) {
-            html += '<th>P' + p + '</th>';
-            html += '<th class="rp-cell-header">RP' + p + '</th>';
+    areas.forEach((area, i) => {
+        const mi = i + 1;
+        h += '<tr>';
+        if (i === 0) h += `<td class="area-label-cell" rowspan="${areas.length}">ÁREAS CURRICULARES</td>`;
+        h += `<td class="area-nombre">${area}</td>`;
+        for (let p = 1; p <= 4; p++) {
+            h += `<td class="celda-vacia"><input type="text" class="input-calificacion" id="bol_m${mi}_c1_p${p}" readonly></td>`;
+            h += `<td class="celda-vacia${p===4?' borde-grueso-derecha':''}"><input type="text" class="input-calificacion" id="bol_m${mi}_c1_rp${p}" readonly style="background:#fce8e6;"></td>`;
         }
-    }
-
-    html += '<th>C1</th><th>C2</th><th>C3</th></tr></thead><tbody>';
-
-    for (var i = 0; i < areas.length; i++) {
-        var area = areas[i];
-        var materiaIndex = i + 1;
-
-        html += '<tr>';
-        if (i === 0) html += '<td class="area-label-cell" rowspan="' + areas.length + '">ÁREAS CURRICULARES</td>';
-        html += '<td class="area-nombre">' + area + '</td>';
-
-        for (var p = 1; p <= 4; p++) {
-            html += '<td class="celda-vacia"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c1_p' + p + '" readonly></td>';
-            var claseRP = (p === 4) ? ' borde-grueso-derecha' : '';
-            html += '<td class="celda-vacia' + claseRP + '"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c1_rp' + p + '" readonly style="background:#fce8e6;"></td>';
+        for (let p = 1; p <= 4; p++) {
+            h += `<td class="celda-vacia"><input type="text" class="input-calificacion" id="bol_m${mi}_c2_p${p}" readonly></td>`;
+            h += `<td class="celda-vacia${p===4?' borde-grueso-derecha':''}"><input type="text" class="input-calificacion" id="bol_m${mi}_c2_rp${p}" readonly style="background:#fce8e6;"></td>`;
         }
-        for (var p = 1; p <= 4; p++) {
-            html += '<td class="celda-vacia"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c2_p' + p + '" readonly></td>';
-            var claseRP = (p === 4) ? ' borde-grueso-derecha' : '';
-            html += '<td class="celda-vacia' + claseRP + '"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c2_rp' + p + '" readonly style="background:#fce8e6;"></td>';
+        for (let p = 1; p <= 4; p++) {
+            h += `<td class="celda-vacia"><input type="text" class="input-calificacion" id="bol_m${mi}_c3_p${p}" readonly></td>`;
+            h += `<td class="celda-vacia${p===4?' borde-grueso-derecha':''}"><input type="text" class="input-calificacion" id="bol_m${mi}_c3_rp${p}" readonly style="background:#fce8e6;"></td>`;
         }
-        for (var p = 1; p <= 4; p++) {
-            html += '<td class="celda-vacia"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c3_p' + p + '" readonly></td>';
-            var claseRP = (p === 4) ? ' borde-grueso-derecha' : '';
-            html += '<td class="celda-vacia' + claseRP + '"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_c3_rp' + p + '" readonly style="background:#fce8e6;"></td>';
-        }
-
-        for (var j = 1; j <= 3; j++) {
-            var claseExtra = (j < 3) ? ' borde-grueso-derecha' : '';
-            html += '<td class="celda-vacia calif-final-data' + claseExtra + '"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_avgc' + j + '" readonly></td>';
-        }
-
-        html += '<td class="celda-vacia calif-num-data"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_final" readonly></td>';
-        html += '<td class="celda-vacia calif-cual-data"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_recfinal" readonly></td>';
-        html += '<td class="celda-vacia calif-cual-data"><input type="text" class="input-calificacion" id="bol_m' + materiaIndex + '_recespecial" readonly></td>';
-        html += '</tr>';
-    }
-
-    html += '</tbody></table>';
-    contenedor.innerHTML = html;
+        for (let j = 1; j <= 3; j++) h += `<td class="celda-vacia calif-final-data${j<3?' borde-grueso-derecha':''}"><input type="text" class="input-calificacion" id="bol_m${mi}_avgc${j}" readonly></td>`;
+        h += `<td class="celda-vacia calif-num-data"><input type="text" class="input-calificacion" id="bol_m${mi}_final" readonly></td>`;
+        h += `<td class="celda-vacia calif-cual-data"><input type="text" class="input-calificacion" id="bol_m${mi}_recfinal" readonly></td>`;
+        h += `<td class="celda-vacia calif-cual-data"><input type="text" class="input-calificacion" id="bol_m${mi}_recespecial" readonly></td></tr>`;
+    });
+    h += '</tbody></table>';
+    cont.innerHTML = h;
 }
 
 function generarObservaciones() {
-    var contenedor = document.getElementById('observacionesContainer');
-    if (!contenedor) return;
-
-    var periodos = ['P1', 'P2', 'P3', 'P4'];
-    var html = '';
-
-    if (currentGrade <= 2) {
-        html += '<div class="observaciones-section-1ro-2do">';
-        html += '<div class="observaciones-label-1ro-2do">OBSERVACIONES</div>';
-        html += '<table class="observaciones-tabla-1ro-2do">';
-    } else {
-        html += '<div class="observaciones-section-3ro-6to">';
-        html += '<div class="observaciones-label-3ro-6to">OBSERVACIONES</div>';
-        html += '<table class="observaciones-tabla-3ro-6to">';
-    }
-
-    for (var i = 0; i < periodos.length; i++) {
-        html += '<tr>';
-        html += '<td class="obs-label">' + periodos[i] + '</td>';
-        html += '<td><input type="text" class="input-observacion" placeholder="" id="obs_' + periodos[i] + '"></td>';
-        html += '</tr>';
-    }
-
-    html += '</table></div>';
-    contenedor.innerHTML = html;
-
-    setTimeout(function() { aplicarMayusculasACamposDinamicos(); }, 100);
+    const c = document.getElementById('observacionesContainer');
+    if (!c) return;
+    const ps = ['P1','P2','P3','P4'];
+    let h = '';
+    if (currentGrade <= 2) h += '<div class="observaciones-section-1ro-2do"><div class="observaciones-label-1ro-2do">OBSERVACIONES</div><table class="observaciones-tabla-1ro-2do">';
+    else h += '<div class="observaciones-section-3ro-6to"><div class="observaciones-label-3ro-6to">OBSERVACIONES</div><table class="observaciones-tabla-3ro-6to">';
+    ps.forEach(p => { h += `<tr><td class="obs-label">${p}</td><td><input type="text" class="input-observacion" placeholder="" id="obs_${p}"></td></tr>`; });
+    h += '</table></div>';
+    c.innerHTML = h;
+    setTimeout(aplicarMayusculasACamposDinamicos, 100);
 }
 
 function generarAsistencia() {
-    var contenedor = document.getElementById('asistenciaContainer');
-    if (!contenedor) return;
-
-    var periodos = ['P1', 'P2', 'P3', 'P4'];
-    var html = '<div class="asistencia-box">';
-    html += '<h4>Resumen de asistencia del/la estudiante</h4>';
-    html += '<table class="asistencia-tabla">';
-    html += '<thead>';
-    html += '<tr>';
-    html += '<th rowspan="2">Períodos</th>';
-    html += '<th rowspan="2">Asistencia</th>';
-    html += '<th rowspan="2">Ausencia</th>';
-    html += '<th colspan="2">% de Anual</th>';
-    html += '</tr>';
-    html += '<tr><th>Asistencia</th><th>Ausencia</th></tr>';
-    html += '</thead>';
-    html += '<tbody>';
-
-    for (var i = 0; i < periodos.length; i++) {
-        html += '<tr>';
-        html += '<td class="asistencia-celda-periodo">' + periodos[i] + '</td>';
-        html += '<td><input type="text" class="input-asistencia" placeholder=""></td>';
-        html += '<td><input type="text" class="input-asistencia" placeholder=""></td>';
-
-        if (i === 0) {
-            html += '<td rowspan="4"><input type="text" class="input-asistencia" placeholder=""></td>';
-            html += '<td rowspan="4"><input type="text" class="input-asistencia" placeholder=""></td>';
-        }
-
-        html += '</tr>';
-    }
-
-    html += '</tbody></table></div>';
-    contenedor.innerHTML = html;
-
-    setTimeout(function() { aplicarMayusculasACamposDinamicos(); }, 100);
+    const c = document.getElementById('asistenciaContainer');
+    if (!c) return;
+    const ps = ['P1','P2','P3','P4'];
+    let h = '<div class="asistencia-box"><h4>Resumen de asistencia del/la estudiante</h4><table class="asistencia-tabla">';
+    h += '<thead><tr><th rowspan="2">Períodos</th><th rowspan="2">Asistencia</th><th rowspan="2">Ausencia</th><th colspan="2">% de Anual</th></tr>';
+    h += '<tr><th>Asistencia</th><th>Ausencia</th></tr></thead><tbody>';
+    ps.forEach((p, i) => {
+        h += `<tr><td class="asistencia-celda-periodo">${p}</td><td><input type="text" class="input-asistencia"></td><td><input type="text" class="input-asistencia"></td>`;
+        if (i === 0) h += `<td rowspan="4"><input type="text" class="input-asistencia"></td><td rowspan="4"><input type="text" class="input-asistencia"></td>`;
+        h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    c.innerHTML = h;
+    setTimeout(aplicarMayusculasACamposDinamicos, 100);
 }
 
 function generarLeyenda() {
-    var contenedor = document.getElementById('leyendaContainer');
-    if (!contenedor) return;
-
-    var items = [
-        { codigo: 'P1', texto: 'Período 1' },
-        { codigo: 'P2', texto: 'Período 2' },
-        { codigo: 'P3', texto: 'Período 3' },
-        { codigo: 'P4', texto: 'Período 4' }
+    const c = document.getElementById('leyendaContainer');
+    if (!c) return;
+    const items = [
+        {codigo:'P1',texto:'Período 1'},{codigo:'P2',texto:'Período 2'},
+        {codigo:'P3',texto:'Período 3'},{codigo:'P4',texto:'Período 4'}
     ];
-
     if (currentGrade >= 3) {
-        items.push(
-            { codigo: 'RP1', texto: 'Recuperación pedagógica 1' },
-            { codigo: 'RP2', texto: 'Recuperación pedagógica 2' },
-            { codigo: 'RP3', texto: 'Recuperación pedagógica 3' },
-            { codigo: 'RP4', texto: 'Recuperación pedagógica 4' }
-        );
+        items.push({codigo:'RP1',texto:'Recuperación pedagógica 1'},{codigo:'RP2',texto:'Recuperación pedagógica 2'},
+                   {codigo:'RP3',texto:'Recuperación pedagógica 3'},{codigo:'RP4',texto:'Recuperación pedagógica 4'});
     }
+    items.push({codigo:'C1',texto:'Competencia 1'},{codigo:'C2',texto:'Competencia 2'},{codigo:'C3',texto:'Competencia 3'});
 
-    items.push(
-        { codigo: 'C1', texto: 'Competencia 1' },
-        { codigo: 'C2', texto: 'Competencia 2' },
-        { codigo: 'C3', texto: 'Competencia 3' }
-    );
-
-    var html = '<div class="leyenda-box">';
-    html += '<h4>Leyenda:</h4>';
-    html += '<div class="leyenda-items-container">';
-
-    for (var i = 0; i < items.length; i++) {
-        var item = items[i];
-        html += '<div class="leyenda-item">';
-        html += '<div class="icono">' + item.codigo + '</div>';
-        html += '<span>' + item.texto + '</span>';
-        html += '</div>';
-    }
-
-    html += '</div></div>';
-    contenedor.innerHTML = html;
+    let h = '<div class="leyenda-box"><h4>Leyenda:</h4><div class="leyenda-items-container">';
+    items.forEach(it => { h += `<div class="leyenda-item"><div class="icono">${it.codigo}</div><span>${it.texto}</span></div>`; });
+    h += '</div></div>';
+    c.innerHTML = h;
 }
 
 function generarEscala() {
-    var contenedor = document.getElementById('escalaContainer');
-    if (!contenedor) return;
-
-    var escalas = [
-        { rango: '89-100', descripcion: 'Evidencia que el estudiante ha alcanzado un desempeño <strong>destacado</strong> con relación a los aspectos evaluados de las competencias de cada área, durante los períodos y al finalizar el año escolar.' },
-        { rango: '77-88', descripcion: 'Evidencia que el estudiante ha logrado, en general, los aprendizajes esperados con relación a los aspectos evaluados de las competencias de cada área, durante los períodos y al finalizar el año escolar.' },
-        { rango: '65-76', descripcion: 'Evidencia que el estudiante aún se encuentra en <strong>proceso</strong> con relación a los aspectos evaluados de las competencias de cada área, durante los períodos y al finalizar el año escolar, mostrando un logro muy básico.' },
-        { rango: 'Menos de 65', descripcion: 'Evidencia que el estudiante ha alcanzado un desempeño <strong>insuficiente</strong> con relación a los aspectos evaluados de las competencias de cada área, durante los períodos y al finalizar el año escolar.' }
+    const c = document.getElementById('escalaContainer');
+    if (!c) return;
+    const esc = [
+        { rango:'89-100', desc:'Evidencia que el estudiante ha alcanzado un desempeño <strong>destacado</strong> con relación a los aspectos evaluados de las competencias de cada área, durante los períodos y al finalizar el año escolar.' },
+        { rango:'77-88', desc:'Evidencia que el estudiante ha logrado, en general, los aprendizajes esperados con relación a los aspectos evaluados de las competencias de cada área, durante los períodos y al finalizar el año escolar.' },
+        { rango:'65-76', desc:'Evidencia que el estudiante aún se encuentra en <strong>proceso</strong> con relación a los aspectos evaluados de las competencias de cada área, durante los períodos y al finalizar el año escolar, mostrando un logro muy básico.' },
+        { rango:'Menos de 65', desc:'Evidencia que el estudiante ha alcanzado un desempeño <strong>insuficiente</strong> con relación a los aspectos evaluados de las competencias de cada área, durante los períodos y al finalizar el año escolar.' }
     ];
-
-    var html = '<div class="escala-box">';
-    html += '<table class="escala-tabla">';
-    html += '<thead><tr><th>Escala numérica</th><th>Descripción</th></tr></thead>';
-    html += '<tbody>';
-
-    for (var i = 0; i < escalas.length; i++) {
-        html += '<tr>';
-        html += '<td class="rango">' + escalas[i].rango + '</td>';
-        html += '<td>' + escalas[i].descripcion + '</td>';
-        html += '</tr>';
-    }
-
-    html += '</tbody></table></div>';
-    contenedor.innerHTML = html;
+    let h = '<div class="escala-box"><table class="escala-tabla"><thead><tr><th>Escala numérica</th><th>Descripción</th></tr></thead><tbody>';
+    esc.forEach(e => { h += `<tr><td class="rango">${e.rango}</td><td>${e.desc}</td></tr>`; });
+    h += '</tbody></table></div>';
+    c.innerHTML = h;
 }
 
+// ====================================================================
+// PORTADA MULTI-RUTA
+// ====================================================================
 function generarPortadaCompleta() {
-    var contenedor = document.getElementById('portadaCompletaContainer');
-    if (!contenedor) return;
+    const cont = document.getElementById('portadaCompletaContainer');
+    if (!cont) return;
+    cont.innerHTML = '';
 
-    contenedor.innerHTML = '';
-
-    var nombresArchivos = {
-        1: '1RO_p1_recorte.png', 2: '2DO_p1_recorte.png', 3: '3RO_p1_recorte.png',
-        4: '4TO_p1_recorte.png', 5: '5TO_p1_recorte.png', 6: '6TO_p1_recorte.png'
+    const bases = ['', './', '/', 'imagenes/', './imagenes/', '/imagenes/'];
+    const mapas = {
+        1: ['1RO_p1_recorte.png','1ro_p1_recorte.png','1er_p1_recorte.png','1ER_p1_recorte.png','1_grado.png','1RO.png','1.png'],
+        2: ['2DO_p1_recorte.png','2do_p1_recorte.png','2do_grado.png','2_grado.png','2DO.png','2.png'],
+        3: ['3RO_p1_recorte.png','3ro_p1_recorte.png','3er_p1_recorte.png','3er_grado.png','3_grado.png','3RO.png','3.png'],
+        4: ['4TO_p1_recorte.png','4to_p1_recorte.png','4to_grado.png','4_grado.png','4TO.png','4.png'],
+        5: ['5TO_p1_recorte.png','5to_p1_recorte.png','5to_grado.png','5_grado.png','5TO.png','5.png'],
+        6: ['6TO_p1_recorte.png','6to_p1_recorte.png','6to_grado.png','6_grado.png','6TO.png','6.png']
     };
+    const nombres = mapas[currentGrade] || mapas[1];
+    const cands = [];
+    bases.forEach(b => nombres.forEach(n => cands.push(b + n)));
 
-    var nombreArchivo = nombresArchivos[currentGrade] || '1RO_p1_recorte.png';
-    var rutaImagen = 'imagenes/' + nombreArchivo;
-
-    var img = document.createElement('img');
-    img.src = rutaImagen;
+    const img = document.createElement('img');
     img.alt = 'Portada - ' + currentGrade + 'to Grado';
+    img.style.maxWidth = '100%';
+    let idx = 0;
 
-    img.onerror = function() {
-        this.style.display = 'none';
-        contenedor.innerHTML = '<p style="color:red; font-size:11px; text-align:center; border:1px solid red; padding:5px; background:#fff0f0;">⚠️ Imagen no encontrada: ' + rutaImagen + '</p>';
+    const probar = () => {
+        if (idx >= cands.length) {
+            img.style.display = 'none';
+            if (!cont.querySelector('.portada-error')) {
+                const p = document.createElement('p');
+                p.className = 'portada-error';
+                p.style.cssText = 'color:red; font-size:11px; text-align:center; border:1px solid red; padding:5px; background:#fff0f0;';
+                p.textContent = '⚠️ Imagen de portada no encontrada. Probé: ' + cands.slice(0, 6).join(', ') + '...';
+                cont.appendChild(p);
+            }
+            return;
+        }
+        img.src = cands[idx++];
     };
+    img.onload = () => {
+        console.log('✅ Portada cargada:', img.src);
+        const e = cont.querySelector('.portada-error'); if (e) e.remove();
+    };
+    img.onerror = probar;
 
-    contenedor.appendChild(img);
+    cont.appendChild(img);
+    probar();
 }
 
 function actualizarSegunGrado() {
@@ -3291,157 +2095,99 @@ function actualizarSegunGrado() {
 }
 
 function actualizarSituacionBox() {
-    var situacionBox = document.getElementById('situacionBox');
-    if (!situacionBox) return;
-    situacionBox.style.display = (currentGrade >= 3) ? 'block' : 'none';
+    const sb = document.getElementById('situacionBox');
+    if (sb) sb.style.display = (currentGrade >= 3) ? 'block' : 'none';
 }
 
 function actualizarCajasContenido() {
-    var avanceBox = document.getElementById('avanceBox');
-    var observacionesBox = document.getElementById('observacionesBox');
-
-    if (!avanceBox || !observacionesBox) return;
-
-    if (currentGrade <= 2) {
-        avanceBox.style.display = 'block';
-        observacionesBox.style.display = 'none';
-    } else {
-        avanceBox.style.display = 'none';
-        observacionesBox.style.display = 'block';
-    }
+    const av = document.getElementById('avanceBox');
+    const ob = document.getElementById('observacionesBox');
+    if (!av || !ob) return;
+    if (currentGrade <= 2) { av.style.display = 'block'; ob.style.display = 'none'; }
+    else { av.style.display = 'none'; ob.style.display = 'block'; }
 }
 
 // ====================================================================
 // MENSAJES
 // ====================================================================
 function mostrarMensajeGrado(texto) {
-    const anterior = document.querySelector('.mensaje-grado-flotante');
-    if (anterior) anterior.remove();
-
-    const mensaje = document.createElement('div');
-    mensaje.className = 'mensaje-grado-flotante';
-    mensaje.textContent = texto;
-
-    mensaje.style.cssText =
-        'position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px); ' +
-        'background: #d4edda; color: #155724; padding: 15px 30px; border-radius: 10px; ' +
-        'font-weight: bold; font-size: 16px; z-index: 9999; border: 3px solid #28a745; ' +
-        'box-shadow: 0 4px 20px rgba(0,0,0,0.2); transition: all 0.5s ease; opacity: 0; ' +
-        'font-family: Arial, sans-serif;';
-
-    document.body.appendChild(mensaje);
-
-    setTimeout(function() {
-        mensaje.style.transform = 'translateX(-50%) translateY(0)';
-        mensaje.style.opacity = '1';
-    }, 100);
-
-    setTimeout(function() {
-        mensaje.style.transform = 'translateX(-50%) translateY(-100px)';
-        mensaje.style.opacity = '0';
-        setTimeout(function() { mensaje.remove(); }, 500);
-    }, 3000);
+    const prev = document.querySelector('.mensaje-grado-flotante'); if (prev) prev.remove();
+    const m = document.createElement('div');
+    m.className = 'mensaje-grado-flotante';
+    m.textContent = texto;
+    m.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%) translateY(-100px);background:#d4edda;color:#155724;padding:15px 30px;border-radius:10px;font-weight:bold;font-size:16px;z-index:9999;border:3px solid #28a745;box-shadow:0 4px 20px rgba(0,0,0,0.2);transition:all 0.5s ease;opacity:0;font-family:Arial,sans-serif;';
+    document.body.appendChild(m);
+    setTimeout(() => { m.style.transform='translateX(-50%) translateY(0)'; m.style.opacity='1'; }, 100);
+    setTimeout(() => { m.style.transform='translateX(-50%) translateY(-100px)'; m.style.opacity='0'; setTimeout(() => m.remove(), 500); }, 3000);
 }
 
 function mostrarMensaje(texto, tipo) {
-    const anterior = document.querySelector('.mensaje-grado-flotante');
-    if (anterior) anterior.remove();
+    const prev = document.querySelector('.mensaje-grado-flotante'); if (prev) prev.remove();
+    const m = document.createElement('div');
+    m.className = 'mensaje-grado-flotante';
+    m.textContent = texto;
+    const c = {
+        exito:{bg:'#d4edda',b:'#28a745',t:'#155724'},
+        error:{bg:'#f8d7da',b:'#dc3545',t:'#721c24'},
+        warning:{bg:'#fff3cd',b:'#ffc107',t:'#856404'},
+        info:{bg:'#d1ecf1',b:'#17a2b8',t:'#0c5460'}
+    }[tipo] || {bg:'#d1ecf1',b:'#17a2b8',t:'#0c5460'};
 
-    const mensaje = document.createElement('div');
-    mensaje.className = 'mensaje-grado-flotante';
-    mensaje.textContent = texto;
-
-    const colores = {
-        'exito': { bg: '#d4edda', border: '#28a745', color: '#155724' },
-        'error': { bg: '#f8d7da', border: '#dc3545', color: '#721c24' },
-        'warning': { bg: '#fff3cd', border: '#ffc107', color: '#856404' },
-        'info': { bg: '#d1ecf1', border: '#17a2b8', color: '#0c5460' }
-    };
-
-    const estilo = colores[tipo] || colores['info'];
-
-    mensaje.style.cssText =
-        'position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px); ' +
-        'background: ' + estilo.bg + '; color: ' + estilo.color + '; padding: 15px 30px; ' +
-        'border-radius: 10px; font-weight: bold; font-size: 16px; z-index: 9999; ' +
-        'border: 3px solid ' + estilo.border + '; box-shadow: 0 4px 20px rgba(0,0,0,0.2); ' +
-        'transition: all 0.5s ease; opacity: 0; font-family: Arial, sans-serif;';
-
-    document.body.appendChild(mensaje);
-
-    setTimeout(function() {
-        mensaje.style.transform = 'translateX(-50%) translateY(0)';
-        mensaje.style.opacity = '1';
-    }, 100);
-
-    setTimeout(function() {
-        mensaje.style.transform = 'translateX(-50%) translateY(-100px)';
-        mensaje.style.opacity = '0';
-        setTimeout(function() { mensaje.remove(); }, 500);
-    }, 3000);
+    m.style.cssText = `position:fixed;top:20px;left:50%;transform:translateX(-50%) translateY(-100px);background:${c.bg};color:${c.t};padding:15px 30px;border-radius:10px;font-weight:bold;font-size:16px;z-index:9999;border:3px solid ${c.b};box-shadow:0 4px 20px rgba(0,0,0,0.2);transition:all 0.5s ease;opacity:0;font-family:Arial,sans-serif;`;
+    document.body.appendChild(m);
+    setTimeout(() => { m.style.transform='translateX(-50%) translateY(0)'; m.style.opacity='1'; }, 100);
+    setTimeout(() => { m.style.transform='translateX(-50%) translateY(-100px)'; m.style.opacity='0'; setTimeout(() => m.remove(), 500); }, 3000);
 }
 
 // ====================================================================
 // BOTONES
 // ====================================================================
 function configurarBotones() {
-    var btnImprimir = document.getElementById('btnImprimir');
-    var btnLimpiar = document.getElementById('btnLimpiar');
-    var btnPDF = document.getElementById('btnPDF');
-    var btnPDFSeleccionado = document.getElementById('btnPDFSeleccionado');
-    var btnSeleccionar = document.getElementById('btnSeleccionar');
-    var selector = document.getElementById('selectorEstudiante');
-    var btnAnterior = document.getElementById('btnAnterior');
-    var btnSiguiente = document.getElementById('btnSiguiente');
-    var btnReiniciarObs = document.getElementById('btnReiniciarObservaciones');
+    const btnImprimir = document.getElementById('btnImprimir');
+    const btnLimpiar = document.getElementById('btnLimpiar');
+    const btnPDF = document.getElementById('btnPDF');
+    const btnPDFSeleccionado = document.getElementById('btnPDFSeleccionado');
+    const btnSeleccionar = document.getElementById('btnSeleccionar');
+    const selector = document.getElementById('selectorEstudiante');
+    const btnAnterior = document.getElementById('btnAnterior');
+    const btnSiguiente = document.getElementById('btnSiguiente');
+    const btnReiniciarObs = document.getElementById('btnReiniciarObservaciones');
 
-    if (btnImprimir) {
-        btnImprimir.addEventListener('click', function() {
-            if (!estudianteSeleccionado) {
-                mostrarMensaje('⚠️ Seleccione un estudiante primero.', 'warning');
-                return;
-            }
-            const campoNombres = document.getElementById('campoNombres');
-            if (!campoNombres || !campoNombres.value) {
-                mostrarMensaje('⚠️ Cargue el estudiante primero.', 'warning');
-                return;
-            }
+    if (btnImprimir && !btnImprimir._bound) {
+        btnImprimir._bound = true;
+        btnImprimir.addEventListener('click', () => {
+            if (!estudianteSeleccionado) { mostrarMensaje('⚠️ Seleccione un estudiante primero.', 'warning'); return; }
+            const cN = document.getElementById('campoNombres');
+            if (!cN || !cN.value) { mostrarMensaje('⚠️ Cargue el estudiante primero.', 'warning'); return; }
             window.print();
         });
     }
-
-    if (btnLimpiar) {
-        btnLimpiar.addEventListener('click', function() {
-            if (confirm('¿Limpiar el documento? Se recargará la página.')) {
-                location.reload();
-            }
+    if (btnLimpiar && !btnLimpiar._bound) {
+        btnLimpiar._bound = true;
+        btnLimpiar.addEventListener('click', () => { if (confirm('¿Limpiar el documento? Se recargará la página.')) location.reload(); });
+    }
+    if (btnPDF && !btnPDF._bound) {
+        btnPDF._bound = true;
+        btnPDF.addEventListener('click', () => {
+            if (estudiantesLista.length === 0) { mostrarMensaje('⚠️ No hay estudiantes registrados.', 'warning'); return; }
+            if (confirm(`¿Generar PDF para todos los ${estudiantesLista.length} estudiantes?`)) generarPDFTodos();
         });
     }
-
-    if (btnPDF) {
-        btnPDF.addEventListener('click', function() {
-            if (estudiantesLista.length === 0) {
-                mostrarMensaje('⚠️ No hay estudiantes registrados.', 'warning');
-                return;
-            }
-            if (confirm(`¿Generar PDF para todos los ${estudiantesLista.length} estudiantes?`)) {
-                generarPDFTodos();
-            }
-        });
+    if (btnPDFSeleccionado && !btnPDFSeleccionado._bound) {
+        btnPDFSeleccionado._bound = true;
+        btnPDFSeleccionado.addEventListener('click', exportarPDFSeleccionadoBtn);
     }
-
-    if (btnPDFSeleccionado) btnPDFSeleccionado.addEventListener('click', exportarPDFSeleccionadoBtn);
-
-    if (btnSeleccionar) {
-        btnSeleccionar.addEventListener('click', function() {
+    if (btnSeleccionar && !btnSeleccionar._bound) {
+        btnSeleccionar._bound = true;
+        btnSeleccionar.addEventListener('click', () => {
             cargarEstudianteEnBoletin();
             actualizarIndicadorPosicion();
             actualizarBotonesFlecha();
         });
     }
-
-    if (selector) {
-        selector.addEventListener('change', function() {
+    if (selector && !selector._bound) {
+        selector._bound = true;
+        selector.addEventListener('change', () => {
             if (estudianteSeleccionado) guardarObservacionesPorPeriodo();
             actualizarInfoEstudiante();
             if (estudianteSeleccionado) {
@@ -3451,18 +2197,16 @@ function configurarBotones() {
             }
         });
     }
-
-    if (btnAnterior) btnAnterior.addEventListener('click', navegarAnterior);
-    if (btnSiguiente) btnSiguiente.addEventListener('click', navegarSiguiente);
-
-    if (btnReiniciarObs) {
-        btnReiniciarObs.addEventListener('click', function() {
+    if (btnAnterior && !btnAnterior._bound) { btnAnterior._bound = true; btnAnterior.addEventListener('click', navegarAnterior); }
+    if (btnSiguiente && !btnSiguiente._bound) { btnSiguiente._bound = true; btnSiguiente.addEventListener('click', navegarSiguiente); }
+    if (btnReiniciarObs && !btnReiniciarObs._bound) {
+        btnReiniciarObs._bound = true;
+        btnReiniciarObs.addEventListener('click', () => {
             if (confirm('⚠️ ¿Reiniciar todas las observaciones (generales y por período)?')) {
                 reiniciarObservaciones();
-                setTimeout(function() {
+                setTimeout(() => {
                     procesarObservacionesDeEstudiantes();
                     procesarObservacionesPorPeriodoCompleto();
-
                     if (estudianteSeleccionado && estudianteSeleccionado.uid) {
                         const uid = estudianteSeleccionado.uid;
                         const orden = parseInt(estudianteSeleccionado.orden, 10);
@@ -3476,101 +2220,74 @@ function configurarBotones() {
         });
     }
 
-    document.addEventListener('focusout', function(e) {
-        if (e.target.classList.contains('input-observacion')) {
-            if (estudianteSeleccionado) guardarObservacionesPorPeriodo();
-        }
-    });
-
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter' && e.target.classList.contains('input-observacion')) {
-            e.preventDefault();
-            if (estudianteSeleccionado) {
-                guardarObservacionesPorPeriodo();
-                const inputs = document.querySelectorAll('.input-observacion');
-                const currentIndex = Array.from(inputs).indexOf(e.target);
-                if (currentIndex < inputs.length - 1) inputs[currentIndex + 1].focus();
+    if (!document._boletinKeyBound) {
+        document._boletinKeyBound = true;
+        document.addEventListener('focusout', e => {
+            if (e.target.classList.contains('input-observacion') && estudianteSeleccionado) guardarObservacionesPorPeriodo();
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && e.target.classList.contains('input-observacion')) {
+                e.preventDefault();
+                if (estudianteSeleccionado) {
+                    guardarObservacionesPorPeriodo();
+                    const ins = document.querySelectorAll('.input-observacion');
+                    const i = Array.from(ins).indexOf(e.target);
+                    if (i < ins.length - 1) ins[i + 1].focus();
+                }
             }
-        }
-    });
-
-    document.addEventListener('keydown', function(e) {
-        const tag = e.target.tagName.toLowerCase();
-        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-
-        if (e.key === 'ArrowLeft') { e.preventDefault(); navegarAnterior(); }
-        else if (e.key === 'ArrowRight') { e.preventDefault(); navegarSiguiente(); }
-    });
+            const tag = e.target.tagName.toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+            if (e.key === 'ArrowLeft') { e.preventDefault(); navegarAnterior(); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); navegarSiguiente(); }
+        });
+    }
 }
 
 // ====================================================================
-// RECORRER TODAS LAS COLECCIONES DE FIREBASE
+// RECORRER TODAS LAS COLECCIONES
 // ====================================================================
 async function cargarTodasLasColeccionesDesdeFirebase() {
     try {
         console.log('🔥 [Boletín] Cargando TODAS las colecciones de Firebase...');
+        if (typeof window.cargarDatosInicialesFirebase === 'function') await window.cargarDatosInicialesFirebase();
 
-        if (typeof window.cargarDatosInicialesFirebase === 'function') {
-            await window.cargarDatosInicialesFirebase();
-        }
-
-        const esperarListo = () => new Promise(resolve => {
-            if (window.__datosFirebase && window.__datosFirebase.listo) {
-                resolve(true);
-                return;
-            }
-            let intentos = 0;
-            const interval = setInterval(() => {
-                intentos++;
-                if ((window.__datosFirebase && window.__datosFirebase.listo) || intentos > 50) {
-                    clearInterval(interval);
-                    resolve(true);
-                }
+        const esperar = () => new Promise(res => {
+            if (window.__datosFirebase && window.__datosFirebase.listo) { res(true); return; }
+            let n = 0;
+            const iv = setInterval(() => {
+                n++;
+                if ((window.__datosFirebase && window.__datosFirebase.listo) || n > 50) { clearInterval(iv); res(true); }
             }, 100);
         });
-
-        await esperarListo();
+        await esperar();
 
         _datosFirebaseLocal = window.__datosFirebase || {};
 
         if (typeof window.getDocs === 'function' && typeof window.collection === 'function' && window.db) {
-            const coleccionesRequeridas = [
-                'contrasenas', 'codigos', 'asignaciones', 'huellas',
-                'portadas', 'portadas_datos', 'configuracion_sistema',
-                'estudiantes', 'asistencia', 'evaluaciones', 'datosCentro'
-            ];
-
-            for (const nombre of coleccionesRequeridas) {
-                const yaCargada = _datosFirebaseLocal[nombre];
-                const estaVacia = !yaCargada ||
-                    (Array.isArray(yaCargada) && yaCargada.length === 0) ||
-                    (typeof yaCargada === 'object' && !Array.isArray(yaCargada) && Object.keys(yaCargada).length === 0);
-
-                if (estaVacia) {
+            const cols = ['contrasenas','codigos','asignaciones','huellas','portadas','portadas_datos','configuracion_sistema','estudiantes','asistencia','evaluaciones','datosCentro'];
+            for (const nombre of cols) {
+                const ya = _datosFirebaseLocal[nombre];
+                const vacia = !ya || (Array.isArray(ya) && ya.length === 0) || (typeof ya === 'object' && !Array.isArray(ya) && Object.keys(ya).length === 0);
+                if (vacia) {
                     try {
                         const snap = await window.getDocs(window.collection(window.db, nombre));
                         const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-
                         window.__datosFirebase = window.__datosFirebase || {};
                         window.__datosFirebase[nombre] = docs;
                         _datosFirebaseLocal[nombre] = docs;
-                        console.log(`📥 [Boletín] Colección "${nombre}" cargada directamente: ${docs.length} doc(s)`);
-                    } catch (err) {
-                        console.warn(`⚠️ [Boletín] No se pudo cargar "${nombre}":`, err.message);
-                    }
+                        console.log(`📥 "${nombre}" directo: ${docs.length} doc(s)`);
+                    } catch (err) { console.warn(`⚠️ No se pudo cargar "${nombre}":`, err.message); }
                 }
             }
         }
 
         construirMapasNotasDesdeFirebase();
-
         _cedulaDocenteActiva = obtenerCedulaDocenteActiva();
-        console.log('👤 [Boletín] Cédula docente activa:', _cedulaDocenteActiva);
-
-        console.log('✅ [Boletín] Todas las colecciones recorridas.');
+        console.log('👤 Cédula docente activa:', _cedulaDocenteActiva);
+        console.log('✅ Colecciones recorridas.');
         return true;
     } catch (e) {
-        console.error('❌ [Boletín] Error cargando colecciones:', e);
+        console.error('❌ Error cargando colecciones:', e);
         _datosFirebaseLocal = window.__datosFirebase || {};
         return false;
     }
@@ -3579,29 +2296,25 @@ async function cargarTodasLasColeccionesDesdeFirebase() {
 async function recargarDesdeFirebaseYRefrescar() {
     try {
         mostrarMensaje('🔄 Recargando datos desde Firebase...', 'info');
-
         await cargarTodasLasColeccionesDesdeFirebase();
         _cedulaDocenteActiva = obtenerCedulaDocenteActiva();
-
         generarEstructuraDOMBoletin();
-
         sincronizarGradoDesdeRegistro();
         sincronizarDatosDelRegistro();
         aplicarDatosCentroAlBoletin();
         cargarEstudiantesDesdeListado();
-
-        setTimeout(function() {
+        setTimeout(() => {
             recargarDatosEstudianteSeleccionado();
             mostrarMensaje('✅ Datos recargados desde Firebase', 'exito');
         }, 300);
     } catch (e) {
-        console.error('❌ Error recargando desde Firebase:', e);
+        console.error('❌ Error recargando:', e);
         mostrarMensaje('❌ Error al recargar datos', 'error');
     }
 }
 
 // ====================================================================
-// GENERAR ESTRUCTURA DOM (SIEMPRE PRIMERO)
+// ESTRUCTURA DOM + INIT
 // ====================================================================
 function generarEstructuraDOMBoletin() {
     generarFirmaPeriodos();
@@ -3609,7 +2322,7 @@ function generarEstructuraDOMBoletin() {
     generarObservacionesLineas();
     generarCamposInfo();
     sincronizarDatosDelRegistro();
-    generarTablaDesempeno();   // 👈 LA TABLA SE GENERA SIEMPRE
+    generarTablaDesempeno();
     generarObservaciones();
     generarAsistencia();
     generarLeyenda();
@@ -3619,8 +2332,7 @@ function generarEstructuraDOMBoletin() {
     actualizarSegunGrado();
     aplicarClaseGrado();
     agregarBotonRecargarDatos();
-
-    setTimeout(function() {
+    setTimeout(() => {
         aplicarMayusculasATodosLosCampos();
         aplicarMayusculasACamposDinamicos();
     }, 200);
@@ -3630,13 +2342,19 @@ let _reintentoInit = null;
 function reintentarCargaHastaListo(intento) {
     intento = intento || 0;
     if (intento > 30) return;
-
-    const cedula = obtenerCedulaDocenteActiva();
+    const ced = obtenerCedulaDocenteActiva();
     const fbListo = !!(window.__datosFirebase && window.__datosFirebase.listo);
 
-    if (cedula && fbListo) {
-        _cedulaDocenteActiva = cedula;
+    if (ced && fbListo) {
+        _cedulaDocenteActiva = ced;
         _datosFirebaseLocal = window.__datosFirebase || {};
+
+        const grp = detectarGrupoDesdeFirebase();
+        if (grp && grp.grado) {
+            const gn = convertirGradoANumero(grp.grado);
+            if (gn) { currentGrade = gn; currentSeccion = grp.seccion; currentTanda = grp.tanda; }
+        }
+
         construirMapasNotasDesdeFirebase();
         sincronizarGradoDesdeRegistro();
         sincronizarDatosDelRegistro();
@@ -3647,9 +2365,9 @@ function reintentarCargaHastaListo(intento) {
         aplicarClaseGrado();
 
         cargarEstudiantesDesdeListado();
-        setTimeout(function() {
+        setTimeout(() => {
             cargarEstudiantePorDefecto();
-            setTimeout(function() {
+            setTimeout(() => {
                 procesarObservacionesDeEstudiantes();
                 procesarObservacionesPorPeriodoCompleto();
                 if (estudianteSeleccionado && estudianteSeleccionado.uid) {
@@ -3662,35 +2380,28 @@ function reintentarCargaHastaListo(intento) {
         }, 200);
         return;
     }
-
-    if (intento === 0) {
-        console.log('⏳ Esperando sesión de docente y datos de Firebase...');
-    }
-    _reintentoInit = setTimeout(function() {
-        reintentarCargaHastaListo(intento + 1);
-    }, 500);
+    if (intento === 0) console.log('⏳ Esperando sesión / datos de Firebase...');
+    _reintentoInit = setTimeout(() => reintentarCargaHastaListo(intento + 1), 500);
 }
 
-// ====================================================================
-// INICIALIZACIÓN
-// ====================================================================
 async function init() {
     console.log('🚀 ===== INICIANDO BOLETÍN (SOLO FIREBASE) =====');
-
-    // 🔑 1. PRIMERO: generar TODA la estructura DOM (incluye la tabla)
     generarEstructuraDOMBoletin();
 
-    // 🔑 2. Después: cargar colecciones de Firebase
-    cargarTodasLasColeccionesDesdeFirebase().then(function() {
+    cargarTodasLasColeccionesDesdeFirebase().then(() => {
         _cedulaDocenteActiva = obtenerCedulaDocenteActiva();
-
         if (!_cedulaDocenteActiva) {
-            console.warn('⚠️ Sesión de docente aún no detectada. Se reintentará automáticamente...');
+            console.warn('⚠️ Sesión no detectada aún.');
             mostrarMensaje('⏳ Esperando sesión del docente...', 'warning');
         }
 
-        inicializarGeneradorObservaciones();
+        const grp = detectarGrupoDesdeFirebase();
+        if (grp && grp.grado) {
+            const gn = convertirGradoANumero(grp.grado);
+            if (gn) { currentGrade = gn; currentSeccion = grp.seccion; currentTanda = grp.tanda; }
+        }
 
+        inicializarGeneradorObservaciones();
         cargarGradoGuardado();
         inicializarGradoBloqueado();
         sincronizarGradoDesdeRegistro();
@@ -3701,30 +2412,27 @@ async function init() {
         aplicarClaseGrado();
 
         reintentarCargaHastaListo(0);
-
         setTimeout(aplicarDatosCentroAlBoletin, 800);
     });
 
     if (intervaloGrado) clearInterval(intervaloGrado);
-    intervaloGrado = setInterval(function() {
+    intervaloGrado = setInterval(() => {
         if (_procesando) return;
         _procesando = true;
         try {
             _datosFirebaseLocal = window.__datosFirebase || {};
-            const ced = obtenerCedulaDocenteActiva();
-            if (ced) _cedulaDocenteActiva = ced;
+            const c = obtenerCedulaDocenteActiva();
+            if (c) _cedulaDocenteActiva = c;
             sincronizarGradoDesdeRegistro();
             cargarEstudiantesDesdeListado();
-        } finally {
-            _procesando = false;
-        }
+            eliminarDatosHuerfanosBoletin();
+        } finally { _procesando = false; }
     }, 3000);
 
-    window.addEventListener('firebaseDatosListos', function() {
-        console.log('📡 [Boletín] Evento firebaseDatosListos');
+    window.addEventListener('firebaseDatosListos', () => {
         _datosFirebaseLocal = window.__datosFirebase || {};
-        const ced = obtenerCedulaDocenteActiva();
-        if (ced) _cedulaDocenteActiva = ced;
+        const c = obtenerCedulaDocenteActiva();
+        if (c) _cedulaDocenteActiva = c;
         construirMapasNotasDesdeFirebase();
         generarTablaDesempeno();
         actualizarSegunGrado();
@@ -3732,9 +2440,8 @@ async function init() {
         setTimeout(recargarDatosEstudianteSeleccionado, 300);
     });
 
-    window.addEventListener('firebaseDatosActualizados', function(e) {
+    window.addEventListener('firebaseDatosActualizados', e => {
         const col = e && e.detail && e.detail.coleccion;
-        console.log('📡 [Boletín] Colección actualizada:', col || 'desconocida');
         _datosFirebaseLocal = window.__datosFirebase || {};
 
         if (col === 'evaluaciones') {
@@ -3750,7 +2457,7 @@ async function init() {
                 const uid = estudianteSeleccionado.uid;
                 const orden = parseInt(estudianteSeleccionado.orden, 10);
                 cargarAsistenciaDesdeRegistro(uid, orden);
-                setTimeout(function() { calcularYMostrarSituacion(uid, orden); }, 200);
+                setTimeout(() => calcularYMostrarSituacion(uid, orden), 200);
             }
         } else if (col === 'estudiantes') {
             cargarEstudiantesDesdeListado();
@@ -3759,6 +2466,11 @@ async function init() {
             sincronizarDatosDelRegistro();
             aplicarDatosCentroAlBoletin();
         } else if (col === 'asignaciones') {
+            const grp = detectarGrupoDesdeFirebase();
+            if (grp && grp.grado) {
+                const gn = convertirGradoANumero(grp.grado);
+                if (gn) { currentGrade = gn; currentSeccion = grp.seccion; currentTanda = grp.tanda; }
+            }
             sincronizarGradoDesdeRegistro();
             generarTablaDesempeno();
             actualizarSegunGrado();
@@ -3766,21 +2478,21 @@ async function init() {
         }
     });
 
-    window.addEventListener('estudiantesActualizados', function() {
+    window.addEventListener('estudiantesActualizados', () => {
         cargarEstudiantesDesdeListado();
         setTimeout(recargarDatosEstudianteSeleccionado, 400);
     });
 
-    window.addEventListener('asistenciaActualizada', function() {
+    window.addEventListener('asistenciaActualizada', () => {
         if (estudianteSeleccionado && estudianteSeleccionado.uid) {
             const uid = estudianteSeleccionado.uid;
             const orden = parseInt(estudianteSeleccionado.orden, 10);
             cargarAsistenciaDesdeRegistro(uid, orden);
-            setTimeout(function() { calcularYMostrarSituacion(uid, orden); }, 200);
+            setTimeout(() => calcularYMostrarSituacion(uid, orden), 200);
         }
     });
 
-    window.addEventListener('evaluacionesActualizadas', function() {
+    window.addEventListener('evaluacionesActualizadas', () => {
         construirMapasNotasDesdeFirebase();
         if (estudianteSeleccionado && estudianteSeleccionado.uid) {
             const uid = estudianteSeleccionado.uid;
@@ -3790,11 +2502,8 @@ async function init() {
         }
     });
 
-    window.addEventListener('nombreDocenteActualizado', function() {
-        sincronizarDatosDelRegistro();
-    });
-
-    document.addEventListener('formulariosActualizado', function() {
+    window.addEventListener('nombreDocenteActualizado', () => sincronizarDatosDelRegistro());
+    document.addEventListener('formulariosActualizado', () => {
         cargarEstudiantesDesdeListado();
         setTimeout(recargarDatosEstudianteSeleccionado, 500);
     });
@@ -3802,10 +2511,7 @@ async function init() {
     console.log('✅ ===== BOLETÍN INICIALIZADO =====');
 }
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-} else {
-    init();
-}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
 
 })();
