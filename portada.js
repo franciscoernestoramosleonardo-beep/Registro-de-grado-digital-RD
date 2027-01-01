@@ -844,8 +844,8 @@ async function cargarDatosGuardados() {
         if (window.obtenerPortadaDocenteFirebase) {
             try {
                 const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
-                if (resultado && resultado.datos) {
-                    datos = resultado.datos;
+                if (resultado) { // ✅ QUITAMOS EL .datos
+                    datos = resultado;
                     fuente = 'Firebase';
                     console.log('✅ Datos cargados desde Firebase:', cedula);
                 }
@@ -940,8 +940,8 @@ async function verificarPortadaYaLlena() {
         if (window.obtenerPortadaDocenteFirebase) {
             try {
                 const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
-                if (resultado && resultado.datos && resultado.datos.formularioValidado === true) {
-                    datos = resultado.datos;
+                if (resultado && resultado.formularioValidado === true) { // ✅ QUITAMOS EL .datos
+                    datos = resultado;
                 }
             } catch (e) { }
         }
