@@ -1,11 +1,13 @@
 // ========================================================================
 // CÓDIGO JAVASCRIPT COMPLETO - BOLETÍN (INFORME DE APRENDIZAJE)
 // ✅ VERSIÓN FIREBASE-ONLY (SIN localStorage)
-// ✅ SOLO CARGA, NO GUARDA (las escrituras quedan comentadas/opcionales)
+// ✅ SOLO CARGA, NO GUARDA (escrituras comentadas/opcionales)
 // ✅ RECORRE TODAS LAS COLECCIONES DE FIREBASE
 // ✅ FILTRA POR CÉDULA DEL DOCENTE LOGUEADO (AuthSystem.obtenerSesion)
-// ✅ SE MANTIENE TODA LA LÓGICA: C1/C2/C3, RP, REC FINAL, REC ESPECIAL,
-//    SITUACIÓN MINERD, OBSERVACIONES, ASISTENCIA, PDF, SINCRONIZACIÓN
+// ✅ CORREGIDO: snap.exists (booleano, no función)
+// ✅ CORREGIDO: currentGrade inicial en null
+// ✅ CORREGIDO: imagen desde la MISMA carpeta (sin 'imagenes/')
+// ✅ CORREGIDO: campoDocente no escribe 'DOCENTE' como fallback
 // ========================================================================
 (function() {
 'use strict';
@@ -13,7 +15,7 @@
 // ====================================================================
 // VARIABLES GLOBALES
 // ====================================================================
-let currentGrade = 1;
+let currentGrade = null;
 let currentSeccion = 'A';
 let currentTanda = 'Matutina';
 let intervaloGrado = null;
@@ -31,38 +33,31 @@ const NOTA_MINIMA_APROBATORIA = 65;
 
 // ====================================================================
 // 🔥 ESPEJO EN MEMORIA (reemplaza localStorage)
-// Se llena desde Firebase al iniciar. NO se escribe en localStorage.
 // ====================================================================
 const _mem = {
-    // docentes
     cedulaDocente: null,
-    nombreDocente: 'DOCENTE',
-    // datos académicos del docente
-    estudiantes: [],          // lista de estudiantes del docente (colección estudiantes/{cedula})
-    asistencia: null,         // documento asistencia/{cedula}
-    evaluaciones: null,       // documento evaluaciones/{cedula}
-    portadas: {},             // colección portadas (por id)
-    datosCentro: null,        // documento datosCentro/{cedula}
-    contrasenas: [],          // colección contrasenas (para nombre/docente)
-    asignaciones: [],         // colección asignaciones (para grado/sección/tanda)
-    // notas (construidas desde evaluaciones/{cedula} → registros)
-    notas: {},                // key: "materia|c|p" → valor
-    recuperaciones: {},       // key: "materia|c|p" → valor
-    recFinal: {},             // key: "materia" → valor
-    recEspecial: {},          // key: "materia" → valor
-    // asistencia parseada
-    asistenciaMap: {},        // key: "uid|mes|dia" → valor (P/T/A/E)
-    // observaciones y situación (solo en memoria; NO se guardan)
-    obsGeneral: {},           // uid → frase
-    obsPeriodo: {},           // "uid|P1" → frase
-    situacion: {},            // uid → 'promovido'|'aplazado'|'repitente'
-    obsSituacion: {},         // uid → situación previa (para detectar cambios)
-    // registros crudos (registrosSigerd equivalente)
+    nombreDocente: '',
+    estudiantes: [],
+    asistencia: null,
+    evaluaciones: null,
+    portadas: {},
+    datosCentro: null,
+    contrasenas: [],
+    asignaciones: [],
+    notas: {},
+    recuperaciones: {},
+    recFinal: {},
+    recEspecial: {},
+    asistenciaMap: {},
+    obsGeneral: {},
+    obsPeriodo: {},
+    situacion: {},
+    obsSituacion: {},
     registrosSigerd: []
 };
 
 // ====================================================================
-// 🔥 REFERENCIAS A FIREBASE (expuestas desde firebase-config.js)
+// 🔥 REFERENCIAS A FIREBASE
 // ====================================================================
 function fbDb() { return window.db; }
 function fbDoc(...args) { return window.doc ? window.doc(...args) : null; }
@@ -73,7 +68,7 @@ function fbQuery(...args) { return window.query ? window.query(...args) : null; 
 function fbWhere(...args) { return window.where ? window.where(...args) : null; }
 
 // ====================================================================
-// ✅ OBTENER CÉDULA DEL DOCENTE LOGUEADO (SOLO SESIÓN REAL)
+// ✅ OBTENER CÉDULA Y NOMBRE DEL DOCENTE LOGUEADO
 // ====================================================================
 function obtenerCedulaDocenteLogueado() {
     try {
@@ -94,7 +89,7 @@ function obtenerNombreDocenteLogueado() {
             if (sesion && sesion.nombre) return String(sesion.nombre).trim().toUpperCase();
         }
     } catch (e) {}
-    return 'DOCENTE';
+    return ''; // ✅ sin fallback 'DOCENTE'
 }
 
 // ====================================================================
@@ -146,36 +141,29 @@ function parsearClaveAsistenciaBoletin(key) {
 }
 
 // ====================================================================
-// ✅ FUNCIONES AUXILIARES DE LECTURA DE NOTAS (desde _mem)
+// ✅ LECTURA DE NOTAS (desde _mem)
 // ====================================================================
 function leerNotaBoletin(uid, orden, materia, competencia, periodo, esRP) {
     const sufijo = esRP ? `rp${periodo}` : `p${periodo}`;
     if (_debugNotas) {
         console.log(`🔍 Buscando nota en memoria: UID=${uid}, M=${materia}, C=${competencia}, P=${periodo}, RP=${esRP}`);
     }
-    // 1. Por UID
     if (uid) {
         const keyUID = `nota_${uid}_m${materia}c${competencia}${sufijo}`;
         if (_mem.notas[keyUID] !== undefined && _mem.notas[keyUID] !== '') return _mem.notas[keyUID];
     }
-    // 2. Por grado/sección/fila
     const keyPrincipal = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_${sufijo}`;
     if (_mem.notas[keyPrincipal] !== undefined && _mem.notas[keyPrincipal] !== '') return _mem.notas[keyPrincipal];
-    // 3. Sin sufijo
     const keySinSufijo = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_${periodo}`;
     if (_mem.notas[keySinSufijo] !== undefined && _mem.notas[keySinSufijo] !== '') return _mem.notas[keySinSufijo];
-    // 4. Mayúscula P
     const keyMayus = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_P${periodo}`;
     if (_mem.notas[keyMayus] !== undefined && _mem.notas[keyMayus] !== '') return _mem.notas[keyMayus];
-    // 5. RP mayúscula
     if (esRP) {
         const keyMayusRP = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_RP${periodo}`;
         if (_mem.notas[keyMayusRP] !== undefined && _mem.notas[keyMayusRP] !== '') return _mem.notas[keyMayusRP];
     }
-    // 6. Guion
     const keyGuion = `evalNota_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}_c${competencia}_p-${periodo}`;
     if (_mem.notas[keyGuion] !== undefined && _mem.notas[keyGuion] !== '') return _mem.notas[keyGuion];
-    // 7. Formato viejo
     const keyVieja = `g${currentGrade}s${currentSeccion}m${materia}r${orden}c${competencia}p${periodo}`;
     if (_mem.notas[keyVieja] !== undefined && _mem.notas[keyVieja] !== '') return _mem.notas[keyVieja];
     if (esRP) {
@@ -211,7 +199,7 @@ function leerRecEspecialBoletin(uid, orden, materia) {
 }
 
 // ====================================================================
-// ✅ FUNCIÓN AUXILIAR: OBTENER VALOR DE UN PERÍODO
+// ✅ VALOR DE UN PERÍODO
 // ====================================================================
 function obtenerValorPeriodoCompetencia(uid, orden, materia, competencia, periodo) {
     const pValStr = leerNotaBoletin(uid, orden, materia, competencia, periodo, false);
@@ -237,7 +225,7 @@ function obtenerValorPeriodoCompetencia(uid, orden, materia, competencia, period
 }
 
 // ====================================================================
-// ✅ FUNCIÓN AUXILIAR: CALCULAR C1, C2 o C3
+// ✅ CALCULAR C1, C2 o C3
 // ====================================================================
 function calcularCompetenciaSiCompleta(uid, orden, materia, competencia) {
     const valores = [];
@@ -254,7 +242,7 @@ function calcularCompetenciaSiCompleta(uid, orden, materia, competencia) {
 }
 
 // ====================================================================
-// ✅ VERIFICAR SI UN PERÍODO ESTÁ COMPLETO
+// ✅ VERIFICAR PERÍODO COMPLETO
 // ====================================================================
 function verificarPeriodoCompleto(uid, periodoNum, totalMaterias, orden) {
     try {
@@ -278,7 +266,7 @@ function verificarPeriodoCompleto(uid, periodoNum, totalMaterias, orden) {
 }
 
 // ====================================================================
-// FUNCIONES DE TEXTO A MAYÚSCULAS
+// MAYÚSCULAS
 // ====================================================================
 function aplicarMayusculasATodosLosCampos() {
     const inputs = document.querySelectorAll('input[type="text"], input:not([type]), textarea');
@@ -329,7 +317,7 @@ function convertirAMayusculas(e) {
 }
 
 // ====================================================================
-// ✅ DETECTAR GRADO, SECCIÓN Y TANDA (desde URL y _mem; sin localStorage)
+// DETECTAR GRADO, SECCIÓN Y TANDA
 // ====================================================================
 function obtenerGradoDesdePortada() {
     try {
@@ -337,7 +325,6 @@ function obtenerGradoDesdePortada() {
         const gradoUrl = urlParams.get('grado');
         if (gradoUrl) return decodeURIComponent(gradoUrl);
 
-        // Desde memoria (cargada de Firebase)
         if (_mem.portadas) {
             const cedula = _mem.cedulaDocente;
             const portada = Object.values(_mem.portadas).find(p =>
@@ -347,7 +334,6 @@ function obtenerGradoDesdePortada() {
             if (portada) return portada.datos.grado;
         }
 
-        // Desde asignaciones
         if (_mem.asignaciones && _mem.asignaciones.length > 0) {
             const asig = _mem.asignaciones[0];
             if (asig && asig.grado) return asig.grado;
@@ -434,7 +420,7 @@ function convertirGradoANumero(gradoTexto) {
 }
 
 // ====================================================================
-// CARGAR GRADO GUARDADO (en memoria, no localStorage)
+// CARGAR GRADO GUARDADO (en memoria)
 // ====================================================================
 function cargarGradoGuardado() {
     try {
@@ -468,7 +454,7 @@ function inicializarGradoBloqueado() {
 }
 
 // ====================================================================
-// ✅ FILTRADO POR GRADO + SECCIÓN + TANDA (y docente)
+// FILTRADO POR GRADO + SECCIÓN + TANDA
 // ====================================================================
 function filtrarEstudiantes(registros) {
     const grupo = obtenerGrupoActual();
@@ -488,14 +474,14 @@ function filtrarEstudiantes(registros) {
 }
 
 // ====================================================================
-// ✅ UTILIDADES PARA UID
+// UTILIDADES UID
 // ====================================================================
 function getClaveSituacion(uid) { if (!uid) return null; return `situacion_${uid}`; }
 function getClaveObsGeneral(uid) { if (!uid) return null; return `obs_general_${uid}`; }
 function getClaveObsPeriodo(uid, periodo) { if (!uid) return null; return `obs_${uid}_${periodo}`; }
 
 // ====================================================================
-// ✅ OBTENER ESTUDIANTES (desde _mem, cargados de Firebase)
+// OBTENER ESTUDIANTES DESDE _mem
 // ====================================================================
 function obtenerEstudiantesDesdeRegistros() {
     try {
@@ -507,7 +493,7 @@ function obtenerEstudiantesDesdeRegistros() {
 }
 
 // ====================================================================
-// ✅ CARGAR LISTA DE ESTUDIANTES (desde _mem)
+// CARGAR LISTA DE ESTUDIANTES
 // ====================================================================
 function cargarEstudiantesDesdeListado() {
     try {
@@ -520,7 +506,7 @@ function cargarEstudiantesDesdeListado() {
         }
 
         const registrosFiltrados = filtrarEstudiantes(_mem.registrosSigerd);
-        const ordenAZ = false; // sin localStorage; por defecto orden numérico
+        const ordenAZ = false;
 
         if (ordenAZ) {
             registrosFiltrados.sort((a, b) => {
@@ -645,7 +631,7 @@ function actualizarInfoEstudiante() {
 }
 
 // ====================================================================
-// ACTUALIZAR INDICADOR Y BOTONES
+// INDICADOR Y BOTONES
 // ====================================================================
 function actualizarIndicadorPosicion() {
     const posicionActual = document.getElementById('posicionActual');
@@ -754,7 +740,7 @@ function cargarEstudiantePorDefecto() {
 }
 
 // ====================================================================
-// ✅ CARGAR ESTUDIANTE EN EL BOLETÍN
+// CARGAR ESTUDIANTE EN EL BOLETÍN
 // ====================================================================
 function cargarEstudianteEnBoletin() {
     if (!estudianteSeleccionado) {
@@ -794,21 +780,18 @@ function cargarEstudianteEnBoletin() {
 }
 
 function limpiarAsistencia() {
-    const inputsAsistencia = document.querySelectorAll('.input-asistencia');
-    inputsAsistencia.forEach(input => input.value = '');
+    document.querySelectorAll('.input-asistencia').forEach(input => input.value = '');
 }
 function limpiarObservacionesPorPeriodo() {
-    const inputs = document.querySelectorAll('.input-observacion');
-    inputs.forEach(input => input.value = '');
+    document.querySelectorAll('.input-observacion').forEach(input => input.value = '');
 }
 
 // ====================================================================
-// ✅ CARGAR CALIFICACIONES (INCLUYE RECUPERACIÓN ESPECIAL)
+// CARGAR CALIFICACIONES
 // ====================================================================
 function cargarCalificacionesDesdeRegistro(uid, numeroOrden) {
     try {
         limpiarCasillasCalificacion();
-        console.log('🔍 Cargando calificaciones - UID:', uid, '| Orden:', numeroOrden, '| Grado:', currentGrade, '| Sección:', currentSeccion);
         const hasRP = currentGrade >= 3;
         const periodsCount = 4;
         let totalMaterias = (currentGrade >= 4) ? 8 : 7;
@@ -861,7 +844,6 @@ function cargarCalificacionesDesdeRegistro(uid, numeroOrden) {
                 if (recEspCell) recEspCell.value = (recEspVal !== null && recEspVal !== '') ? recEspVal : '';
             }
         }
-        console.log(`✅ ${notasEncontradas} notas encontradas para UID: ${uid}`);
         setTimeout(function() { configurarListenersCalificaciones(); }, 200);
     } catch (e) {
         console.error('❌ Error cargando calificaciones:', e);
@@ -869,15 +851,13 @@ function cargarCalificacionesDesdeRegistro(uid, numeroOrden) {
 }
 
 function limpiarCasillasCalificacion() {
-    const inputs = document.querySelectorAll('.input-calificacion');
-    inputs.forEach(function(input) { input.value = ''; });
+    document.querySelectorAll('.input-calificacion').forEach(function(input) { input.value = ''; });
 }
 
 // ====================================================================
-// ✅ CARGAR ASISTENCIA (desde _mem.asistenciaMap)
+// CARGAR ASISTENCIA
 // ====================================================================
 function cargarAsistenciaDesdeRegistro(uid, numeroOrden) {
-    console.log('🔍 Cargando asistencia - UID:', uid, '| Orden:', numeroOrden, '| Grado:', currentGrade, '| Sección:', currentSeccion, '| Tanda:', currentTanda);
     try {
         limpiarAsistencia();
         const datosPeriodos = [
@@ -916,7 +896,6 @@ function cargarAsistenciaDesdeRegistro(uid, numeroOrden) {
                 clavesEncontradas++;
             }
         });
-        console.log(`✅ ${clavesEncontradas} asistencias encontradas para UID: ${uid}`);
 
         let totalAsistenciaAnual = 0, totalAusenciaAnual = 0, totalDiasRealesAnual = 0;
         for (let p = 0; p < 4; p++) {
@@ -947,14 +926,13 @@ function cargarAsistenciaDesdeRegistro(uid, numeroOrden) {
                 }
             }
         }
-        console.log(`✅ Asistencia cargada para UID: ${uid}`);
     } catch (e) {
         console.error('❌ Error cargando asistencia:', e);
     }
 }
 
 // ====================================================================
-// ✅ CALCULAR PORCENTAJE DE ASISTENCIA ANUAL
+// PORCENTAJE ASISTENCIA ANUAL
 // ====================================================================
 function calcularPorcentajeAsistenciaAnual(uid, numeroOrden) {
     try {
@@ -986,7 +964,7 @@ function calcularPorcentajeAsistenciaAnual(uid, numeroOrden) {
 }
 
 // ====================================================================
-// ✅ 🆕 OBTENER CALIFICACIÓN FINAL DE UNA MATERIA (CON REC ESPECIAL)
+// CALIFICACIÓN FINAL DE MATERIA (CON REC ESPECIAL)
 // ====================================================================
 function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
     try {
@@ -1031,9 +1009,6 @@ function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
     }
 }
 
-// ====================================================================
-// ✅ VERIFICAR SI TODAS LAS CALIFICACIONES FINALES ESTÁN COMPLETAS
-// ====================================================================
 function todasLasCalificacionesFinalesCompletas(uid, numeroOrden) {
     try {
         const totalMaterias = (currentGrade >= 4) ? 8 : 7;
@@ -1074,7 +1049,7 @@ function dividirTextoEnLineas(texto, maxCaracteresPorLinea) {
 }
 
 // ====================================================================
-// MOSTRAR OBSERVACIÓN GENERAL (desde _mem)
+// MOSTRAR OBSERVACIÓN GENERAL
 // ====================================================================
 function mostrarObservacionEnBoletin(uid, numeroOrden) {
     try {
@@ -1108,14 +1083,13 @@ function limpiarTodasLasLineas() {
 }
 
 // ====================================================================
-// ✅ ASIGNAR Y MOSTRAR OBSERVACIÓN GENERAL (solo en memoria)
+// ASIGNAR Y MOSTRAR OBSERVACIÓN GENERAL
 // ====================================================================
 function asignarYMostrarObservacion(uid, numeroOrden) {
     try {
         if (!uid) return;
         const todasCompletas = todasLasCalificacionesFinalesCompletas(uid, numeroOrden);
         if (!todasCompletas) {
-            console.log('ℹ️ No todas las calificaciones finales están completas. Observación NO generada.');
             delete _mem.obsGeneral[uid];
             limpiarTodasLasLineas();
             return;
@@ -1133,8 +1107,6 @@ function asignarYMostrarObservacion(uid, numeroOrden) {
         }
         const promedioFinal = Math.round(sumaFinales / materiasConFinal);
         const situacion = _mem.situacion[uid] || '';
-        console.log(`📊 UID ${uid}: Promedio FINAL=${promedioFinal}, Situación=${situacion || 'No definida'}`);
-
         let frase = '';
         if (typeof generadorObservaciones !== 'undefined') {
             frase = generadorObservaciones.obtenerFraseUnica(uid.toString(), promedioFinal, situacion);
@@ -1142,7 +1114,6 @@ function asignarYMostrarObservacion(uid, numeroOrden) {
             frase = obtenerFraseFallback(promedioFinal);
         }
         _mem.obsGeneral[uid] = frase;
-        console.log(`📝 Observación general asignada: "${frase.substring(0, 60)}..."`);
         mostrarObservacionEnBoletin(uid, numeroOrden);
     } catch (e) {
         console.error('❌ Error asignando observación:', e);
@@ -1150,10 +1121,9 @@ function asignarYMostrarObservacion(uid, numeroOrden) {
 }
 
 // ====================================================================
-// ✅ 🆕 CALCULAR SITUACIÓN - CON RECUPERACIÓN ESPECIAL (solo en memoria)
+// CALCULAR SITUACIÓN
 // ====================================================================
 function calcularYMostrarSituacion(uid, numeroOrden) {
-    console.log('🔍 Calculando situación - UID:', uid, '| Orden:', numeroOrden);
     try {
         if (!uid) { mostrarSituacionVacia(); return; }
         let totalMaterias = (currentGrade >= 4) ? 8 : 7;
@@ -1190,7 +1160,6 @@ function calcularYMostrarSituacion(uid, numeroOrden) {
         }
         const materiasConNotas = materiasAprobadas + materiasReprobadas;
         const porcentajeAsistencia = calcularPorcentajeAsistenciaAnual(uid, numeroOrden);
-        console.log(`📊 Total: ${totalMaterias} | Aprobadas: ${materiasAprobadas} | Reprobadas: ${materiasReprobadas} | Sin nota: ${materiasSinNota} | Incompletas: ${materiasSinCalificacionFinal} | Asistencia: ${porcentajeAsistencia}%`);
 
         if (materiasConNotas === 0 && materiasSinCalificacionFinal === 0) {
             delete _mem.situacion[uid];
@@ -1237,7 +1206,6 @@ function calcularYMostrarSituacion(uid, numeroOrden) {
         mostrarDetalleSituacion(resultado);
         actualizarCondicionFinal(situacion, currentGrade);
         actualizarObservacionPorSituacion(uid, numeroOrden);
-        console.log(`✅ Situación calculada: ${situacion.toUpperCase()} (${materiasReprobadas} reprobadas, asistencia ${porcentajeAsistencia}%)`);
         return resultado;
     } catch (e) {
         console.error('❌ Error calculando situación:', e);
@@ -1307,7 +1275,7 @@ function actualizarRadioSituacion(situacion) {
 }
 
 // ====================================================================
-// ✅ 🆕 MOSTRAR DETALLE DE SITUACIÓN (CON REC ESPECIAL)
+// MOSTRAR DETALLE SITUACIÓN
 // ====================================================================
 function mostrarDetalleSituacion(resultado) {
     const panel = document.getElementById('panelSituacionExterno');
@@ -1393,7 +1361,7 @@ function mostrarDetalleSituacion(resultado) {
 }
 
 // ====================================================================
-// ✅ 🆕 MOSTRAR SITUACIÓN INCOMPLETA (CON REC ESPECIAL)
+// MOSTRAR SITUACIÓN INCOMPLETA
 // ====================================================================
 function mostrarSituacionIncompleta(resultado) {
     const panel = document.getElementById('panelSituacionExterno');
@@ -1497,7 +1465,7 @@ function getStorageKeyRegistro() {
 }
 
 // ====================================================================
-// ✅ ACTUALIZAR OBSERVACIÓN POR SITUACIÓN (solo en memoria)
+// ACTUALIZAR OBSERVACIÓN POR SITUACIÓN
 // ====================================================================
 function actualizarObservacionPorSituacion(uid, numeroOrden) {
     try {
@@ -1517,7 +1485,7 @@ function actualizarObservacionPorSituacion(uid, numeroOrden) {
 }
 
 // ====================================================================
-// ✅ OBSERVACIONES POR PERÍODO - GUARDAR (solo en memoria)
+// OBSERVACIONES POR PERÍODO - GUARDAR
 // ====================================================================
 function guardarObservacionesPorPeriodo() {
     try {
@@ -1543,7 +1511,7 @@ function guardarObservacionesPorPeriodo() {
 }
 
 // ====================================================================
-// ✅ OBSERVACIONES POR PERÍODO - CARGAR UI
+// OBSERVACIONES POR PERÍODO - CARGAR UI
 // ====================================================================
 function cargarObservacionesPorPeriodoUI(uid) {
     try {
@@ -1569,7 +1537,7 @@ function cargarObservacionesPorPeriodoUI(uid) {
 }
 
 // ====================================================================
-// ✅ PROCESAR OBSERVACIONES INDIVIDUALES POR PERÍODO
+// PROCESAR OBSERVACIONES INDIVIDUALES POR PERÍODO
 // ====================================================================
 function procesarObservacionesEstudianteIndividual(uid, numeroOrden) {
     try {
@@ -1636,7 +1604,7 @@ function configurarListenersCalificaciones() {
 }
 
 // ====================================================================
-// ✅ VERIFICAR OBSERVACIONES
+// VERIFICAR OBSERVACIONES
 // ====================================================================
 function verificarYActualizarObservaciones(uid, numeroOrden) {
     try {
@@ -1669,7 +1637,7 @@ function verificarYActualizarObservaciones(uid, numeroOrden) {
 }
 
 // ====================================================================
-// SISTEMA DE OBSERVACIONES AUTOMÁTICAS (GENERAL)
+// GENERADOR DE OBSERVACIONES
 // ====================================================================
 function inicializarGeneradorObservaciones() {
     if (typeof generadorObservaciones === 'undefined') return;
@@ -1692,11 +1660,9 @@ function reiniciarObservaciones() {
     if (typeof generadorPeriodo !== 'undefined' && typeof generadorPeriodo.reiniciar === 'function') {
         generadorPeriodo.reiniciar(gradoNum, seccion, tanda);
     }
-    // Limpiar memoria de observaciones (no localStorage)
     _mem.obsPeriodo = {};
     _mem.obsGeneral = {};
     _mem.obsSituacion = {};
-    console.log('🔄 Observaciones reiniciadas completamente (memoria).');
 }
 
 function obtenerFraseFallback(calificacion) {
@@ -1744,7 +1710,7 @@ function procesarObservacionesPorPeriodoCompleto() {
 }
 
 // ====================================================================
-// ✅ RECARGAR DATOS DEL ESTUDIANTE SELECCIONADO
+// RECARGAR DATOS DEL ESTUDIANTE
 // ====================================================================
 function recargarDatosEstudianteSeleccionado() {
     if (!estudianteSeleccionado || !estudianteSeleccionado.uid) return;
@@ -1781,7 +1747,7 @@ function recargarDatosEstudianteSeleccionado() {
 }
 
 // ====================================================================
-// ✅ BOTÓN "RECARGAR DATOS"
+// BOTÓN RECARGAR DATOS
 // ====================================================================
 function agregarBotonRecargarDatos() {
     const botonesContainer = document.querySelector('.botones-container');
@@ -1903,7 +1869,7 @@ function exportarPDFSeleccionadoBtn() {
 }
 
 // ====================================================================
-// SINCRONIZACIÓN (sin localStorage)
+// SINCRONIZACIÓN
 // ====================================================================
 function sincronizarGradoDesdeRegistro() {
     try {
@@ -1942,36 +1908,26 @@ function actualizarGradoBloqueado() {
 
 function sincronizarDatosDelRegistro() {
     try {
-        // ✅ Obtener nombre real del docente (sin fallback 'DOCENTE')
         var nombreDocente = '';
         try {
             if (typeof AuthSystem !== 'undefined' && typeof AuthSystem.obtenerSesion === 'function') {
                 var sesion = AuthSystem.obtenerSesion();
-                if (sesion && sesion.nombre) {
-                    nombreDocente = String(sesion.nombre).trim().toUpperCase();
-                }
+                if (sesion && sesion.nombre) nombreDocente = String(sesion.nombre).trim().toUpperCase();
             }
         } catch (e) {}
-
-        // Si no hay nombre en sesión, intentar desde _mem solo si NO es 'DOCENTE'
         if (!nombreDocente && _mem.nombreDocente && _mem.nombreDocente !== 'DOCENTE') {
             nombreDocente = String(_mem.nombreDocente).trim().toUpperCase();
         }
-
-        // Si aún no hay nombre, buscar en contrasenas (Firebase)
         if (!nombreDocente && Array.isArray(_mem.contrasenas) && _mem.cedulaDocente) {
             var con = _mem.contrasenas.find(function(c) {
                 return (c.cedula || '').toUpperCase() === _mem.cedulaDocente.toUpperCase();
             });
-            if (con && con.nombre) {
-                nombreDocente = String(con.nombre).trim().toUpperCase();
-            }
+            if (con && con.nombre) nombreDocente = String(con.nombre).trim().toUpperCase();
         }
 
-        // ✅ Si no hay nombre real, NO escribir nada (dejar campo vacío)
         const mapaCampos = {
             'campoSeccion': _mem.portadas && Object.values(_mem.portadas)[0]?.datos?.seccion,
-            'campoDocente': nombreDocente,   // ← solo nombre real
+            'campoDocente': nombreDocente,
             'campoCentroEducativo': _mem.datosCentro?.centro || '',
             'campoCodigoCentro': _mem.datosCentro?.codigo || '',
             'campoTanda': _mem.portadas && Object.values(_mem.portadas)[0]?.datos?.tanda,
@@ -1982,11 +1938,9 @@ function sincronizarDatosDelRegistro() {
             var valor = mapaCampos[idCampo];
             var input = document.getElementById(idCampo);
             if (!input) return;
-
             if (valor && String(valor).trim() !== '' && String(valor).trim().toUpperCase() !== 'DOCENTE') {
                 input.value = String(valor).toUpperCase();
             } else if (idCampo === 'campoDocente') {
-                // ✅ Si no hay nombre real, dejar vacío (no escribir 'DOCENTE')
                 input.value = '';
             }
         });
@@ -2042,7 +1996,7 @@ function aplicarClaseGrado() {
 }
 
 // ====================================================================
-// GENERAR ELEMENTOS DEL BOLETÍN (sin cambios)
+// GENERADORES DE UI
 // ====================================================================
 function generarFirmaPeriodos() {
     var contenedor = document.getElementById('firmaPeriodos');
@@ -2299,29 +2253,17 @@ function generarPortadaCompleta() {
     var contenedor = document.getElementById('portadaCompletaContainer');
     if (!contenedor) return;
     contenedor.innerHTML = '';
-
-    var nombresArchivos = {
-        1: '1RO_p1_recorte.png',
-        2: '2DO_p1_recorte.png',
-        3: '3RO_p1_recorte.png',
-        4: '4TO_p1_recorte.png',
-        5: '5TO_p1_recorte.png',
-        6: '6TO_p1_recorte.png'
-    };
-
+    var nombresArchivos = { 1: '1RO_p1_recorte.png', 2: '2DO_p1_recorte.png', 3: '3RO_p1_recorte.png', 4: '4TO_p1_recorte.png', 5: '5TO_p1_recorte.png', 6: '6TO_p1_recorte.png' };
     var nombreArchivo = nombresArchivos[currentGrade] || '1RO_p1_recorte.png';
-    // ✅ Imagen en la MISMA carpeta que el HTML
+    // ✅ Imagen en la MISMA carpeta
     var rutaImagen = nombreArchivo;
-
     var img = document.createElement('img');
     img.src = rutaImagen;
     img.alt = 'Portada - ' + currentGrade + 'to Grado';
-
     img.onerror = function() {
         this.style.display = 'none';
         contenedor.innerHTML = '<p style="color:red; font-size:11px; text-align:center; border:1px solid red; padding:5px; background:#fff0f0;">⚠️ Imagen no encontrada: ' + rutaImagen + '</p>';
     };
-
     contenedor.appendChild(img);
 }
 function actualizarSegunGrado() {
@@ -2485,7 +2427,7 @@ function configurarBotones() {
 }
 
 // ====================================================================
-// 🔥 CARGA DE DATOS DESDE FIREBASE (TODAS LAS COLECCIONES)
+// 🔥 CARGA DE DATOS DESDE FIREBASE (CORREGIDO snap.exists)
 // ====================================================================
 async function cargarDatosDesdeFirebase() {
     try {
@@ -2507,10 +2449,9 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refEst = fbDoc(fbDb(), 'estudiantes', cedula);
             const snapEst = await fbGetDoc(refEst);
-            if (snapEst && snapEst.exists && snapEst.exists()) {
+            if (snapEst && snapEst.exists) {   // ✅ CORREGIDO
                 const data = snapEst.data() || {};
                 _mem.estudiantes = Array.isArray(data.lista) ? data.lista : [];
-                // Convertir lista a registrosSigerd equivalentes
                 _mem.registrosSigerd = _mem.estudiantes.map((e, idx) => ({
                     uid: e.uid || e.id || e.idEstudiante || e.cedula || `est_${idx}`,
                     id: e.id || e.idEstudiante || e.cedula || '',
@@ -2529,13 +2470,11 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refAsis = fbDoc(fbDb(), 'asistencia', cedula);
             const snapAsis = await fbGetDoc(refAsis);
-            if (snapAsis && snapAsis.exists && snapAsis.exists()) {
+            if (snapAsis && snapAsis.exists) {   // ✅ CORREGIDO
                 _mem.asistencia = snapAsis.data() || null;
-                // Mapear registros a asistenciaMap
                 const regs = (_mem.asistencia && Array.isArray(_mem.asistencia.registros)) ? _mem.asistencia.registros : [];
                 regs.forEach(r => {
                     if (!r) return;
-                    // Si el registro trae llave directa att|... usarla; si no, construir
                     if (r.key) _mem.asistenciaMap[r.key] = r.valor || r.val || '';
                     else if (r.uid && r.mes !== undefined && r.dia !== undefined) {
                         const key = `att|g${r.grado || currentGrade}|s${r.seccion || currentSeccion}|uid${r.uid}|d${r.dia}|m${r.mes}|t${r.tanda || currentTanda}`;
@@ -2550,18 +2489,16 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refEval = fbDoc(fbDb(), 'evaluaciones', cedula);
             const snapEval = await fbGetDoc(refEval);
-            if (snapEval && snapEval.exists && snapEval.exists()) {
+            if (snapEval && snapEval.exists) {   // ✅ CORREGIDO
                 _mem.evaluaciones = snapEval.data() || null;
                 const regs = (_mem.evaluaciones && Array.isArray(_mem.evaluaciones.registros)) ? _mem.evaluaciones.registros : [];
                 regs.forEach(r => {
                     if (!r) return;
-                    // Notas
                     if (r.key) _mem.notas[r.key] = r.valor || r.val || '';
                     else if (r.uid && r.materia && r.competencia && r.periodo !== undefined) {
                         const key = `nota_${r.uid}_m${r.materia}c${r.competencia}p${r.periodo}`;
                         _mem.notas[key] = r.valor || r.val || '';
                     }
-                    // Recuperaciones
                     if (r.tipo === 'rec_final' && r.uid && r.materia) {
                         _mem.recFinal[`nota_${r.uid}_m${r.materia}rec_final`] = r.valor || r.val || '';
                     }
@@ -2573,13 +2510,11 @@ async function cargarDatosDesdeFirebase() {
             }
         } catch (e) { console.error('❌ Error cargando evaluaciones:', e); }
 
-        // 4. Portadas (todas) — para grado/sección/tanda y datos
+        // 4. Portadas (todas)
         try {
             const snapPort = await fbGetDocs(fbCollection(fbDb(), 'portadas'));
             if (snapPort && snapPort.docs) {
-                snapPort.docs.forEach(d => {
-                    _mem.portadas[d.id] = d.data() || {};
-                });
+                snapPort.docs.forEach(d => { _mem.portadas[d.id] = d.data() || {}; });
                 console.log(`✅ Portadas cargadas: ${Object.keys(_mem.portadas).length}`);
             }
         } catch (e) { console.error('❌ Error cargando portadas:', e); }
@@ -2588,7 +2523,7 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refDC = fbDoc(fbDb(), 'datosCentro', cedula);
             const snapDC = await fbGetDoc(refDC);
-            if (snapDC && snapDC.exists && snapDC.exists()) {
+            if (snapDC && snapDC.exists) {   // ✅ CORREGIDO
                 _mem.datosCentro = snapDC.data() || null;
                 console.log('✅ Datos del centro cargados');
             }
@@ -2606,7 +2541,7 @@ async function cargarDatosDesdeFirebase() {
         try {
             const refAsig = fbDoc(fbDb(), 'asignaciones', cedula);
             const snapAsig = await fbGetDoc(refAsig);
-            if (snapAsig && snapAsig.exists && snapAsig.exists()) {
+            if (snapAsig && snapAsig.exists) {   // ✅ CORREGIDO
                 const data = snapAsig.data() || {};
                 _mem.asignaciones = Array.isArray(data.asignaciones) ? data.asignaciones : [];
                 console.log(`✅ Asignaciones cargadas: ${_mem.asignaciones.length}`);
@@ -2621,7 +2556,7 @@ async function cargarDatosDesdeFirebase() {
 }
 
 // ====================================================================
-// ✅ INICIALIZACIÓN DEL CANAL DE SINCRONIZACIÓN (solo eventos, sin localStorage)
+// CANAL DE SINCRONIZACIÓN
 // ====================================================================
 function inicializarCanalSync() {
     if (typeof BroadcastChannel === 'undefined') return;
@@ -2629,7 +2564,6 @@ function inicializarCanalSync() {
         _canalSync = new BroadcastChannel('sigerd_sync');
         _canalSync.onmessage = function(e) {
             if (e.data && e.data.tipo === 'actualizacion') {
-                console.log('📢 BroadcastChannel: actualización recibida');
                 cargarDatosDesdeFirebase().then(() => {
                     cargarEstudiantesDesdeListado();
                     setTimeout(recargarDatosEstudianteSeleccionado, 400);
@@ -2640,19 +2574,13 @@ function inicializarCanalSync() {
 }
 
 // ====================================================================
-// ✅ INICIALIZACIÓN PRINCIPAL
+// INICIALIZACIÓN PRINCIPAL
 // ====================================================================
 async function init() {
     console.log('🚀 ===== INICIANDO BOLETÍN (FIREBASE-ONLY) =====');
 
-    // Primero: cargar todo desde Firebase
     const ok = await cargarDatosDesdeFirebase();
-    if (!ok) {
-        console.warn('⚠️ No se pudieron cargar datos de Firebase. El boletín quedará vacío.');
-    }
-
-    migrarDatosViejosABoletin();       // sin localStorage: no-op (se conserva por compatibilidad)
-    eliminarDatosHuerfanosBoletin();   // sin localStorage: no-op
+    if (!ok) console.warn('⚠️ No se pudieron cargar datos de Firebase. El boletín quedará vacío.');
 
     inicializarGeneradorObservaciones();
     inicializarCanalSync();
@@ -2705,14 +2633,11 @@ async function init() {
         try {
             sincronizarGradoDesdeRegistro();
             cargarEstudiantesDesdeListado();
-            eliminarDatosHuerfanosBoletin();
         } finally {
             _procesando = false;
         }
     }, 3000);
 
-    // Sin localStorage: no se escuchan eventos 'storage'.
-    // Se mantiene soporte para eventos personalizados internos.
     window.addEventListener('nombreDocenteActualizado', function() {
         sincronizarDatosDelRegistro();
     });
@@ -2728,14 +2653,13 @@ async function init() {
 }
 
 // ====================================================================
-// FUNCIONES NO-OP (se conservan para compatibilidad; sin localStorage)
+// NO-OP (sin localStorage)
 // ====================================================================
 function migrarDatosViejosABoletin() { /* sin localStorage: no-op */ }
 function eliminarDatosHuerfanosBoletin() { /* sin localStorage: no-op */ }
 
 // ====================================================================
-// 🔒 OPCIONAL: Persistir observaciones/situación en Firebase
-// (comentado por requerimiento: el boletín SOLO CARGA, no guarda)
+// OPCIONAL: persistir en Firebase (comentado)
 // ====================================================================
 /*
 async function persistirOpcionalEnFirebase() {
@@ -2752,9 +2676,7 @@ async function persistirOpcionalEnFirebase() {
             },
             { merge: true }
         );
-    } catch (e) {
-        console.warn('⚠️ No se pudo persistir (opcional):', e);
-    }
+    } catch (e) { console.warn('⚠️ No se pudo persistir (opcional):', e); }
 }
 */
 
