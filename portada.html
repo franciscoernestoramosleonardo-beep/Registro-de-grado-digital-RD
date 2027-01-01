@@ -15,6 +15,17 @@ body.portada-verificando .registro-container {
 body.portada-verificando {
     background: #ffffff;
 }
+
+/* ✅ NUEVO: Ocultar la página completa hasta decidir si redirigir o mostrar */
+body {
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.3s ease-in;
+}
+body.visible {
+    visibility: visible;
+    opacity: 1;
+}
 </style>
 </head>
 <body class="portada-verificando">

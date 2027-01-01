@@ -1,6 +1,8 @@
 /**
  * portada.js - Registro de Grado
- * ✅ ADAPTADO A FIRESTORE: colección "portadas" con ID cedula|Grado|Seccion|Tanda
+ * ✅ CORREGIDO: Evita parpadeo al redirigir (oculta body hasta decidir)
+ * ✅ ADAPTADO A FIRESTORE: colección "portadas"
+ * doc: cedula|Grado|Tanda  →  { cedulaDocente, completa, datos: {...} }
  * ✅ CORREGIDO: Quita la clase 'portada-verificando' para mostrar la portada
  * ✅ CORREGIDO: Claves de localStorage ÚNICAS por cédula
  * ✅ CORREGIDO: Guarda centro, distrito, regional, año en Firebase
@@ -991,60 +993,74 @@ async function verificarPortadaYaLlena() {
 }
 
 // ============================================
-// 🚀 INICIALIZACIÓN PRINCIPAL
+// 🚀 INICIALIZACIÓN PRINCIPAL — CORREGIDA (SIN PARPADEO)
 // ============================================
 async function inicializar() {
-    document.body.classList.remove('portada-verificando');
+    try {
+        console.log('⏳ Verificando si la portada debe mostrarse...');
 
-    const yaLlena = await verificarPortadaYaLlena();
-    if (yaLlena) return;
+        // ✅ PRIMERO: Verificar si ya está completa — ANTES de mostrar nada
+        const yaLlena = await verificarPortadaYaLlena();
+        if (yaLlena) {
+            console.log('✅ Portada completa — redirigiendo sin mostrar');
+            return;
+        }
 
-    console.log('⏳ Iniciando portada.js...');
-    
-    await new Promise(resolve => {
-        cuandoFirebaseListo(resolve);
-        setTimeout(() => {
-            console.warn('⚠️ Timeout esperando Firebase');
-            resolve();
-        }, 5000);
-    });
-    
-    const portadaActiva = await verificarPortadaActiva();
-    if (!portadaActiva) {
-        console.log('🚫 Portada desactivada');
-        mostrarMensajeBloqueoPortada();
-        return;
-    }
-    console.log('✅ Portada activa, inicializando...');
+        // ✅ SOLO si NO está completa → mostramos la portada
+        document.body.classList.remove('portada-verificando');
+        document.body.classList.add('visible');
+        console.log('✅ Mostrando portada...');
 
-    construirMapas();
-    actualizarAnioEscolar();
-    setInterval(actualizarAnioEscolar, 60000);
-    restaurarGradoDefault();
-
-    await cargarDatosGuardados();
-    inicializarGrado();
-
-    console.log('%c📚 Registro de Grado - Nivel Primario', 'font-size: 16px; font-weight: bold; color: #1a3a6b;');
-    console.log('%c🆕 DATOS SINCRONIZADOS CON FIREBASE + LOCALSTORAGE (claves únicas por cédula)', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
-
-    setTimeout(() => {
-        const totalCentros = Object.keys(mapaCentrosPorNombre).length;
-        if (totalCentros > 0) mostrarMensaje(`📋 ${totalCentros} centros educativos disponibles`, 'info');
-    }, 500);
-
-    setTimeout(() => {
-        aplicarBloqueoAdmin(false); 
-        
-        window.addEventListener('storage', function(e) {
-            if (e.key === 'minerd_bloqueo_campos') {
-                console.log('ℹ️ Evento de almacenamiento detectado, pero el bloqueo local está deshabilitado.');
-            }
+        // Resto de la inicialización
+        await new Promise(resolve => {
+            cuandoFirebaseListo(resolve);
+            setTimeout(() => {
+                console.warn('⚠️ Timeout esperando Firebase');
+                resolve();
+            }, 5000);
         });
-    }, 100);
+        
+        const portadaActiva = await verificarPortadaActiva();
+        if (!portadaActiva) {
+            console.log('🚫 Portada desactivada');
+            mostrarMensajeBloqueoPortada();
+            return;
+        }
+        console.log('✅ Portada activa, inicializando...');
+
+        construirMapas();
+        actualizarAnioEscolar();
+        setInterval(actualizarAnioEscolar, 60000);
+        restaurarGradoDefault();
+
+        await cargarDatosGuardados();
+        inicializarGrado();
+
+        console.log('%c📚 Registro de Grado - Nivel Primario', 'font-size: 16px; font-weight: bold; color: #1a3a6b;');
+        console.log('%c🆕 DATOS SINCRONIZADOS CON FIREBASE + LOCALSTORAGE (claves únicas por cédula)', 'font-size: 12px; color: #8e44ad; font-weight: bold;');
+
+        setTimeout(() => {
+            const totalCentros = Object.keys(mapaCentrosPorNombre).length;
+            if (totalCentros > 0) mostrarMensaje(`📋 ${totalCentros} centros educativos disponibles`, 'info');
+        }, 500);
+
+        setTimeout(() => {
+            aplicarBloqueoAdmin(false);
+            
+            window.addEventListener('storage', function(e) {
+                if (e.key === 'minerd_bloqueo_campos') {
+                    console.log('ℹ️ Evento de almacenamiento detectado, pero el bloqueo local está deshabilitado.');
+                }
+            });
+        }, 100);
+
+    } catch (err) {
+        console.error('❌ Error fatal en inicializar:', err);
+        // Si hay error → mostrar la página para que no quede en blanco
+        document.body.classList.remove('portada-verificando');
+        document.body.classList.add('visible');
+    }
 }
 
-inicializar().catch(err => {
-    console.error('❌ Error fatal en inicializar:', err);
-    document.body.classList.remove('portada-verificando');
-});
+// Ejecutar
+inicializar();
