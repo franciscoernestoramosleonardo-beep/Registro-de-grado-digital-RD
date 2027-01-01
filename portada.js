@@ -1,5 +1,6 @@
 /**
  * portada.js - Registro de Grado
+ * ✅ ADAPTADO A FIRESTORE: colección "portadas" con ID cedula|Grado|Seccion|Tanda
  * ✅ CORREGIDO: Quita la clase 'portada-verificando' para mostrar la portada
  * ✅ CORREGIDO: Claves de localStorage ÚNICAS por cédula
  * ✅ CORREGIDO: Guarda centro, distrito, regional, año en Firebase
@@ -265,7 +266,7 @@ async function guardarDatos() {
     if (window.guardarPortadaDocenteFirebase) {
         try {
             await window.guardarPortadaDocenteFirebase(cedula, datos);
-            console.log('✅ Portada guardada en Firebase (contrasenas.portada):', cedula);
+            console.log('✅ Portada guardada en Firebase (portadas):', cedula);
         } catch (e) {
             console.error('❌ Error guardando en Firebase:', e);
         }
@@ -844,10 +845,14 @@ async function cargarDatosGuardados() {
         if (window.obtenerPortadaDocenteFirebase) {
             try {
                 const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
-                if (resultado) { // ✅ QUITAMOS EL .datos
+                if (resultado && resultado.datos) {
+                    datos = resultado.datos;
+                    fuente = 'Firebase (portadas/' + (resultado.id || cedula) + ')';
+                    console.log('✅ Datos cargados desde Firebase:', cedula, resultado);
+                } else if (resultado && typeof resultado === 'object') {
                     datos = resultado;
-                    fuente = 'Firebase';
-                    console.log('✅ Datos cargados desde Firebase:', cedula);
+                    fuente = 'Firebase (plano)';
+                    console.log('✅ Datos cargados desde Firebase (plano):', cedula, resultado);
                 }
             } catch (e) {
                 console.error('❌ Error cargando desde Firebase:', e);
@@ -940,8 +945,14 @@ async function verificarPortadaYaLlena() {
         if (window.obtenerPortadaDocenteFirebase) {
             try {
                 const resultado = await window.obtenerPortadaDocenteFirebase(cedula);
-                if (resultado && resultado.formularioValidado === true) { // ✅ QUITAMOS EL .datos
-                    datos = resultado;
+                if (resultado) {
+                    if (resultado.datos && (resultado.completa === true || resultado.datos.formularioValidado === true)) {
+                        datos = resultado.datos;
+                        console.log('✅ Portada completa en Firebase (datos.completa):', cedula);
+                    } else if (resultado.formularioValidado === true) {
+                        datos = resultado;
+                        console.log('✅ Portada completa en Firebase (plano):', cedula);
+                    }
                 }
             } catch (e) { }
         }
@@ -983,10 +994,8 @@ async function verificarPortadaYaLlena() {
 // 🚀 INICIALIZACIÓN PRINCIPAL
 // ============================================
 async function inicializar() {
-    // ✅ RED DE SEGURIDAD: quitar la clase que oculta la portada
     document.body.classList.remove('portada-verificando');
 
-    // ✅ Si ya está llena, ir directo
     const yaLlena = await verificarPortadaYaLlena();
     if (yaLlena) return;
 
@@ -1035,7 +1044,6 @@ async function inicializar() {
     }, 100);
 }
 
-// ✅ Ejecutar inicializar con captura de errores para que nunca quede en blanco
 inicializar().catch(err => {
     console.error('❌ Error fatal en inicializar:', err);
     document.body.classList.remove('portada-verificando');

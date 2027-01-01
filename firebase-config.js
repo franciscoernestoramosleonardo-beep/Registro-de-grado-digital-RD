@@ -53,7 +53,7 @@ window.__datosFirebase = {
   datosPadres: {},
   asistencia: {},
   evaluaciones: {},
-  datosCentro: {}, // ✅ Datos del centro educativo por cédula
+  datosCentro: {},
   listo: false
 };
 
@@ -105,7 +105,7 @@ async function cargarDatosInicialesFirebase() {
       getDocs(collection(db, 'estudiantes')),
       getDocs(collection(db, 'asistencia')),
       getDocs(collection(db, 'evaluaciones')),
-      getDocs(collection(db, 'datosCentro')) // ✅ NUEVO
+      getDocs(collection(db, 'datosCentro'))
     ]);
 
     window.__datosFirebase.contrasenas = snapContrasenas.docs.map(_docToObj);
@@ -187,7 +187,6 @@ async function cargarDatosInicialesFirebase() {
     window.__datosFirebase.evaluaciones = evaluacionesObj;
     console.log('📝 [Firebase] Evaluaciones cargadas para', Object.keys(evaluacionesObj).length, 'docente(s)');
 
-    // ✅ Procesar datosCentro
     const datosCentroObj = {};
     snapDatosCentro.docs.forEach(d => { datosCentroObj[d.id] = d.data(); });
     window.__datosFirebase.datosCentro = datosCentroObj;
@@ -322,7 +321,6 @@ function escucharCambiosFirebase() {
       console.log('📝 [Firebase] Evaluaciones actualizadas en tiempo real');
     });
 
-    // ✅ Listener en tiempo real de datosCentro
     onSnapshot(collection(db, 'datosCentro'), (snap) => {
       const datosCentroObj = {};
       snap.docs.forEach(d => { datosCentroObj[d.id] = d.data(); });
@@ -346,8 +344,8 @@ async function guardarCodigoFirebase(cedula, payload) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    const ref = doc(db, 'codigos', cedula);
-    await setDoc(ref, { ...payload, cedula: cedula }, { merge: true });
+    const refDoc = doc(db, 'codigos', cedula);
+    await setDoc(refDoc, { ...payload, cedula: cedula }, { merge: true });
     console.log('✅ [Firebase] Código guardado:', cedula);
     if (window.__datosFirebase) {
       const codigoObj = { id: cedula, cedula: cedula, ...payload };
@@ -370,8 +368,8 @@ async function guardarContrasenaFirebase(cedula, payload) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    const ref = doc(db, 'contrasenas', cedula);
-    await setDoc(ref, { ...payload, cedula: cedula }, { merge: true });
+    const refDoc = doc(db, 'contrasenas', cedula);
+    await setDoc(refDoc, { ...payload, cedula: cedula }, { merge: true });
     console.log('✅ [Firebase] Contraseña guardada:', cedula);
     return { exito: true };
   } catch (error) {
@@ -386,8 +384,8 @@ async function guardarAsignacionesFirebase(cedula, asignaciones) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    const ref = doc(db, 'asignaciones', cedula);
-    await setDoc(ref, {
+    const refDoc = doc(db, 'asignaciones', cedula);
+    await setDoc(refDoc, {
       cedula: cedula,
       asignaciones: asignaciones || [],
       fechaActualizacion: new Date().toISOString()
@@ -517,7 +515,6 @@ async function eliminarDocenteCompleto(cedula) {
       resultados.errores.push('evaluaciones: ' + e.message);
     }
 
-    // ✅ ELIMINAR DATOS DEL CENTRO EDUCATIVO
     try {
       const refDatosCentro = doc(db, 'datosCentro', cedulaLimpia);
       const snapDatosCentro = await getDoc(refDatosCentro);
@@ -582,7 +579,7 @@ async function eliminarDocenteCompleto(cedula) {
       delete window.__datosFirebase.estudiantes[cedulaLimpia];
       delete window.__datosFirebase.asistencia[cedulaLimpia];
       delete window.__datosFirebase.evaluaciones[cedulaLimpia];
-      delete window.__datosFirebase.datosCentro[cedulaLimpia]; // ✅ Limpieza del caché local
+      delete window.__datosFirebase.datosCentro[cedulaLimpia];
       for (const asig of asignacionesDelDocente) {
         const grado = (asig.grado || '').trim();
         const seccion = (asig.seccion || '').trim();
@@ -612,8 +609,8 @@ async function guardarHuellaFirebase(cedula, huella) {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    const ref = doc(db, 'huellas', cedula);
-    const snap = await getDoc(ref);
+    const refDoc = doc(db, 'huellas', cedula);
+    const snap = await getDoc(refDoc);
     let huellas = [];
     if (snap.exists()) {
       const data = snap.data();
@@ -621,7 +618,7 @@ async function guardarHuellaFirebase(cedula, huella) {
     }
     if (!huellas.includes(huella)) {
       huellas.push(huella);
-      await setDoc(ref, { cedula, huellas }, { merge: true });
+      await setDoc(refDoc, { cedula, huellas }, { merge: true });
       console.log('✅ [Firebase] Huella agregada:', cedula, huella);
     }
     return { exito: true };
@@ -637,7 +634,7 @@ async function guardarHuellaFirebase(cedula, huella) {
 async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortada = null, cedulaDocente = null) {
   try {
     const clave = `${cedulaDocente || ''}|${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
-    const ref = doc(db, 'portadas', clave);
+    const refDoc = doc(db, 'portadas', clave);
     const payload = {
       completa: true,
       fecha: new Date().toISOString(),
@@ -659,7 +656,7 @@ async function guardarPortadaCompletaFirebase(grado, seccion, tanda, datosPortad
       };
     }
     if (cedulaDocente) payload.cedulaDocente = cedulaDocente;
-    await setDoc(ref, payload, { merge: true });
+    await setDoc(refDoc, payload, { merge: true });
     console.log('✅ [Firebase] Portada guardada con datos completos:', clave);
     return { exito: true };
   } catch (error) {
@@ -683,8 +680,8 @@ async function desmarcarPortadaCompletaFirebase(grado, seccion, tanda, cedulaDoc
 async function guardarDatosPortadaFirebase(grado, seccion, tanda, datos, cedulaDocente = null) {
   try {
     const clave = `${cedulaDocente || ''}|${(grado || '').trim()}|${(seccion || '').trim()}|${(tanda || '').trim()}`;
-    const ref = doc(db, 'portadas_datos', clave);
-    await setDoc(ref, {
+    const refDoc = doc(db, 'portadas_datos', clave);
+    await setDoc(refDoc, {
       datos: datos || {},
       fechaCompletada: new Date().toISOString(),
       completa: true
@@ -699,8 +696,8 @@ async function guardarDatosPortadaFirebase(grado, seccion, tanda, datos, cedulaD
 
 async function guardarConfigSistemaFirebase(docId, payload) {
   try {
-    const ref = doc(db, 'configuracion_sistema', docId);
-    await setDoc(ref, payload, { merge: true });
+    const refDoc = doc(db, 'configuracion_sistema', docId);
+    await setDoc(refDoc, payload, { merge: true });
     console.log('✅ [Firebase] Config guardada:', docId);
     return { exito: true };
   } catch (error) {
@@ -746,12 +743,55 @@ async function cargarContrasenasDesdeFirebase() {
 }
 
 // ======================================================
-// ✅ PORTADA DENTRO DE "contrasenas"
+// ✅ PORTADA DOCENTE (CORREGIDO PARA COLECCIÓN "portadas")
 // ======================================================
-async function guardarPortadaDocenteFirebase(cedula, datos) {
+
+/**
+ * OBTENER portada del docente.
+ * Busca en la colección "portadas" por cedulaDocente.
+ * Devuelve { id, cedulaDocente, completa, datos: {...} }
+ */
+async function obtenerPortadaDocenteFirebase(cedula) {
   try {
-    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '' ||
-        String(cedula).trim() === 'undefined' || String(cedula).trim() === 'null') {
+    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') return null;
+    const cedulaLimpia = String(cedula).trim();
+
+    const q = query(
+      collection(db, 'portadas'),
+      where('cedulaDocente', '==', cedulaLimpia)
+    );
+    const snapshot = await getDocs(q);
+
+    if (snapshot.empty) {
+      console.log('📭 [Firebase] No hay portada para:', cedulaLimpia);
+      return null;
+    }
+
+    const docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    const docCompleto = docs.find(d => d.completa === true);
+    const docFinal = docCompleto || docs[0];
+
+    console.log('✅ [Firebase] Portada encontrada:', docFinal.id);
+    return {
+      id: docFinal.id,
+      cedulaDocente: docFinal.cedulaDocente || cedulaLimpia,
+      completa: docFinal.completa === true,
+      datos: docFinal.datos || {}
+    };
+  } catch (error) {
+    console.error('❌ [Firebase] Error obteniendo portada:', error);
+    return null;
+  }
+}
+
+/**
+ * GUARDAR portada del docente.
+ * Crea/actualiza en "portadas/{cedula}|{grado}|{seccion}|{tanda}"
+ * Estructura: { cedulaDocente, completa, datos: {...} }
+ */
+async function guardarPortadaDocenteFirebase(cedula, datosCompletos) {
+  try {
+    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
@@ -760,46 +800,77 @@ async function guardarPortadaDocenteFirebase(cedula, datos) {
       console.error('🚫 [BLOQUEO] Formato de cédula inválido:', cedulaLimpia);
       return { exito: false, mensaje: 'Formato de cédula inválido' };
     }
-    const ref = doc(db, 'contrasenas', cedulaLimpia);
-    await setDoc(ref, {
-      cedula: cedulaLimpia,
-      portada: datos || {},
-      portadaFechaActualizacion: new Date().toISOString()
-    }, { merge: true });
-    console.log('✅ [Firebase] Portada guardada en contrasenas para docente:', cedulaLimpia);
-    return { exito: true };
+
+    const d = datosCompletos || {};
+    const grado = (d.grado || '').trim();
+    const seccion = (d.seccion || '').trim();
+    const tanda = (d.tanda || '').trim();
+
+    if (!grado) {
+      console.error('🚫 [BLOQUEO] Falta el grado para construir el ID');
+      return { exito: false, mensaje: 'Falta el grado' };
+    }
+
+    const documentoId = `${cedulaLimpia}|${grado}|${seccion}|${tanda}`;
+    const refDoc = doc(db, 'portadas', documentoId);
+
+    const payload = {
+      cedulaDocente: cedulaLimpia,
+      completa: d.formularioValidado === true || d.completa === true,
+      datos: {
+        centro: d.centro || d.centroEducativo || '',
+        codigo: d.codigo || d.codigoCentro || '',
+        grado: grado,
+        seccion: seccion,
+        tanda: tanda,
+        regional: d.regional || '',
+        distrito: d.distrito || '',
+        anioInicio: d.anioInicio || '',
+        anioFin: d.anioFin || '',
+        formularioValidado: d.formularioValidado === true,
+        timestamp: new Date().toISOString()
+      }
+    };
+
+    await setDoc(refDoc, payload, { merge: true });
+    console.log('✅ [Firebase] Portada guardada:', documentoId);
+    return { exito: true, id: documentoId };
   } catch (error) {
     console.error('❌ [Firebase] Error guardando portada:', error);
-    throw error;
+    return { exito: false, error: error.message };
   }
 }
 
-async function obtenerPortadaDocenteFirebase(cedula) {
-  try {
-    if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') return null;
-    const ref = doc(db, 'contrasenas', cedula);
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      const data = snap.data();
-      if (data.portada) return { cedula: cedula, datos: data.portada, ...data };
-    }
-    return null;
-  } catch (error) {
-    console.error('❌ [Firebase] Error obteniendo portada:', error);
-    return null;
-  }
-}
-
+/**
+ * ELIMINAR portada del docente.
+ * Busca en "portadas" por cedulaDocente y elimina todos los documentos.
+ */
 async function eliminarPortadaDocenteFirebase(cedula) {
   try {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') return { exito: false };
-    const ref = doc(db, 'contrasenas', cedula);
-    await setDoc(ref, { portada: null, portadaFechaActualizacion: null }, { merge: true });
-    console.log('✅ [Firebase] Portada eliminada para docente:', cedula);
-    return { exito: true };
+    const cedulaLimpia = String(cedula).trim();
+
+    const q = query(
+      collection(db, 'portadas'),
+      where('cedulaDocente', '==', cedulaLimpia)
+    );
+    const snapshot = await getDocs(q);
+
+    if (snapshot.empty) {
+      console.log('📭 [Firebase] No hay portadas para eliminar de:', cedulaLimpia);
+      return { exito: true, eliminadas: 0 };
+    }
+
+    let eliminadas = 0;
+    for (const documento of snapshot.docs) {
+      await deleteDoc(doc(db, 'portadas', documento.id));
+      eliminadas++;
+    }
+    console.log(`🧹 [Firebase] ${eliminadas} portada(s) eliminadas de:`, cedulaLimpia);
+    return { exito: true, eliminadas };
   } catch (error) {
     console.error('❌ [Firebase] Error eliminando portada:', error);
-    throw error;
+    return { exito: false, error: error.message };
   }
 }
 
@@ -808,8 +879,8 @@ async function togglePortadaDocenteFirebase(cedula, activa) {
     if (!cedula || cedula === 'undefined' || cedula === 'null' || String(cedula).trim() === '') {
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    const ref = doc(db, 'contrasenas', cedula);
-    await setDoc(ref, {
+    const refDoc = doc(db, 'contrasenas', cedula);
+    await setDoc(refDoc, {
       cedula: cedula,
       portadaActiva: activa,
       portadaActivaFecha: new Date().toISOString()
@@ -864,8 +935,8 @@ async function cargarEstudiantesFirebase(cedula) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { lista: [], cedula: '', grado: '', seccion: '', tanda: '' };
     }
-    const ref = doc(db, 'estudiantes', cedulaLimpia);
-    const snap = await getDoc(ref);
+    const refDoc = doc(db, 'estudiantes', cedulaLimpia);
+    const snap = await getDoc(refDoc);
     if (!snap.exists()) {
       console.log('📭 [Firebase] No hay estudiantes para:', cedulaLimpia);
       return { lista: [], cedula: cedulaLimpia, grado: '', seccion: '', tanda: '' };
@@ -897,7 +968,7 @@ async function guardarEstudiantesFirebase(cedula, lista, meta = {}) {
       return { exito: false, mensaje: 'Cédula inválida' };
     }
     if (!Array.isArray(lista)) lista = [];
-    const ref = doc(db, 'estudiantes', cedulaLimpia);
+    const refDoc = doc(db, 'estudiantes', cedulaLimpia);
     const payload = {
       cedula: cedulaLimpia,
       nombreDocente: meta.nombreDocente || '',
@@ -908,7 +979,7 @@ async function guardarEstudiantesFirebase(cedula, lista, meta = {}) {
       totalEstudiantes: lista.length,
       fechaActualizacion: new Date().toISOString()
     };
-    await setDoc(ref, payload, { merge: true });
+    await setDoc(refDoc, payload, { merge: true });
     console.log(`✅ [Firebase] ${lista.length} estudiante(s) guardados para ${cedulaLimpia}`);
     if (window.__datosFirebase) {
       window.__datosFirebase.estudiantes[cedulaLimpia] = { ...payload };
@@ -1017,8 +1088,8 @@ async function cargarAsistenciaFirebase(cedula) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return null;
     }
-    const ref = doc(db, 'asistencia', cedulaLimpia);
-    const snap = await getDoc(ref);
+    const refDoc = doc(db, 'asistencia', cedulaLimpia);
+    const snap = await getDoc(refDoc);
     if (!snap.exists()) {
       console.log('📭 [Firebase] No hay asistencia para:', cedulaLimpia);
       return null;
@@ -1051,7 +1122,7 @@ async function guardarAsistenciaFirebase(cedula, data) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    const ref = doc(db, 'asistencia', cedulaLimpia);
+    const refDoc = doc(db, 'asistencia', cedulaLimpia);
     const payload = {
       cedulaDocente: cedulaLimpia,
       nombreDocente: (data.meta && data.meta.nombreDocente) || '',
@@ -1063,7 +1134,7 @@ async function guardarAsistenciaFirebase(cedula, data) {
       diasNoLaborables: data.diasNoLaborables || {},
       fechaActualizacion: new Date().toISOString()
     };
-    await setDoc(ref, payload, { merge: true });
+    await setDoc(refDoc, payload, { merge: true });
     console.log(`✅ [Firebase] Asistencia guardada para ${cedulaLimpia}: ${payload.registros.length} estudiante(s)`);
     if (window.__datosFirebase) window.__datosFirebase.asistencia[cedulaLimpia] = { ...payload };
     return { exito: true, cantidad: payload.registros.length };
@@ -1099,8 +1170,8 @@ async function cargarEvaluacionFirebase(cedula) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return null;
     }
-    const ref = doc(db, 'evaluaciones', cedulaLimpia);
-    const snap = await getDoc(ref);
+    const refDoc = doc(db, 'evaluaciones', cedulaLimpia);
+    const snap = await getDoc(refDoc);
     if (!snap.exists()) {
       console.log('📭 [Firebase] No hay evaluaciones para:', cedulaLimpia);
       return null;
@@ -1133,7 +1204,7 @@ async function guardarEvaluacionFirebase(cedula, data) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    const ref = doc(db, 'evaluaciones', cedulaLimpia);
+    const refDoc = doc(db, 'evaluaciones', cedulaLimpia);
     const payload = {
       cedulaDocente: cedulaLimpia,
       nombreDocente: (data.meta && data.meta.nombreDocente) || '',
@@ -1145,7 +1216,7 @@ async function guardarEvaluacionFirebase(cedula, data) {
       recuperaciones: Array.isArray(data.recuperaciones) ? data.recuperaciones : [],
       fechaActualizacion: new Date().toISOString()
     };
-    await setDoc(ref, payload, { merge: true });
+    await setDoc(refDoc, payload, { merge: true });
     console.log(`✅ [Firebase] Evaluaciones guardadas para ${cedulaLimpia}: ${payload.registros.length} registro(s)`);
     if (window.__datosFirebase) window.__datosFirebase.evaluaciones[cedulaLimpia] = { ...payload };
     return { exito: true, cantidad: payload.registros.length };
@@ -1172,7 +1243,7 @@ async function eliminarEvaluacionFirebase(cedula) {
 }
 
 // ======================================================
-// 🏫 FUNCIONES PARA DATOS DEL CENTRO POR CÉDULA (✅ NUEVO)
+// 🏫 FUNCIONES PARA DATOS DEL CENTRO POR CÉDULA
 // ======================================================
 async function cargarDatosCentroFirebase(cedula) {
   try {
@@ -1181,8 +1252,8 @@ async function cargarDatosCentroFirebase(cedula) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return null;
     }
-    const ref = doc(db, 'datosCentro', cedulaLimpia);
-    const snap = await getDoc(ref);
+    const refDoc = doc(db, 'datosCentro', cedulaLimpia);
+    const snap = await getDoc(refDoc);
     if (!snap.exists()) {
       console.log('📭 [Firebase] No hay datos del centro para:', cedulaLimpia);
       return null;
@@ -1203,13 +1274,13 @@ async function guardarDatosCentroFirebase(cedula, datos) {
       console.error('🚫 [BLOQUEO] Cédula inválida:', cedula);
       return { exito: false, mensaje: 'Cédula inválida' };
     }
-    const ref = doc(db, 'datosCentro', cedulaLimpia);
+    const refDoc = doc(db, 'datosCentro', cedulaLimpia);
     const payload = {
       ...datos,
       cedula: cedulaLimpia,
       fechaActualizacion: new Date().toISOString()
     };
-    await setDoc(ref, payload, { merge: true });
+    await setDoc(refDoc, payload, { merge: true });
     console.log(`✅ [Firebase] Datos del centro guardados para ${cedulaLimpia}`);
     if (window.__datosFirebase) window.__datosFirebase.datosCentro[cedulaLimpia] = { ...payload };
     return { exito: true };
@@ -1254,7 +1325,6 @@ window.eliminarAsistenciaFirebase = eliminarAsistenciaFirebase;
 window.cargarEvaluacionFirebase = cargarEvaluacionFirebase;
 window.guardarEvaluacionFirebase = guardarEvaluacionFirebase;
 window.eliminarEvaluacionFirebase = eliminarEvaluacionFirebase;
-// ✅ NUEVO: Datos del Centro
 window.cargarDatosCentroFirebase = cargarDatosCentroFirebase;
 window.guardarDatosCentroFirebase = guardarDatosCentroFirebase;
 
@@ -1301,7 +1371,6 @@ export {
   cargarEvaluacionFirebase,
   guardarEvaluacionFirebase,
   eliminarEvaluacionFirebase,
-  // ✅ NUEVO: Datos del Centro
   cargarDatosCentroFirebase,
   guardarDatosCentroFirebase
 };
