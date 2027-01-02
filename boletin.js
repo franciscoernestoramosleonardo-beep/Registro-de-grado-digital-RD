@@ -13,6 +13,8 @@
 // ✅ OBSERVACIONES POR PERÍODO (P1-P4)
 // ✅ OBSERVACIONES GENERALES
 // ✅ BROADCASTCHANNEL PARA COMUNICACIÓN ENTRE PESTAÑAS
+// ✅ 🆕 CARGA DE ESTUDIANTES DESDE FIREBASE (colección "estudiantes" por cédula docente)
+// ✅ 🆕 SELECTOR MUESTRA SOLO NOMBRE + APELLIDO (sin ID)
 // ========================================================================
 (function() {
 'use strict';
@@ -35,6 +37,49 @@ let _debugNotas = false;
 
 const ASISTENCIA_MINIMA_PORCENTAJE = 70;
 const NOTA_MINIMA_APROBATORIA = 65;
+
+// ====================================================================
+// ✅ NUEVO: OBTENER CÉDULA DEL DOCENTE ACTUAL
+// ====================================================================
+function obtenerCedulaDocenteActual() {
+    try {
+        const raw = sessionStorage.getItem('minerd_session_activa');
+        if (raw) {
+            const sesion = JSON.parse(raw);
+            if (sesion && sesion.cedula) return String(sesion.cedula).trim();
+        }
+        if (typeof AuthSystem !== 'undefined' && typeof AuthSystem.obtenerSesion === 'function') {
+            const sesion = AuthSystem.obtenerSesion();
+            if (sesion && sesion.cedula) return String(sesion.cedula).trim();
+        }
+        const cedulaLocal = localStorage.getItem('minerd_cedula_docente');
+        if (cedulaLocal) return String(cedulaLocal).trim();
+        return null;
+    } catch (e) {
+        console.warn('⚠️ Error obteniendo cédula del docente:', e);
+        return null;
+    }
+}
+
+// ====================================================================
+// ✅ NUEVO: CARGAR ESTUDIANTES DESDE FIREBASE
+// ====================================================================
+function cargarEstudiantesDesdeFirebase() {
+    try {
+        if (!window.__datosFirebase || !window.__datosFirebase.estudiantes) return [];
+        const cedula = obtenerCedulaDocenteActual();
+        if (!cedula) return [];
+        const docEst = window.__datosFirebase.estudiantes[cedula];
+        if (docEst && Array.isArray(docEst.lista) && docEst.lista.length > 0) {
+            console.log(`✅ [Boletín] ${docEst.lista.length} estudiante(s) desde Firebase (docente ${cedula})`);
+            return docEst.lista;
+        }
+        return [];
+    } catch (e) {
+        console.warn('⚠️ Error leyendo estudiantes de Firebase:', e);
+        return [];
+    }
+}
 
 // ====================================================================
 // ✅ PARSEAR CLAVE DE ASISTENCIA (soporta 3 formatos)
@@ -87,7 +132,6 @@ function parsearClaveAsistenciaBoletin(key) {
 // ====================================================================
 // ✅ FUNCIONES AUXILIARES DE LECTURA DE NOTAS
 // ====================================================================
-
 function leerNotaBoletin(uid, orden, materia, competencia, periodo, esRP) {
     const sufijo = esRP ? `rp${periodo}` : `p${periodo}`;
     const sufijoP = `p${periodo}`;
@@ -228,12 +272,10 @@ function leerRecFinalBoletin(uid, orden, materia) {
 function leerRecEspecialBoletin(uid, orden, materia) {
     if (!uid) return null;
     
-    // 1. Formato principal por UID
     const keyUID = `nota_${uid}_m${materia}rec_especial`;
     const valUID = localStorage.getItem(keyUID);
     if (valUID !== null && valUID !== '') return valUID;
     
-    // 2. Formato principal por grado/sección/fila
     const keyPrincipal = `evalRecEsp_g${currentGrade}_s${currentSeccion}_m${materia}_r${orden}`;
     const valPrincipal = localStorage.getItem(keyPrincipal);
     if (valPrincipal !== null && valPrincipal !== '') {
@@ -241,7 +283,6 @@ function leerRecEspecialBoletin(uid, orden, materia) {
         return valPrincipal;
     }
     
-    // 3. Formato viejo
     const keyVieja = `g${currentGrade}s${currentSeccion}m${materia}r${orden}recesp`;
     const valVieja = localStorage.getItem(keyVieja);
     if (valVieja !== null && valVieja !== '') {
@@ -249,12 +290,10 @@ function leerRecEspecialBoletin(uid, orden, materia) {
         return valVieja;
     }
     
-    // 4. Formato alternativo con guion bajo
     const keyAlt = `nota_${uid}_m${materia}_rec_especial`;
     const valAlt = localStorage.getItem(keyAlt);
     if (valAlt !== null && valAlt !== '') return valAlt;
     
-    // 5. Búsqueda por prefijo
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (!key) continue;
@@ -756,20 +795,18 @@ function obtenerEstudiantesDesdeRegistros() {
 }
 
 // ====================================================================
-// CARGAR LISTA DE ESTUDIANTES
+// CARGAR LISTA DE ESTUDIANTES (FIREBASE PRIMERO + FALLBACK LOCALSTORAGE)
 // ====================================================================
 function cargarEstudiantesDesdeListado() {
     try {
-        const stored = localStorage.getItem('registrosSigerd');
-        if (!stored) {
-            estudiantesLista = [];
-            llenarSelectorEstudiantes();
-            actualizarIndicadorPosicion();
-            actualizarBotonesFlecha();
-            return;
+        // ✅ NUEVO: Intentar primero desde Firebase, luego localStorage
+        let registros = cargarEstudiantesDesdeFirebase();
+        if (registros.length === 0) {
+            const stored = localStorage.getItem('registrosSigerd');
+            if (stored) {
+                try { registros = JSON.parse(stored); } catch (e) { registros = []; }
+            }
         }
-        
-        const registros = JSON.parse(stored);
         if (!Array.isArray(registros) || registros.length === 0) {
             estudiantesLista = [];
             llenarSelectorEstudiantes();
@@ -862,7 +899,8 @@ function llenarSelectorEstudiantes() {
         const ordenReal = parseInt(est.orden, 10) || (index + 1);
         
         option.value = index;
-        option.textContent = `${index + 1}. ${nombre} ${apellido} (${id})`;
+        // ✅ NUEVO: SOLO NOMBRE + APELLIDO (sin ID visible)
+        option.textContent = `${nombre} ${apellido}`;
         option.dataset.id = id;
         option.dataset.nombre = nombre;
         option.dataset.apellido = apellido;
@@ -1190,7 +1228,6 @@ function cargarCalificacionesDesdeRegistro(uid, numeroOrden) {
                 recCell.value = (recVal !== null && recVal !== '') ? recVal : '';
             }
             
-            // ✅ CARGAR RECUPERACIÓN ESPECIAL (3ro a 6to)
             if (currentGrade >= 3) {
                 const recEspVal = leerRecEspecialBoletin(uid, numeroOrden, m);
                 const recEspCell = document.getElementById(`bol_m${m}_recespecial`);
@@ -1380,17 +1417,7 @@ function calcularPorcentajeAsistenciaAnual(uid, numeroOrden) {
 }
 
 // ====================================================================
-// ✅ 🆕 OBTENER CALIFICACIÓN FINAL DE UNA MATERIA (CON REC ESPECIAL)
-// ====================================================================
-// Retorna un OBJETO con toda la info:
-// {
-//     final: 62,                    // Calificación final del área (0-100 o null)
-//     recuperacionFinal: 68,        // Recuperación final (0-100 o null)
-//     recuperacionEspecial: 75,     // Recuperación especial (0-100 o null)
-//     aprobada: true,               // ¿Cuenta como APROBADA para la situación?
-//     razon: 'final' | 'rec_final' | 'rec_especial' | 'reprobada' | 'incompleta',
-//     finalOriginal: 62             // Calificación final original (sin considerar rec)
-// }
+// ✅ OBTENER CALIFICACIÓN FINAL DE UNA MATERIA (CON REC ESPECIAL)
 // ====================================================================
 function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
     try {
@@ -1407,9 +1434,7 @@ function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
             finalOriginal: null
         };
         
-        // Si C1, C2 o C3 no están completas → no se puede calcular el final
         if (c1 === null || c2 === null || c3 === null) {
-            // Intentar leer recuperaciones de todos modos
             const recFinalStr = leerRecFinalBoletin(uid, numeroOrden, materia);
             const recEspStr = leerRecEspecialBoletin(uid, numeroOrden, materia);
             
@@ -1425,14 +1450,12 @@ function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
             return resultado;
         }
         
-        // Calcular final del área
         let finalMateria = Math.round((c1 + c2 + c3) / 3);
         if (finalMateria > 100) finalMateria = 100;
         
         resultado.final = finalMateria;
         resultado.finalOriginal = finalMateria;
         
-        // Leer recuperaciones
         const recFinalStr = leerRecFinalBoletin(uid, numeroOrden, materia);
         if (recFinalStr !== null && recFinalStr !== '') {
             const recFinalNum = parseFloat(recFinalStr);
@@ -1449,15 +1472,12 @@ function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
             }
         }
         
-        // ✅ LÓGICA DE APROBACIÓN (orden de prioridad):
-        // 1. Si FINAL >= 65 → APROBADA por final
         if (finalMateria >= NOTA_MINIMA_APROBATORIA) {
             resultado.aprobada = true;
             resultado.razon = 'final';
             return resultado;
         }
         
-        // 2. Si FINAL < 65 pero REC_FINAL >= 65 → APROBADA por recuperación final
         if (resultado.recuperacionFinal !== null && 
             resultado.recuperacionFinal >= NOTA_MINIMA_APROBATORIA) {
             resultado.aprobada = true;
@@ -1465,7 +1485,6 @@ function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
             return resultado;
         }
         
-        // 3. Si FINAL < 65 y REC_FINAL < 65 (o no hay) pero REC_ESPECIAL >= 65 → APROBADA
         if (resultado.recuperacionEspecial !== null && 
             resultado.recuperacionEspecial >= NOTA_MINIMA_APROBATORIA) {
             resultado.aprobada = true;
@@ -1473,7 +1492,6 @@ function obtenerCalificacionFinalMateria(uid, numeroOrden, materia) {
             return resultado;
         }
         
-        // 4. No aprobó por ninguna vía → REPROBADA
         resultado.aprobada = false;
         resultado.razon = 'reprobada';
         return resultado;
@@ -1659,20 +1677,7 @@ function asignarYMostrarObservacion(uid, numeroOrden) {
 }
 
 // ====================================================================
-// ✅ 🆕 CALCULAR SITUACIÓN - CON RECUPERACIÓN ESPECIAL
-// ====================================================================
-// LÓGICA:
-//   Para cada materia:
-//     1. Si FINAL >= 65 → APROBADA
-//     2. Si FINAL < 65 y REC_FINAL >= 65 → APROBADA
-//     3. Si FINAL < 65 y REC_FINAL < 65 (o vacía) y REC_ESPECIAL >= 65 → APROBADA
-//     4. En cualquier otro caso → REPROBADA
-//
-//   Contar aprobadas y reprobadas:
-//     • Si asistencia < 70% → REPITENTE (sin importar notas)
-//     • Si 0 reprobadas y asistencia >= 70% → PROMOVIDO
-//     • Si 1-4 reprobadas y asistencia >= 70% → APLAZADO
-//     • Si 5+ reprobadas y asistencia >= 70% → REPITENTE
+// ✅ CALCULAR SITUACIÓN - CON RECUPERACIÓN ESPECIAL
 // ====================================================================
 function calcularYMostrarSituacion(uid, numeroOrden) {
     console.log('🔍 Calculando situación - UID:', uid, '| Orden:', numeroOrden);
@@ -1694,7 +1699,6 @@ function calcularYMostrarSituacion(uid, numeroOrden) {
             const calif = obtenerCalificacionFinalMateria(uid, numeroOrden, m);
             
             if (calif.final === null) {
-                // Verificar si tiene alguna nota
                 let tieneAlgunaNota = false;
                 for (let c = 1; c <= 3; c++) {
                     for (let p = 1; p <= 4; p++) {
@@ -1762,7 +1766,6 @@ function calcularYMostrarSituacion(uid, numeroOrden) {
         
         console.log(`📊 Total: ${totalMaterias} | Aprobadas: ${materiasAprobadas} | Reprobadas: ${materiasReprobadas} | Sin nota: ${materiasSinNota} | Incompletas: ${materiasSinCalificacionFinal} | Asistencia: ${porcentajeAsistencia}%`);
         
-        // 1. Si no hay ninguna nota, no se marca situación
         if (materiasConNotas === 0 && materiasSinCalificacionFinal === 0) {
             console.log('ℹ️ No hay calificaciones. No se marca ninguna situación.');
             
@@ -1778,7 +1781,6 @@ function calcularYMostrarSituacion(uid, numeroOrden) {
             return null;
         }
         
-        // 2. Si faltan notas, se muestra "Pendiente"
         if (materiasSinNota > 0 || materiasSinCalificacionFinal > 0) {
             console.log(`⚠️ Faltan ${materiasSinNota} materia(s) sin nota y ${materiasSinCalificacionFinal} con calificación final incompleta. Situación PENDIENTE.`);
             
@@ -1802,7 +1804,6 @@ function calcularYMostrarSituacion(uid, numeroOrden) {
             return null;
         }
         
-        // 3. Determinar situación según normativa MINERD
         let situacion = '';
         let mensaje = '';
         let icono = '';
@@ -1974,7 +1975,7 @@ function actualizarRadioSituacion(situacion) {
 }
 
 // ====================================================================
-// ✅ 🆕 MOSTRAR DETALLE DE SITUACIÓN (CON REC ESPECIAL)
+// ✅ MOSTRAR DETALLE DE SITUACIÓN (CON REC ESPECIAL)
 // ====================================================================
 function mostrarDetalleSituacion(resultado) {
     const panel = document.getElementById('panelSituacionExterno');
@@ -2023,7 +2024,6 @@ function mostrarDetalleSituacion(resultado) {
             else if (!esSinNota && !esIncompleta) clase = 'reprobada';
             else if (esIncompleta) clase = 'reprobada';
             
-            // 🆕 Indicador de razón de aprobación
             let razonBadge = '';
             if (item.razon === 'rec_final') {
                 razonBadge = ' <span style="font-size:10px; color:#e65100; font-weight:bold;" title="Aprobada por Recuperación Final">🔄 RF</span>';
@@ -2033,7 +2033,6 @@ function mostrarDetalleSituacion(resultado) {
                 razonBadge = ' <span style="font-size:10px; color:#28a745; font-weight:bold;" title="Aprobada por calificación final">✓</span>';
             }
             
-            // 🆕 Info extra de recuperaciones
             let recInfo = '';
             if (item.final !== null && item.final < NOTA_MINIMA_APROBATORIA) {
                 if (item.recFinal !== null) {
@@ -2100,7 +2099,7 @@ function mostrarDetalleSituacion(resultado) {
 }
 
 // ====================================================================
-// ✅ 🆕 MOSTRAR SITUACIÓN INCOMPLETA (CON REC ESPECIAL)
+// ✅ MOSTRAR SITUACIÓN INCOMPLETA (CON REC ESPECIAL)
 // ====================================================================
 function mostrarSituacionIncompleta(resultado) {
     const panel = document.getElementById('panelSituacionExterno');
@@ -3611,6 +3610,7 @@ function init() {
     console.log('🚀 ===== INICIANDO BOLETÍN =====');
     console.log('✅ Soporta 3 formatos de asistencia: pipe, intermedio, viejo');
     console.log('✅ 🆕 Recuperación Especial considerada en la situación académica');
+    console.log('✅ 🆕 Estudiantes cargados desde Firebase (colección "estudiantes" por cédula docente)');
     
     setTimeout(function() {
         if (typeof generadorPeriodo !== 'undefined') {
@@ -3732,6 +3732,31 @@ function init() {
         }
     });
     
+    // ✅ NUEVO: Escuchar actualizaciones de estudiantes desde Firebase
+    window.addEventListener('firebaseDatosActualizados', function(e) {
+        if (e.detail && e.detail.coleccion === 'estudiantes') {
+            console.log('🔄 [Boletín] Estudiantes actualizados en Firebase');
+            setTimeout(function() {
+                cargarEstudiantesDesdeListado();
+            }, 150);
+        }
+    });
+
+    // ✅ NUEVO: Cuando Firebase esté listo, recargar estudiantes
+    if (window.__datosFirebase && window.__datosFirebase.listo) {
+        cargarEstudiantesDesdeListado();
+    } else {
+        window.addEventListener('firebaseDatosListos', function() {
+            console.log('🔔 [Boletín] Firebase listo — recargando estudiantes');
+            cargarEstudiantesDesdeListado();
+            setTimeout(function() {
+                if (estudiantesLista.length > 0 && !estudianteSeleccionado) {
+                    cargarEstudiantePorDefecto();
+                }
+            }, 200);
+        });
+    }
+
     window.addEventListener('nombreDocenteActualizado', function(e) {
         sincronizarDatosDelRegistro();
     });
