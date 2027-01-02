@@ -1214,6 +1214,8 @@ function limpiarCasillasCalificacion() {
     });
 }
 
+// ⬇️ CONTINÚA EN BLOQUE 2 DE 3 ⬇️
+
 function cargarAsistenciaDesdeRegistro(uid, numeroOrden) {
     console.log('🔍 Cargando asistencia - UID:', uid, '| Orden:', numeroOrden,
                 '| Grado:', currentGrade, '| Sección:', currentSeccion, '| Tanda:', currentTanda);
@@ -2172,6 +2174,8 @@ function getStorageKeyRegistro() {
     
     return `registro_${gradeText}_sec${currentSeccion}_v25`;
 }
+
+// ⬇️ CONTINÚA EN BLOQUE 3 DE 3 ⬇️
 
 function actualizarObservacionPorSituacion(uid, numeroOrden) {
     try {
