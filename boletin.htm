@@ -195,17 +195,16 @@
         </div>
     </div>
 
-    <!-- ✅ NUEVO: Firebase + AuthSystem (necesarios para cargar estudiantes) -->
-<script type="module">
-    import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
-    window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
-    window.escucharCambiosFirebase = escucharCambiosFirebase;
-    window.cargarDatosInicialesFirebase().then(() => {
-        window.escucharCambiosFirebase();
-        console.log('✅ Firebase cargado en boletin.html');
-    });
-</script>
-<script src="auth.js"></script>
+        <script type="module">
+        import { cargarDatosInicialesFirebase, escucharCambiosFirebase } from './firebase-config.js';
+        window.cargarDatosInicialesFirebase = cargarDatosInicialesFirebase;
+        window.escucharCambiosFirebase = escucharCambiosFirebase;
+        window.cargarDatosInicialesFirebase().then(() => {
+            window.escucharCambiosFirebase();
+            console.log('✅ Firebase cargado en boletin.html');
+        });
+    </script>
+    <script src="auth.js"></script>
 
     <!-- ============================================================
     SCRIPT PRINCIPAL DEL BOLETÍN
